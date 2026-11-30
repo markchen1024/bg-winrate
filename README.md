@@ -38,4 +38,4 @@ Put this folder into `World of Warcraft\_forever_\Interface\AddOns\` as `BGWinRa
 
 ## Credits
 
-[Inter](https://github.com/rsms/inter) font, SIL Open Font License 1.1 (`Media/Inter-OFL.txt`), reduced to basic Latin.
+Font: [Barlow](https://github.com/jpt/barlow), SIL Open Font License 1.1, renamed and reduced to Latin (`Media/BGWR-font-OFL.txt`).

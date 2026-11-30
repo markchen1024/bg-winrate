@@ -284,6 +284,8 @@ function ns.MetCount()
     return n
 end
 
+function ns.Met(key) return db.met[key] end
+
 function ns.ClearMet()
     wipe(db.met)
     -- Whoever is here now counts again only in the next match

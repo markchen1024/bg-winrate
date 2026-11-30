@@ -1,11 +1,12 @@
 ## Interface: 16001
 ## Title: BG WinRate
 ## Notes: Shows the battleground win rate of players beside the name on their nameplate. /bgwr options
-## Version: 0.4
+## Version: 0.5
 ## IconTexture: Interface\AddOns\BGWinRate\Media\Icon
 ## SavedVariables: BGWinRateDB
 
 BGWinRate.lua
 Theme.lua
 Match.lua
+Pages.lua
 Options.lua

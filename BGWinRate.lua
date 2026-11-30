@@ -144,7 +144,7 @@ end
 -- Display
 --------------------------------------------------------------------------------------
 
-local COLORS = { "ff20ff20", "ffa0e030", "ffffe040", "ffff9020", "ffff4040" }  -- green to red
+local COLORS = { "ff5fe36a", "ffb4dc46", "fff5d24a", "fff59a3c", "fff0554a" }  -- green to red
 
 local function ColorOf(rate)
     for i = 1, 4 do
@@ -515,6 +515,33 @@ function ns.Own()
     if not FindStats() then return nil end
     local played = Number((Call(GetStatistic, statIDs.total.played)))
     return played and { played, Number((Call(GetStatistic, statIDs.total.won))) or 0 }
+end
+
+-- The player's own games: of all battlegrounds, then of each, most played first
+function ns.OwnGames()
+    local total = ns.Own()
+    if not total or total[1] < 1 then return {} end
+    local list = {}
+    for map, ids in pairs(statIDs.maps) do
+        local played = Number((Call(GetStatistic, ids.played)))
+        if played and played > 0 then
+            list[#list + 1] = { name = map, pair = { played, Number((Call(GetStatistic, ids.won))) or 0 } }
+        end
+    end
+    table.sort(list, function(a, b) return a.pair[1] > b.pair[1] end)
+    table.insert(list, 1, { name = "All", pair = total })
+    return list
+end
+
+function ns.Players() return db.players end
+
+-- Players on screen still to be asked about
+function ns.Waiting()
+    local n = 0
+    for _, info in pairs(visible) do
+        if info.key and Wanted(info) and not db.players[info.key] and not failed[info.key] then n = n + 1 end
+    end
+    return n
 end
 
 function ns.Blocked() return blockedAlways end
