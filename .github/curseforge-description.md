@@ -4,6 +4,8 @@
 
 For World of Warcraft: Forever.
 
+![Win rates beside the names on nameplates](https://raw.githubusercontent.com/markchen1024/bg-winrate/main/.github/screenshots/nameplates.jpg)
+
 ## What you see
 
 Beside the name on a player's nameplate:
@@ -26,6 +28,20 @@ Inside a battleground you see the win rate **of that battleground**. Everywhere 
 - **Players list**: everybody the addon knows, searchable and sortable, with their win rate in each battleground
 - **Overview** of your own battlegrounds
 - A settings window with a live nameplate preview, and a minimap button
+
+## Screenshots
+
+In a battleground:
+
+![Nameplates in a battleground](https://raw.githubusercontent.com/markchen1024/bg-winrate/main/.github/screenshots/battleground.jpg)
+
+Overview of the players the addon knows and of your own battlegrounds:
+
+![Overview page](https://raw.githubusercontent.com/markchen1024/bg-winrate/main/.github/screenshots/overview.png)
+
+Nameplate settings with a live preview:
+
+![Nameplate settings](https://raw.githubusercontent.com/markchen1024/bg-winrate/main/.github/screenshots/nameplate-settings.png)
 
 ## How it works
 

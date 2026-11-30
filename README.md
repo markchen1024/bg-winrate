@@ -2,6 +2,8 @@
 
 A World of Warcraft: Forever addon that shows every player's battleground win rate beside the name on their nameplate, for both factions.
 
+![Win rates beside the names on nameplates](.github/screenshots/nameplates.jpg)
+
 | Text | Meaning |
 |---|---|
 | `74% 57` | win rate (the colour is its tier) and number of games |
@@ -15,6 +17,20 @@ A World of Warcraft: Forever addon that shows every player's battleground win ra
 - Team comparison in a battleground: average win rate of both teams
 - Players met: games played with and against, in chat once a match and in the tooltip
 - Minimap button and settings window with a live preview
+
+## Screenshots
+
+In a battleground:
+
+![Nameplates in a battleground](.github/screenshots/battleground.jpg)
+
+Overview of the players the addon knows and of your own battlegrounds:
+
+![Overview page](.github/screenshots/overview.png)
+
+Nameplate settings with a live preview:
+
+![Nameplate settings](.github/screenshots/nameplate-settings.png)
 
 ## Languages
 
