@@ -519,7 +519,7 @@ end
 
 function ns.Blocked() return blockedAlways end
 
-ns.RefreshAll, ns.Colored, ns.ColorOf, ns.DEFAULTS = RefreshAll, Colored, ColorOf, DEFAULTS
+ns.RefreshAll, ns.Colored, ns.ColorOf, ns.COLORS, ns.DEFAULTS = RefreshAll, Colored, ColorOf, COLORS, DEFAULTS
 ns.Say, ns.Call, ns.Plain, ns.UnitKey = Say, Call, Plain, UnitKey
 
 SLASH_BGWINRATE1 = "/bgwr"

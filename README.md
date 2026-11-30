@@ -14,7 +14,7 @@ A World of Warcraft: Forever addon that shows every player's battleground win ra
 - Colour tiers that can be set
 - Team comparison in a battleground: average win rate of both teams
 - Players met: games played with and against, in chat once a match and in the tooltip
-- Minimap button and settings window
+- Minimap button and settings window with a live preview
 
 ## Install
 
@@ -35,3 +35,7 @@ Put this folder into `World of Warcraft\_forever_\Interface\AddOns\` as `BGWinRa
 - English client only: the statistics are found by their English names.
 - The game answers about one player at a time, so a full battleground takes a while.
 - Win rates come from the game's own statistics of each player. Nothing is sent anywhere.
+
+## Credits
+
+[Inter](https://github.com/rsms/inter) font, SIL Open Font License 1.1 (`Media/Inter-OFL.txt`), reduced to basic Latin.

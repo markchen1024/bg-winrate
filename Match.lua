@@ -13,7 +13,6 @@ local KEEP_MET = 365 * 86400
 local READ_EVERY, ASK_EVERY = 2, 10   -- seconds
 local ANNOUNCE_AFTER = 20      -- seconds in the battleground
 local NAMES_IN_CHAT = 5
-local FACTION = { [0] = "|cffff6060Horde|r", [1] = "|cff60a0ffAlliance|r" }
 
 local db, opt
 local roster = {}              -- [key] = { name, side } of the last scoreboard read
@@ -165,30 +164,25 @@ local function TeamRate(side)
     return counted > 0 and sum / counted or nil, counted, players
 end
 
-local function TeamText(side)
-    local rate, counted, players = TeamRate(side)
-    local shown = "|cff808080?|r"
-    if rate then
-        rate = math.floor(rate + 0.5)
-        shown = ("|c%s%d%%|r"):format(ns.ColorOf(rate), rate)
-    end
-    return ("%s %s |cffa0a0a0%d/%d|r"):format(FACTION[side], shown, counted, players)
+local function PlaceHUD()
+    local at = db.teamsAt or { "TOP", 0, -110 }
+    hud:ClearAllPoints()
+    hud:SetPoint(at[1], UIParent, at[1], at[2], at[3])
+end
+
+function ns.ResetTeams()
+    db.teamsAt = nil
+    if hud then PlaceHUD() end
 end
 
 local function BuildHUD()
-    hud = CreateFrame("Frame", "BGWinRateTeams", UIParent, "BackdropTemplate")
-    hud:SetSize(230, 24)
+    hud = ns.Theme.TeamLine("BGWinRateTeams", UIParent)
     hud:SetFrameStrata("MEDIUM")
-    hud:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
-    hud:SetBackdropColor(0, 0, 0, 0.5)
     hud:SetClampedToScreen(true)
     hud:SetMovable(true)
     hud:EnableMouse(true)
     hud:RegisterForDrag("LeftButton")
-    local at = db.teamsAt or { "TOP", 0, -110 }
-    hud:SetPoint(at[1], UIParent, at[1], at[2], at[3])
-    hud.text = hud:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    hud.text:SetPoint("CENTER")
+    PlaceHUD()
     hud:SetScript("OnDragStart", hud.StartMoving)
     hud:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
@@ -196,14 +190,13 @@ local function BuildHUD()
         db.teamsAt = { point, x, y }
         -- Our own saved place, not the game's layout cache
         self:SetUserPlaced(false)
-        self:ClearAllPoints()
-        self:SetPoint(point, UIParent, point, x, y)
+        PlaceHUD()
     end)
     hud:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("BG WinRate", 1, 1, 1)
         GameTooltip:AddLine("Average win rate of each team, over all battlegrounds.", 0.8, 0.8, 0.8, true)
-        GameTooltip:AddLine(("Behind it: players counted / players. Counted are the known ones with %d games or more.")
+        GameTooltip:AddLine(("Counted are the players known, with %d games or more.")
             :format(MIN_GAMES), 0.8, 0.8, 0.8, true)
         GameTooltip:AddLine("Drag to move", 0.6, 0.6, 0.6)
         GameTooltip:Show()
@@ -220,8 +213,7 @@ function ns.UpdateTeams()
     if not hud then BuildHUD() end
     -- The player's own team first
     local first = ownSide or 0
-    hud.text:SetText(TeamText(first) .. "    " .. TeamText(1 - first))
-    hud:SetWidth((ns.Call(hud.text.GetStringWidth, hud.text) or 210) + 20)
+    hud.Show2(first, { [0] = { TeamRate(0) }, [1] = { TeamRate(1) } })
     hud:Show()
 end
 
