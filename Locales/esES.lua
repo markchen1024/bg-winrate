@@ -123,4 +123,9 @@ ns.AddLocale({ "esES", "esMX" }, {
     " y %d más",
     "Todos",
     "Las placas de nombre aliadas están activadas. /bgwr plates restaura tus ajustes.",
+    "Estilo",
+    "Unido a la barra de salud",
+    "Etiqueta plana",
+    "Solo texto",
+    "Cápsula",
 })

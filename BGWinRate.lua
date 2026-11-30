@@ -40,7 +40,7 @@ local DEFAULTS = {
     -- Win rates from which the colours start, best first. About a fifth of the players
     -- met (248 with ten games or more, November 2026) falls into each.
     tier1 = 66, tier2 = 59, tier3 = 53, tier4 = 45,
-    badge = true,              -- a dark pill behind the win rate, in the addon's font
+    style = "slab",            -- how the win rate is drawn: one of STYLES
     lowGrey = true,            -- win rates of fewer than LOW_GAMES games in grey
     teams = true,              -- both teams compared, in a battleground
     metChat = true, metTooltip = true,
@@ -188,13 +188,20 @@ local function PairColor(pair)
     return ColorOf(math.floor(pair[2] / pair[1] * 100 + 0.5))
 end
 
-local function Colored(pair, mark)
-    local played, won = pair[1], pair[2]
-    local rate = math.floor(won / played * 100 + 0.5)
-    local text = ("|c%s%d%%%s|r"):format(PairColor(pair), rate, mark)
-    return opt.games and ("%s |cffc4beb6%d|r"):format(text, played) or text
+-- A win rate in its parts: "74%*", "57" (or "") and the colour
+local function Split(pair, mark)
+    local rate = math.floor(pair[2] / pair[1] * 100 + 0.5)
+    return ("%d%%%s"):format(rate, mark), opt.games and tostring(pair[1]) or "", PairColor(pair)
 end
 
+-- The same as one coloured text
+local function Colored(pair, mark)
+    local rate, games, color = Split(pair, mark)
+    local text = ("|c%s%s|r"):format(color, rate)
+    return games ~= "" and ("%s |cffa8a29a%s|r"):format(text, games) or text
+end
+
+-- What stands on a player's nameplate: rate, games and colour, or a grey text and "" for no rate
 local function TextFor(key)
     local row = db.players[key]
     if row then
@@ -203,55 +210,144 @@ local function TextFor(key)
         -- Too few games of this battleground: all of them say more
         local enough = opt.lowGrey and LOW_GAMES or 1
         local total = row.total and row.total[1] > 0 and row.total
-        if pair and (pair[1] >= enough or pair[1] > 0 and not (total and total[1] >= enough)) then return Colored(pair, "") end
-        if total then return Colored(total, map and "*" or "") end
-        return opt.noGames and "|cff808080-|r" or ""
+        if pair and (pair[1] >= enough or pair[1] > 0 and not (total and total[1] >= enough)) then return Split(pair, "") end
+        if total then return Split(total, map and "*" or "") end
+        return opt.noGames and "|cff808080-|r" or "", ""
     end
-    if not opt.waiting then return "" end
-    return failed[key] and "|cff808080?|r" or "|cff808080...|r"
+    if not opt.waiting then return "", "" end
+    return failed[key] and "|cff808080?|r" or "|cff808080...|r", ""
 end
+
+--------------------------------------------------------------------------------------
+-- The tag: the win rate, the games behind it, and a shape under both
+--------------------------------------------------------------------------------------
 
 local MEDIA = "Interface\\AddOns\\BGWinRate\\Media\\"
-local backs = {}               -- [font string] = the pill behind it
+local STYLES = { "slab", "tag", "plain", "capsule" }
+-- Room the shape takes to the left of the text
+local PAD = { slab = 9, tag = 9, plain = 2, capsule = 7 }
+local DARK = { 0.06, 0.055, 0.05 }
+local tags = {}                -- [rate font string] = { games = font string, layers = { edge, accent, fill } }
 
--- The pill follows the text, whatever its length
-local function Back(parent, text)
-    local back = parent:CreateTexture(nil, "ARTWORK")
-    back:SetTexture(MEDIA .. "Badge")
-    back:SetTextureSliceMargins(9, 9, 9, 9)
-    back:SetTextureSliceMode(0)
-    back:SetVertexColor(0.05, 0.045, 0.045, 0.82)
-    back:SetPoint("TOPLEFT", text, "TOPLEFT", -6, 3)
-    back:SetPoint("BOTTOMRIGHT", text, "BOTTOMRIGHT", 6, -3)
-    backs[text] = back
-    return back
+local function Tag(parent)
+    local tag = { layers = {} }
+    for sub = 1, 3 do
+        local parts = {}
+        for i = 1, 3 do parts[i] = parent:CreateTexture(nil, "ARTWORK", nil, sub) end
+        tag.layers[sub] = parts
+    end
+    tag.games = parent:CreateFontString(nil, "OVERLAY")
+    local text = parent:CreateFontString(nil, "OVERLAY")
+    tags[text] = tag
+    return text
 end
 
--- The look of a win rate. rated: the text is a rate, not "..." and the like
-local function Style(text, rated)
-    if opt.badge then
-        -- A font file added while the game runs is not found until the next start
-        if not text:SetFont(MEDIA .. "BGWR-SemiBold.ttf", opt.size + 2, "") then
-            text:SetFont(STANDARD_TEXT_FONT, opt.size, "")
+-- One layer of the shape, from the text's left to the games' right.
+-- caps: "round" or "slant" ends, nil for none
+local function Shape(parts, caps, left, right, padLeft, padRight, height, color, dim)
+    local middle = parts[2]
+    middle:SetColorTexture(1, 1, 1, 1)
+    middle:ClearAllPoints()
+    middle:SetPoint("LEFT", left, "LEFT", -padLeft, 0)
+    middle:SetPoint("RIGHT", right, "RIGHT", padRight, 0)
+    middle:SetHeight(height)
+    for i = 1, 3, 2 do
+        local cap = parts[i]
+        if caps then
+            cap:SetTexture(MEDIA .. (caps == "round" and "Circle" or "Slant"))
+            if caps == "round" then
+                cap:SetTexCoord(i == 1 and 0 or 0.5, i == 1 and 0.5 or 1, 0, 1)
+                cap:SetSize(height / 2, height)
+            else
+                -- The same triangle, turned over for the right end
+                cap:SetTexCoord(i == 1 and 0 or 1, i == 1 and 1 or 0, i == 1 and 0 or 1, i == 1 and 1 or 0)
+                cap:SetSize(height * 0.45, height)
+            end
+            cap:ClearAllPoints()
+            cap:SetPoint(i == 1 and "RIGHT" or "LEFT", middle, i == 1 and "LEFT" or "RIGHT")
+            cap:Show()
+        else
+            cap:Hide()
         end
-        text:SetShadowColor(0, 0, 0, 1)
-        text:SetShadowOffset(1, -1)
-    else
-        text:SetFont(STANDARD_TEXT_FONT, opt.size, "OUTLINE")
-        text:SetShadowOffset(0, 0)
     end
-    backs[text]:SetShown(opt.badge and rated and true or false)
+    dim = dim or 1
+    for _, tex in ipairs(parts) do tex:SetVertexColor(color[1] * dim, color[2] * dim, color[3] * dim, 1) end
+    middle:Show()
+end
+
+local function HideShape(tag)
+    for _, parts in ipairs(tag.layers) do
+        for _, tex in ipairs(parts) do tex:Hide() end
+    end
+end
+
+local function SetFont(text, size, flags)
+    -- A font file added while the game runs is not found until the next start
+    if not text:SetFont(MEDIA .. "BGWR-SemiBold.ttf", size, flags) then text:SetFont(STANDARD_TEXT_FONT, size - 1, flags) end
+end
+
+-- Shows a rate (color given) or a grey text (color nil) in the chosen style
+local function Draw(text, rate, games, color)
+    local tag = tags[text]
+    local style, size = opt.style, opt.size
+    local outline = style == "plain" and "OUTLINE" or ""
+    SetFont(text, size + (style == "plain" and 2 or 1), outline)
+    SetFont(tag.games, size - 1, outline)
+    for _, fs in ipairs({ text, tag.games }) do
+        fs:SetShadowColor(0, 0, 0, 1)
+        fs:SetShadowOffset(outline == "" and 1 or 0, outline == "" and -1 or 0)
+    end
+    -- On the flat tag the colour is in the strip, the number is white
+    if color and style ~= "tag" then rate = ("|c%s%s|r"):format(color, rate) end
+    text:SetTextColor(0.95, 0.93, 0.91)
+    text:SetText(rate)
+    tag.games:SetTextColor(style == "plain" and 0.86 or 0.66, style == "plain" and 0.84 or 0.64, style == "plain" and 0.8 or 0.6)
+    tag.games:SetText(games)
+    text:Show()
+    tag.games:Show()
+    HideShape(tag)
+    if not color or style == "plain" then return end
+
+    local tint = { tonumber(color:sub(3, 4), 16) / 255, tonumber(color:sub(5, 6), 16) / 255, tonumber(color:sub(7, 8), 16) / 255 }
+    local right = games ~= "" and tag.games or text
+    local edge, accent, fill = tag.layers[1], tag.layers[2], tag.layers[3]
+    if style == "capsule" then
+        -- Like the game's level badge: dark, with a thin edge in the colour of the rate
+        Shape(edge, "round", text, right, -2, -2, size + 8, tint, 0.75)
+        Shape(fill, "round", text, right, -2, -2, size + 6, DARK)
+    elseif style == "tag" then
+        Shape(edge, nil, text, right, 8, 5, size + 7, { 0, 0, 0 })
+        Shape(accent, nil, text, right, 7, 4, size + 5, tint)
+        Shape(fill, nil, text, right, 5, 4, size + 5, DARK)
+    else
+        -- A slanted piece; the fill sits a little to the right, so the colour shows along the left edge
+        Shape(edge, "slant", text, right, 5, 3, size + 6, { 0, 0, 0 })
+        Shape(accent, "slant", text, right, 4, 2, size + 4, tint)
+        Shape(fill, "slant", text, right, 1, 2, size + 4, DARK)
+    end
 end
 
 local function HideText(text)
     text:Hide()
-    backs[text]:Hide()
+    tags[text].games:Hide()
+    HideShape(tags[text])
 end
 
+-- Puts the rate and, behind it, the games where the style wants them
 local function Anchor(text, plate)
     local unitFrame = plate.UnitFrame
-    local x = opt.x + (opt.badge and 5 or 0)       -- room for the pill's edge
+    local games = tags[text].games
+    local x = opt.x + PAD[opt.style]
     text:ClearAllPoints()
+    games:ClearAllPoints()
+    local bar = unitFrame and unitFrame.HealthBarsContainer
+    if opt.style == "slab" and bar and not unitFrame.showOnlyName then
+        -- Joined to the left end of the health bar
+        games:SetPoint("RIGHT", bar, "LEFT", -8 + opt.x, opt.y)
+        text:SetPoint("RIGHT", games, "LEFT", -3, 0)
+        return
+    end
+    games:SetPoint("LEFT", text, "RIGHT", 4, 0)
     if not (unitFrame and unitFrame.name) then
         text:SetPoint("BOTTOM", plate, "TOP", x, 2 + opt.y)
         return
@@ -261,9 +357,9 @@ local function Anchor(text, plate)
     local inside = styles and style == styles.InsideHealthBar and not unitFrame.showOnlyName
     -- A centred name is narrower than its region: beside the letters, when they can be measured
     local width = Call(unitFrame.name.GetStringWidth, unitFrame.name)
-    if inside and unitFrame.HealthBarsContainer then
+    if inside and bar then
         -- The name fills the bar: beside the bar, past the level icon
-        text:SetPoint("LEFT", unitFrame.HealthBarsContainer, "RIGHT", 32 + x, opt.y)
+        text:SetPoint("LEFT", bar, "RIGHT", 32 + x, opt.y)
     elseif type(width) == "number" and width > 0 then
         text:SetPoint("LEFT", unitFrame.name, "CENTER", width / 2 + 4 + x, opt.y)
     else
@@ -285,11 +381,8 @@ local function Refresh(unit)
     if not info then return end
     local text = info.text
     if not db.enabled or not info.key or not Wanted(info) then return HideText(text) end
-    local shown = TextFor(info.key)
-    Style(text, shown:find("%", 1, true) ~= nil)
     Anchor(text, info.plate)
-    text:SetText(shown)
-    text:Show()
+    Draw(text, TextFor(info.key))
 end
 
 local function RefreshAll()
@@ -303,9 +396,7 @@ local function TextOn(plate)
         local holder = CreateFrame("Frame", nil, plate)
         holder:SetAllPoints(plate)
         holder:SetFrameLevel(plate:GetFrameLevel() + 10)
-        texts[plate] = holder:CreateFontString(nil, "OVERLAY")
-        Back(holder, texts[plate])
-        Style(texts[plate], false)
+        texts[plate] = Tag(holder)
     end
     return texts[plate]
 end
@@ -518,6 +609,9 @@ local function Init()
     db.diag = db.diag or {}
     db.options = db.options or {}
     opt = db.options
+    -- Before 0.7 there was a switch between one shape and plain text
+    if opt.badge == false and opt.style == nil then opt.style = "plain" end
+    opt.badge = nil
     for key, value in pairs(DEFAULTS) do
         if opt[key] == nil then opt[key] = value end
     end
@@ -631,7 +725,13 @@ end
 
 function ns.Blocked() return blockedAlways end
 
-ns.PairColor, ns.LOW_GAMES, ns.Back, ns.Style = PairColor, LOW_GAMES, Back, Style
+ns.PairColor, ns.LOW_GAMES, ns.STYLES, ns.TAG_PAD = PairColor, LOW_GAMES, STYLES, PAD
+ns.Tag, ns.HideTag = Tag, HideText
+
+function ns.TagGames(text) return tags[text].games end
+
+-- Draws a pair of { played, won } as it would be on a nameplate
+function ns.DrawTag(text, pair) Draw(text, Split(pair, "")) end
 ns.RefreshAll, ns.Colored, ns.ColorOf, ns.COLORS, ns.DEFAULTS = RefreshAll, Colored, ColorOf, COLORS, DEFAULTS
 ns.Say, ns.Call, ns.Plain, ns.UnitKey = Say, Call, Plain, UnitKey
 

@@ -430,16 +430,20 @@ local function Preview(page, kit)
         name:SetFont(STANDARD_TEXT_FONT, 13, "OUTLINE")
         name:SetPoint("BOTTOM", bar, "TOP", 0, 5)
         name:SetText(sample[1])
-        local rate = card:CreateFontString(nil, "OVERLAY")
-        local back = ns.Back(card, rate)
+        local rate = ns.Tag(card)
         kit.Add({ Sync = function()
-            ns.Style(rate, true)
+            local opt, games = kit.opt, ns.TagGames(rate)
             rate:ClearAllPoints()
-            rate:SetPoint("LEFT", name, "RIGHT", 4 + (kit.opt.badge and 5 or 0) + kit.opt.x, kit.opt.y)
-            rate:SetText(ns.Colored(sample[3], ""))
-            local side = i == 1 and kit.opt.friends or i == 2 and kit.opt.enemies
-            rate:SetShown(ns.IsEnabled() and side)
-            if not rate:IsShown() then back:Hide() end
+            games:ClearAllPoints()
+            if opt.style == "slab" then
+                games:SetPoint("RIGHT", bar, "LEFT", -8 + opt.x, opt.y)
+                rate:SetPoint("RIGHT", games, "LEFT", -3, 0)
+            else
+                games:SetPoint("LEFT", rate, "RIGHT", 4, 0)
+                rate:SetPoint("LEFT", name, "RIGHT", 4 + ns.TAG_PAD[opt.style] + opt.x, opt.y)
+            end
+            local side = i == 1 and opt.friends or i == 2 and opt.enemies
+            if ns.IsEnabled() and side then ns.DrawTag(rate, sample[3]) else ns.HideTag(rate) end
         end })
     end
 end
@@ -474,13 +478,22 @@ local function BuildNameplate(page, kit)
         Number(kit, "size", L["Size"], 7, 20),
         Number(kit, "x", L["Left or right"], -80, 80),
         Number(kit, "y", L["Down or up"], -40, 40),
+        function(parent, width, height)
+            local names = {
+                slab = L["Joined to the health bar"], tag = L["Flat tag"], plain = L["Text only"], capsule = L["Capsule"],
+            }
+            return T.Cycle(parent, width, height, L["Style"], ns.STYLES, names, function() return kit.opt.style end,
+                function(style)
+                    kit.opt.style = style
+                    kit.Changed()
+                end)
+        end,
     })
     Grid(page, kit, y, L["CONTENT"], 52, {
         Option(kit, "games", L["Number of games"], L["The second, grey number"]),
         Option(kit, "thisMap", L["This battleground only"], L["Not all of them, while inside one"]),
         Option(kit, "noGames", L["Players without games"], L["Shown as -"]),
         Option(kit, "waiting", L["Not known yet"], L["Shown as ... or ?"]),
-        Option(kit, "badge", L["Badge"], L["A dark pill and the addon's own font"]),
         Option(kit, "lowGrey", L["Few games in grey"], (L["Under %d games a win rate says little"]):format(ns.LOW_GAMES)),
     })
 end

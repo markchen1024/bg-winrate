@@ -123,4 +123,9 @@ ns.AddLocale({ "deDE" }, {
     " und %d weitere",
     "Alle",
     "Verbündete Namensplaketten sind an. /bgwr plates stellt deine Einstellungen wieder her.",
+    "Stil",
+    "An der Lebensleiste",
+    "Flaches Etikett",
+    "Nur Text",
+    "Kapsel",
 })

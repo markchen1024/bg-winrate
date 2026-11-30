@@ -123,4 +123,9 @@ ns.AddLocale({ "frFR" }, {
     " et %d autres",
     "Tous",
     "Les barres de nom alliées sont activées. /bgwr plates rétablit vos réglages.",
+    "Style",
+    "Collé à la barre de vie",
+    "Étiquette plate",
+    "Texte seul",
+    "Capsule",
 })

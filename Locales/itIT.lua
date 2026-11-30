@@ -123,4 +123,9 @@ ns.AddLocale({ "itIT" }, {
     " e altri %d",
     "Tutti",
     "Le barre del nome alleate sono attive. /bgwr plates ripristina le tue opzioni.",
+    "Stile",
+    "Unito alla barra della salute",
+    "Etichetta piatta",
+    "Solo testo",
+    "Capsula",
 })

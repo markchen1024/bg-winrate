@@ -265,6 +265,47 @@ function T.Slider(parent, width, height, label, low, high, get, set)
     return row
 end
 
+-- One of several: a click shows the next, a right click the one before
+function T.Cycle(parent, width, height, label, values, names, get, set)
+    local row = CreateFrame("Button", nil, parent)
+    row:SetSize(width, height)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    local hover = T.Solid(row, C.white, "BACKGROUND", 1, 0.04)
+    hover:SetAllPoints(row)
+    hover:Hide()
+    Words(row, label)
+    local box = CreateFrame("Frame", nil, row)
+    box:SetSize(190, 24)
+    box:SetPoint("RIGHT", -16, 0)
+    T.Solid(box, C.side, "BACKGROUND", 1):SetAllPoints(box)
+    local border = T.Border(box, C.line)
+    local value = T.Text(box, 13, C.text, true, "CENTER")
+    value:SetPoint("CENTER")
+    for _, arrow in ipairs({ { "<", "LEFT", 8 }, { ">", "RIGHT", -8 } }) do
+        local mark = T.Text(box, 13, C.gold, true, "CENTER")
+        mark:SetPoint(arrow[2], arrow[3], 0)
+        mark:SetText(arrow[1])
+    end
+    row:SetScript("OnEnter", function()
+        hover:Show()
+        border.Color(C.gold)
+    end)
+    row:SetScript("OnLeave", function()
+        hover:Hide()
+        border.Color(C.line)
+    end)
+    row:SetScript("OnClick", function(_, which)
+        local at = 1
+        for i, v in ipairs(values) do
+            if v == get() then at = i end
+        end
+        at = (at - 1 + (which == "RightButton" and -1 or 1)) % #values + 1
+        set(values[at])
+    end)
+    row.Sync = function() value:SetText(names[get()] or tostring(get())) end
+    return row
+end
+
 -- kind: nil, "gold" or "red"
 function T.Button(parent, width, label, onClick, kind)
     local button = CreateFrame("Button", nil, parent)

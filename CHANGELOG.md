@@ -10,5 +10,6 @@ First public release.
 - Team line: the average win rate of both teams, and a count of how often the higher team won
 - Players met before: games with and against, in chat when a match starts and in the tooltip
 - Settings window with an overview, a searchable list of players and colours you can set
+- Four looks for the win rate: joined to the health bar, flat tag, text only, capsule
 - Minimap button
 - Works on game clients of any language; the window is translated into nine languages

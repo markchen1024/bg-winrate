@@ -123,4 +123,9 @@ ns.AddLocale({ "ptBR", "ptPT" }, {
     " e mais %d",
     "Todos",
     "As placas de nome aliadas estão ligadas. /bgwr plates restaura seus ajustes.",
+    "Estilo",
+    "Junto à barra de vida",
+    "Etiqueta plana",
+    "Só texto",
+    "Cápsula",
 })

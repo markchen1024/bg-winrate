@@ -133,6 +133,11 @@ local KEYS = {
     " and %d more",
     "All",
     "friendly player nameplates are on. /bgwr plates puts your settings back.",
+    "Style",
+    "Joined to the health bar",
+    "Flat tag",
+    "Text only",
+    "Capsule",
 }
 ns.LOCALE_KEYS = KEYS
 
