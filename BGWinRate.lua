@@ -226,6 +226,8 @@ local MEDIA = "Interface\\AddOns\\BGWinRate\\Media\\"
 local STYLES = { "slab", "tag", "plain", "capsule" }
 -- Room the shape takes to the left of the text
 local PAD = { slab = 9, tag = 9, plain = 2, capsule = 7 }
+-- How far a shape beside the name is lifted, to stay clear of the health bar under it
+local LIFT = { slab = 0, tag = 2, plain = 0, capsule = 2 }
 local DARK = { 0.06, 0.055, 0.05 }
 local tags = {}                -- [rate font string] = { games = font string, layers = { edge, accent, fill } }
 
@@ -243,17 +245,19 @@ local function Tag(parent)
 end
 
 -- One layer of the shape, from the text's left to the games' right.
--- caps: "round" or "slant" ends, nil for none
+-- caps: "round" or "slant" ends, nil for none.
+-- right nil: a strip at the left end only, padRight wide. Layers must not lie on each other
+-- more than they need to: a faded nameplate lets the lower one show through.
 local function Shape(parts, caps, left, right, padLeft, padRight, height, color, dim)
     local middle = parts[2]
     middle:SetColorTexture(1, 1, 1, 1)
     middle:ClearAllPoints()
     middle:SetPoint("LEFT", left, "LEFT", -padLeft, 0)
-    middle:SetPoint("RIGHT", right, "RIGHT", padRight, 0)
+    if right then middle:SetPoint("RIGHT", right, "RIGHT", padRight, 0) else middle:SetWidth(padRight) end
     middle:SetHeight(height)
     for i = 1, 3, 2 do
         local cap = parts[i]
-        if caps then
+        if caps and (right or i == 1) then
             cap:SetTexture(MEDIA .. (caps == "round" and "Circle" or "Slant"))
             if caps == "round" then
                 cap:SetTexCoord(i == 1 and 0 or 0.5, i == 1 and 0.5 or 1, 0, 1)
@@ -313,16 +317,16 @@ local function Draw(text, rate, games, color)
     local edge, accent, fill = tag.layers[1], tag.layers[2], tag.layers[3]
     if style == "capsule" then
         -- Like the game's level badge: dark, with a thin edge in the colour of the rate
-        Shape(edge, "round", text, right, -2, -2, size + 8, tint, 0.75)
-        Shape(fill, "round", text, right, -2, -2, size + 6, DARK)
+        Shape(edge, "round", text, right, -2, -2, size + 6, tint, 0.75)
+        Shape(fill, "round", text, right, -2, -2, size + 4, DARK)
     elseif style == "tag" then
-        Shape(edge, nil, text, right, 8, 5, size + 7, { 0, 0, 0 })
-        Shape(accent, nil, text, right, 7, 4, size + 5, tint)
-        Shape(fill, nil, text, right, 5, 4, size + 5, DARK)
+        Shape(edge, nil, text, right, 8, 5, size + 5, { 0, 0, 0 })
+        Shape(accent, nil, text, nil, 7, 3, size + 3, tint)
+        Shape(fill, nil, text, right, 5, 4, size + 3, DARK)
     else
         -- A slanted piece; the fill sits a little to the right, so the colour shows along the left edge
         Shape(edge, "slant", text, right, 5, 3, size + 6, { 0, 0, 0 })
-        Shape(accent, "slant", text, right, 4, 2, size + 4, tint)
+        Shape(accent, "slant", text, nil, 4, 3, size + 4, tint)
         Shape(fill, "slant", text, right, 1, 2, size + 4, DARK)
     end
 end
@@ -337,7 +341,7 @@ end
 local function Anchor(text, plate)
     local unitFrame = plate.UnitFrame
     local games = tags[text].games
-    local x = opt.x + PAD[opt.style]
+    local x, y = opt.x + PAD[opt.style], opt.y + LIFT[opt.style]
     text:ClearAllPoints()
     games:ClearAllPoints()
     local bar = unitFrame and unitFrame.HealthBarsContainer
@@ -349,7 +353,7 @@ local function Anchor(text, plate)
     end
     games:SetPoint("LEFT", text, "RIGHT", 4, 0)
     if not (unitFrame and unitFrame.name) then
-        text:SetPoint("BOTTOM", plate, "TOP", x, 2 + opt.y)
+        text:SetPoint("BOTTOM", plate, "TOP", x, 2 + y)
         return
     end
     local styles = NamePlateConstants and NamePlateConstants.NAME_ANCHOR_STYLES
@@ -359,11 +363,11 @@ local function Anchor(text, plate)
     local width = Call(unitFrame.name.GetStringWidth, unitFrame.name)
     if inside and bar then
         -- The name fills the bar: beside the bar, past the level icon
-        text:SetPoint("LEFT", bar, "RIGHT", 32 + x, opt.y)
+        text:SetPoint("LEFT", bar, "RIGHT", 32 + x, y)
     elseif type(width) == "number" and width > 0 then
-        text:SetPoint("LEFT", unitFrame.name, "CENTER", width / 2 + 4 + x, opt.y)
+        text:SetPoint("LEFT", unitFrame.name, "CENTER", width / 2 + 4 + x, y)
     else
-        text:SetPoint("LEFT", unitFrame.name, "RIGHT", 3 + x, opt.y)
+        text:SetPoint("LEFT", unitFrame.name, "RIGHT", 3 + x, y)
     end
 end
 
@@ -725,7 +729,7 @@ end
 
 function ns.Blocked() return blockedAlways end
 
-ns.PairColor, ns.LOW_GAMES, ns.STYLES, ns.TAG_PAD = PairColor, LOW_GAMES, STYLES, PAD
+ns.PairColor, ns.LOW_GAMES, ns.STYLES, ns.TAG_PAD, ns.TAG_LIFT = PairColor, LOW_GAMES, STYLES, PAD, LIFT
 ns.Tag, ns.HideTag = Tag, HideText
 
 function ns.TagGames(text) return tags[text].games end

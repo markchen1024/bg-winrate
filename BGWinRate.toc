@@ -10,6 +10,7 @@
 ## Notes-koKR: 플레이어 이름표의 이름 옆에 전장 승률을 표시합니다. /bgwr options
 ## Version: @project-version@
 ## Author: markchen1024
+## X-Curse-Project-ID: 1842245
 ## X-Website: https://github.com/markchen1024/bg-winrate
 ## X-License: MIT
 ## IconTexture: Interface\AddOns\BGWinRate\Media\Icon

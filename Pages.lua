@@ -440,7 +440,7 @@ local function Preview(page, kit)
                 rate:SetPoint("RIGHT", games, "LEFT", -3, 0)
             else
                 games:SetPoint("LEFT", rate, "RIGHT", 4, 0)
-                rate:SetPoint("LEFT", name, "RIGHT", 4 + ns.TAG_PAD[opt.style] + opt.x, opt.y)
+                rate:SetPoint("LEFT", name, "RIGHT", 4 + ns.TAG_PAD[opt.style] + opt.x, opt.y + ns.TAG_LIFT[opt.style])
             end
             local side = i == 1 and opt.friends or i == 2 and opt.enemies
             if ns.IsEnabled() and side then ns.DrawTag(rate, sample[3]) else ns.HideTag(rate) end
