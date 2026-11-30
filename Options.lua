@@ -1,6 +1,7 @@
 -- The minimap button and the settings window.
 
 local _, ns = ...
+local L = ns.L
 
 local ICON = "Interface\\AddOns\\BGWinRate\\Media\\Icon"
 
@@ -35,13 +36,13 @@ local function ShowTooltip(self)
     local known, games, shown = ns.Counts()
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("BG WinRate", 1, 1, 1)
-    GameTooltip:AddLine(ns.IsEnabled() and "Shown on nameplates" or "Hidden",
+    GameTooltip:AddLine(ns.IsEnabled() and L["Shown on nameplates"] or L["Hidden"],
         ns.IsEnabled() and 0.4 or 1, ns.IsEnabled() and 0.9 or 0.4, 0.4)
-    GameTooltip:AddLine(("%d players known, %d with games, %d on screen"):format(known, games, shown), 0.6, 0.85, 1)
+    GameTooltip:AddLine((L["%d players known, %d with games, %d on screen"]):format(known, games, shown), 0.6, 0.85, 1)
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Left-click: settings", 0.7, 0.7, 0.7)
-    GameTooltip:AddLine("Right-click: show or hide the win rates", 0.7, 0.7, 0.7)
-    GameTooltip:AddLine("Drag: move around the minimap", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine(L["Left-click: settings"], 0.7, 0.7, 0.7)
+    GameTooltip:AddLine(L["Right-click: show or hide the win rates"], 0.7, 0.7, 0.7)
+    GameTooltip:AddLine(L["Drag: move around the minimap"], 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end
 
@@ -187,7 +188,10 @@ local function BuildSide()
     name:SetText("BG WinRate")
     local version = T.Text(window, 12, C.gold)
     version:SetPoint("TOPLEFT", 90, -60)
-    version:SetText("Version " .. tostring(ns.Call(C_AddOns and C_AddOns.GetAddOnMetadata, "BGWinRate", "Version") or "0.5"))
+    local number = ns.Call(C_AddOns and C_AddOns.GetAddOnMetadata, "BGWinRate", "Version")
+    -- Not packaged: the placeholder is still in the TOC
+    if type(number) ~= "string" or number:find("@", 1, true) then number = "dev" end
+    version:SetText(L["Version"] .. " " .. (number:gsub("^v", "")))
 
     local y, group = -112, nil
     for i, page in ipairs(ns.Pages) do
@@ -204,7 +208,7 @@ local function BuildSide()
     end
 
     local card = T.Card(window, 16, -HEIGHT + 78, SIDE - 32, 54)
-    local master = T.Toggle(card, SIDE - 32, 54, "Enabled", nil, ns.IsEnabled, function(on)
+    local master = T.Toggle(card, SIDE - 32, 54, L["Enabled"], nil, ns.IsEnabled, function(on)
         ns.SetEnabled(on)
         ns.SyncOptions()
     end)
@@ -243,27 +247,27 @@ local function BuildFoot()
     line:SetPoint("BOTTOMRIGHT", -1, FOOT)
     -- Acts on the second click
     local reset, sure, clicks = nil, false, 0
-    reset = T.Button(window, 170, "Default settings", function()
+    reset = T.Button(window, 170, L["Default settings"], function()
         clicks = clicks + 1
         local mine = clicks
         if not sure then
             sure = true
-            reset.SetLabel("Click again to reset", true)
+            reset.SetLabel(L["Click again to reset"], true)
             return C_Timer.After(4, function()
                 if clicks ~= mine then return end
                 sure = false
-                reset.SetLabel("Default settings")
+                reset.SetLabel(L["Default settings"])
             end)
         end
         sure = false
-        reset.SetLabel("Default settings")
+        reset.SetLabel(L["Default settings"])
         local angle = opt.angle
         for key, value in pairs(ns.DEFAULTS) do opt[key] = value end
         opt.angle = angle
         Changed()
     end)
     reset:SetPoint("BOTTOMLEFT", SIDE + PAD, 12)
-    T.Button(window, 120, "Close", function() window:Hide() end, "gold"):SetPoint("BOTTOMRIGHT", -PAD, 12)
+    T.Button(window, 120, L["Close"], function() window:Hide() end, "gold"):SetPoint("BOTTOMRIGHT", -PAD, 12)
 end
 
 local function BuildWindow()

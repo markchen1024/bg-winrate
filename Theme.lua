@@ -1,6 +1,7 @@
 -- The look: colours, text and the controls the window and the team line are built of.
 
 local _, ns = ...
+local L = ns.L
 
 local MEDIA = "Interface\\AddOns\\BGWinRate\\Media\\"
 local T = { MEDIA = MEDIA }
@@ -35,6 +36,8 @@ local C = T.color
 local texts = {}
 
 function T.Font(text, size, strong)
+    -- Our font has Latin letters only
+    if not ns.latin then return text:SetFont(STANDARD_TEXT_FONT, size, "") end
     local file = MEDIA .. (strong and "BGWR-SemiBold.ttf" or "BGWR-Medium.ttf")
     -- A font file added while the game runs is not found until the next start
     if not text:SetFont(file, size, "") then text:SetFont(STANDARD_TEXT_FONT, size, "") end
@@ -347,7 +350,7 @@ end
 -- Both teams in one line: the player's own on the left
 --------------------------------------------------------------------------------------
 
-local TEAM = { [0] = { "HORDE", C.red }, [1] = { "ALLIANCE", C.blue } }
+local TEAM = { [0] = { L["HORDE"], C.red }, [1] = { L["ALLIANCE"], C.blue } }
 local BAR = 104
 
 function T.TeamLine(name, parent)
@@ -389,7 +392,7 @@ function T.TeamLine(name, parent)
             e.rate:SetText(rate and ("|c%s%d%%|r"):format(ns.ColorOf(rate), rate) or "|cff9a928a?|r")
             e.team:SetText(TEAM[side][1])
             e.team:SetTextColor(unpack(color))
-            e.count:SetText(("%d of %d"):format(d[2], d[3]))
+            e.count:SetText((L["%d of %d"]):format(d[2], d[3]))
             e.edge:SetColorTexture(color[1], color[2], color[3], 1)
             local strong, none = CreateColor(color[1], color[2], color[3], 0.28), CreateColor(color[1], color[2], color[3], 0)
             e.glow:SetGradient("HORIZONTAL", i == 1 and strong or none, i == 1 and none or strong)

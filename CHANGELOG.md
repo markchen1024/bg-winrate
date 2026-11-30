@@ -1,0 +1,14 @@
+# BG WinRate
+
+## 0.6.0
+
+First public release.
+
+- Battleground win rate and number of games beside the name on every player nameplate, friends and enemies
+- In a battleground the win rate of that battleground, elsewhere of all of them
+- Win rates of fewer than 10 games in grey
+- Team line: the average win rate of both teams, and a count of how often the higher team won
+- Players met before: games with and against, in chat when a match starts and in the tooltip
+- Settings window with an overview, a searchable list of players and colours you can set
+- Minimap button
+- Works on game clients of any language; the window is translated into nine languages

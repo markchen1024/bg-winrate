@@ -1,10 +1,30 @@
 ## Interface: 16001
 ## Title: BG WinRate
 ## Notes: Shows the battleground win rate of players beside the name on their nameplate. /bgwr options
-## Version: 0.6
+## Notes-zhCN: 在玩家姓名板的名字旁显示战场胜率。/bgwr options
+## Notes-zhTW: 在玩家名條的名字旁顯示戰場勝率。/bgwr options
+## Notes-deDE: Zeigt die Schlachtfeld-Siegquote von Spielern neben dem Namen auf ihrer Namensplakette. /bgwr options
+## Notes-frFR: Affiche le taux de victoire en champ de bataille des joueurs à côté de leur nom. /bgwr options
+## Notes-esES: Muestra el porcentaje de victorias en campos de batalla junto al nombre de cada jugador. /bgwr options
+## Notes-ruRU: Показывает процент побед на полях боя рядом с именем игрока. /bgwr options
+## Notes-koKR: 플레이어 이름표의 이름 옆에 전장 승률을 표시합니다. /bgwr options
+## Version: @project-version@
+## Author: markchen1024
+## X-Website: https://github.com/markchen1024/bg-winrate
+## X-License: MIT
 ## IconTexture: Interface\AddOns\BGWinRate\Media\Icon
 ## SavedVariables: BGWinRateDB
 
+Locales\Locales.lua
+Locales\deDE.lua
+Locales\frFR.lua
+Locales\esES.lua
+Locales\ptBR.lua
+Locales\itIT.lua
+Locales\ruRU.lua
+Locales\zhCN.lua
+Locales\zhTW.lua
+Locales\koKR.lua
 BGWinRate.lua
 Theme.lua
 Match.lua

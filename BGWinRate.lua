@@ -18,6 +18,7 @@
 -- /bgwr plates   friendly nameplates on, or back to how they were
 
 local _, ns = ...
+local L = ns.L
 
 local QUERY_GAP = 1.0          -- seconds between two queries
 local TIMEOUT = 3              -- seconds to wait for an answer
@@ -39,6 +40,7 @@ local DEFAULTS = {
     -- Win rates from which the colours start, best first. About a fifth of the players
     -- met (248 with ten games or more, November 2026) falls into each.
     tier1 = 66, tier2 = 59, tier3 = 53, tier4 = 45,
+    badge = true,              -- a dark pill behind the win rate, in the addon's font
     lowGrey = true,            -- win rates of fewer than LOW_GAMES games in grey
     teams = true,              -- both teams compared, in a battleground
     metChat = true, metTooltip = true,
@@ -95,6 +97,20 @@ end
 -- Which statistics
 --------------------------------------------------------------------------------------
 
+-- By number, for clients in other languages. Each map: played, won, instance map.
+local KNOWN_TOTAL = { 839, 840 }
+local KNOWN_MAPS = {
+    ["Alterac Valley"] = { 53, 49, 30 },
+    ["Arathi Basin"] = { 55, 51, 529 },
+    ["Warsong Gulch"] = { 52, 105, 489 },
+    ["Darkspear Islands"] = { 64179, 64176, 2997 },
+}
+
+local function StatExists(id)
+    local _, name = Call(GetAchievementInfo, id)
+    return type(name) == "string"
+end
+
 local function FindStats()
     if statIDs then return true end
     local found = { maps = {} }
@@ -115,7 +131,14 @@ local function FindStats()
             end
         end
     end
-    if not (played and won) then return false end
+    if not (played and won) then
+        -- Not an English client
+        if not (StatExists(KNOWN_TOTAL[1]) and StatExists(KNOWN_TOTAL[2])) then return false end
+        played, won, found.maps = KNOWN_TOTAL[1], KNOWN_TOTAL[2], {}
+        for map, ids in pairs(KNOWN_MAPS) do
+            if StatExists(ids[1]) and StatExists(ids[2]) then found.maps[map] = { played = ids[1], won = ids[2] } end
+        end
+    end
     found.total = { played = played, won = won }
     for map, ids in pairs(found.maps) do
         if not (ids.played and ids.won) then found.maps[map] = nil end
@@ -128,6 +151,10 @@ end
 local function CurrentMap()
     local inside, kind = IsInInstance()
     if not inside or kind ~= "pvp" or not FindStats() then return nil end
+    local id = Plain((select(8, GetInstanceInfo())))
+    for map, ids in pairs(KNOWN_MAPS) do
+        if ids[3] == id and statIDs.maps[map] then return map end
+    end
     local name = Plain((GetInstanceInfo()))
     if type(name) ~= "string" then return nil end
     for map in pairs(statIDs.maps) do
@@ -165,7 +192,7 @@ local function Colored(pair, mark)
     local played, won = pair[1], pair[2]
     local rate = math.floor(won / played * 100 + 0.5)
     local text = ("|c%s%d%%%s|r"):format(PairColor(pair), rate, mark)
-    return opt.games and ("%s |cffd0d0d0%d|r"):format(text, played) or text
+    return opt.games and ("%s |cffc4beb6%d|r"):format(text, played) or text
 end
 
 local function TextFor(key)
@@ -184,11 +211,49 @@ local function TextFor(key)
     return failed[key] and "|cff808080?|r" or "|cff808080...|r"
 end
 
+local MEDIA = "Interface\\AddOns\\BGWinRate\\Media\\"
+local backs = {}               -- [font string] = the pill behind it
+
+-- The pill follows the text, whatever its length
+local function Back(parent, text)
+    local back = parent:CreateTexture(nil, "ARTWORK")
+    back:SetTexture(MEDIA .. "Badge")
+    back:SetTextureSliceMargins(9, 9, 9, 9)
+    back:SetTextureSliceMode(0)
+    back:SetVertexColor(0.05, 0.045, 0.045, 0.82)
+    back:SetPoint("TOPLEFT", text, "TOPLEFT", -6, 3)
+    back:SetPoint("BOTTOMRIGHT", text, "BOTTOMRIGHT", 6, -3)
+    backs[text] = back
+    return back
+end
+
+-- The look of a win rate. rated: the text is a rate, not "..." and the like
+local function Style(text, rated)
+    if opt.badge then
+        -- A font file added while the game runs is not found until the next start
+        if not text:SetFont(MEDIA .. "BGWR-SemiBold.ttf", opt.size + 2, "") then
+            text:SetFont(STANDARD_TEXT_FONT, opt.size, "")
+        end
+        text:SetShadowColor(0, 0, 0, 1)
+        text:SetShadowOffset(1, -1)
+    else
+        text:SetFont(STANDARD_TEXT_FONT, opt.size, "OUTLINE")
+        text:SetShadowOffset(0, 0)
+    end
+    backs[text]:SetShown(opt.badge and rated and true or false)
+end
+
+local function HideText(text)
+    text:Hide()
+    backs[text]:Hide()
+end
+
 local function Anchor(text, plate)
     local unitFrame = plate.UnitFrame
+    local x = opt.x + (opt.badge and 5 or 0)       -- room for the pill's edge
     text:ClearAllPoints()
     if not (unitFrame and unitFrame.name) then
-        text:SetPoint("BOTTOM", plate, "TOP", opt.x, 2 + opt.y)
+        text:SetPoint("BOTTOM", plate, "TOP", x, 2 + opt.y)
         return
     end
     local styles = NamePlateConstants and NamePlateConstants.NAME_ANCHOR_STYLES
@@ -198,11 +263,11 @@ local function Anchor(text, plate)
     local width = Call(unitFrame.name.GetStringWidth, unitFrame.name)
     if inside and unitFrame.HealthBarsContainer then
         -- The name fills the bar: beside the bar, past the level icon
-        text:SetPoint("LEFT", unitFrame.HealthBarsContainer, "RIGHT", 32 + opt.x, opt.y)
+        text:SetPoint("LEFT", unitFrame.HealthBarsContainer, "RIGHT", 32 + x, opt.y)
     elseif type(width) == "number" and width > 0 then
-        text:SetPoint("LEFT", unitFrame.name, "CENTER", width / 2 + 4 + opt.x, opt.y)
+        text:SetPoint("LEFT", unitFrame.name, "CENTER", width / 2 + 4 + x, opt.y)
     else
-        text:SetPoint("LEFT", unitFrame.name, "RIGHT", 3 + opt.x, opt.y)
+        text:SetPoint("LEFT", unitFrame.name, "RIGHT", 3 + x, opt.y)
     end
 end
 
@@ -219,10 +284,11 @@ local function Refresh(unit)
     local info = visible[unit]
     if not info then return end
     local text = info.text
-    if not db.enabled or not info.key or not Wanted(info) then return text:Hide() end
-    text:SetFont(STANDARD_TEXT_FONT, opt.size, "OUTLINE")
+    if not db.enabled or not info.key or not Wanted(info) then return HideText(text) end
+    local shown = TextFor(info.key)
+    Style(text, shown:find("%", 1, true) ~= nil)
     Anchor(text, info.plate)
-    text:SetText(TextFor(info.key))
+    text:SetText(shown)
     text:Show()
 end
 
@@ -238,14 +304,15 @@ local function TextOn(plate)
         holder:SetAllPoints(plate)
         holder:SetFrameLevel(plate:GetFrameLevel() + 10)
         texts[plate] = holder:CreateFontString(nil, "OVERLAY")
-        texts[plate]:SetFont(STANDARD_TEXT_FONT, opt.size, "OUTLINE")
+        Back(holder, texts[plate])
+        Style(texts[plate], false)
     end
     return texts[plate]
 end
 
 local function Forget(unit)
     local info = visible[unit]
-    if info then info.text:Hide() end
+    if info then HideText(info.text) end
     visible[unit] = nil
 end
 
@@ -420,7 +487,7 @@ local function PlatesOn()
         if before[cvar] ~= nil then pcall(C_CVar.SetCVar, cvar, "1") end
     end
     db.platesBefore, db.platesDone = before, true
-    Say("friendly player nameplates are on. /bgwr plates puts your settings back.")
+    Say(L["friendly player nameplates are on. /bgwr plates puts your settings back."])
     return true
 end
 
@@ -528,6 +595,13 @@ function ns.Own()
     return played and { played, Number((Call(GetStatistic, statIDs.total.won))) or 0 }
 end
 
+-- A battleground's name in the client's language
+function ns.MapName(map)
+    local ids = KNOWN_MAPS[map]
+    local name = ids and Call(GetRealZoneText, ids[3])
+    return type(name) == "string" and name ~= "" and name or map
+end
+
 -- The player's own games: of all battlegrounds, then of each, most played first
 function ns.OwnGames()
     local total = ns.Own()
@@ -536,11 +610,11 @@ function ns.OwnGames()
     for map, ids in pairs(statIDs.maps) do
         local played = Number((Call(GetStatistic, ids.played)))
         if played and played > 0 then
-            list[#list + 1] = { name = map, pair = { played, Number((Call(GetStatistic, ids.won))) or 0 } }
+            list[#list + 1] = { name = ns.MapName(map), pair = { played, Number((Call(GetStatistic, ids.won))) or 0 } }
         end
     end
     table.sort(list, function(a, b) return a.pair[1] > b.pair[1] end)
-    table.insert(list, 1, { name = "All", pair = total })
+    table.insert(list, 1, { name = L["All"], pair = total })
     return list
 end
 
@@ -557,7 +631,7 @@ end
 
 function ns.Blocked() return blockedAlways end
 
-ns.PairColor, ns.LOW_GAMES = PairColor, LOW_GAMES
+ns.PairColor, ns.LOW_GAMES, ns.Back, ns.Style = PairColor, LOW_GAMES, Back, Style
 ns.RefreshAll, ns.Colored, ns.ColorOf, ns.COLORS, ns.DEFAULTS = RefreshAll, Colored, ColorOf, COLORS, DEFAULTS
 ns.Say, ns.Call, ns.Plain, ns.UnitKey = Say, Call, Plain, UnitKey
 
@@ -572,7 +646,7 @@ SlashCmdList.BGWINRATE = function(msg)
         if ns.ToggleOptions then ns.ToggleOptions() end
         return
     elseif msg == "plates" then
-        if InCombatLockdown() then return Say("not in combat") end
+        if InCombatLockdown() then return Say(L["not in combat"]) end
         if db.platesBefore then PlatesBack() else PlatesOn() end
         return
     elseif msg == "clear" then

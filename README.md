@@ -16,6 +16,10 @@ A World of Warcraft: Forever addon that shows every player's battleground win ra
 - Players met: games played with and against, in chat once a match and in the tooltip
 - Minimap button and settings window with a live preview
 
+## Languages
+
+English, Deutsch, Français, Español, Português, Italiano, Русский, 简体中文, 繁體中文, 한국어. Only the English client has been tested in the game.
+
 ## Install
 
 Put this folder into `World of Warcraft\_forever_\Interface\AddOns\` as `BGWinRate`, then `/reload` or restart the game.
@@ -32,10 +36,13 @@ Put this folder into `World of Warcraft\_forever_\Interface\AddOns\` as `BGWinRa
 
 ## Limits
 
-- English client only: the statistics are found by their English names.
 - The game answers about one player at a time, so a full battleground takes a while.
 - Win rates come from the game's own statistics of each player. Nothing is sent anywhere.
 
 ## Credits
 
 Font: [Barlow](https://github.com/jpt/barlow), SIL Open Font License 1.1, renamed and reduced to Latin (`Media/BGWR-font-OFL.txt`).
+
+## License
+
+MIT, see `LICENSE`. The fonts are under the SIL Open Font License.

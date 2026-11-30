@@ -7,6 +7,7 @@
 -- "won" and "lost" are the player's own results. A game left early counts as neither.
 
 local _, ns = ...
+local L = ns.L
 
 local MIN_COUNTED = 5           -- players a team needs for a match to be logged
 local MIN_GAMES = 5            -- players with fewer games are left out of a team's rate
@@ -107,7 +108,7 @@ local function Announce()
                 local with, withWon = Before(record, "with")
                 local vs, vsWon = Before(record, "vs")
                 if with + vs > 0 then
-                    list[#list + 1] = { n = with + vs, text = ("%s (with %d won %d, against %d won %d)"):format(
+                    list[#list + 1] = { n = with + vs, text = (L["%s (with %d won %d, against %d won %d)"]):format(
                         record.name, with, withWon, vs, vsWon) }
                 end
             end
@@ -120,8 +121,8 @@ local function Announce()
             local names = {}
             for i = 1, math.min(#list, NAMES_IN_CHAT) do names[i] = list[i].text end
             local more = #list - #names
-            ns.Say("%d %s met before: %s%s", #list, kind == "with" and "allies" or "enemies",
-                table.concat(names, "; "), more > 0 and (" and %d more"):format(more) or "")
+            ns.Say(kind == "with" and L["%d allies met before: %s%s"] or L["%d enemies met before: %s%s"], #list,
+                table.concat(names, "; "), more > 0 and (L[" and %d more"]):format(more) or "")
         end
     end
 end
@@ -219,10 +220,10 @@ local function BuildHUD()
     hud:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("BG WinRate", 1, 1, 1)
-        GameTooltip:AddLine("Average win rate of each team, over all battlegrounds.", 0.8, 0.8, 0.8, true)
-        GameTooltip:AddLine(("Counted are the players known, with %d games or more.")
+        GameTooltip:AddLine(L["Average win rate of each team, over all battlegrounds."], 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine((L["Counted are the players known, with %d games or more."])
             :format(MIN_GAMES), 0.8, 0.8, 0.8, true)
-        GameTooltip:AddLine("Drag to move", 0.6, 0.6, 0.6)
+        GameTooltip:AddLine(L["Drag to move"], 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)
     hud:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -248,7 +249,7 @@ end
 local function TooltipLine(record, kind, label)
     local games, won, lost = Before(record, kind)
     if games < 1 then return end
-    GameTooltip:AddLine(("%s: %d (won %d, lost %d)"):format(label, games, won, lost), 0.6, 0.85, 1)
+    GameTooltip:AddLine((L["%s: %d (won %d, lost %d)"]):format(label, games, won, lost), 0.6, 0.85, 1)
 end
 
 local function OnUnitTooltip(tooltip)
@@ -257,8 +258,8 @@ local function OnUnitTooltip(tooltip)
     local key = ns.UnitKey("mouseover")
     local record = key and db.met[key]
     if not record then return end
-    TooltipLine(record, "with", "Battlegrounds together")
-    TooltipLine(record, "vs", "Battlegrounds against")
+    TooltipLine(record, "with", L["Battlegrounds together"])
+    TooltipLine(record, "vs", L["Battlegrounds against"])
 end
 
 --------------------------------------------------------------------------------------

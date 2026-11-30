@@ -2,6 +2,7 @@
 -- Build(page, kit) fills a frame kit.width wide; kit.Add(widget) has widget.Sync() called on every change.
 
 local _, ns = ...
+local L = ns.L
 
 local T = ns.Theme
 local C = T.color
@@ -35,9 +36,9 @@ local function Tier(rate, opt)
 end
 
 local function TierName(i, opt)
-    if i == 1 then return ("%d%% and up"):format(opt.tier1) end
-    if i == 5 then return ("under %d%%"):format(opt.tier4) end
-    return ("%d to %d%%"):format(opt["tier" .. i], opt["tier" .. (i - 1)] - 1)
+    if i == 1 then return (L["%d%% and up"]):format(opt.tier1) end
+    if i == 5 then return (L["under %d%%"]):format(opt.tier4) end
+    return (L["%d to %d%%"]):format(opt["tier" .. i], opt["tier" .. (i - 1)] - 1)
 end
 
 -- Calls fn with the rounded win rate of every player with enough games
@@ -117,7 +118,7 @@ local function SureButton(parent, width, label, action, after)
             return after()
         end
         sure = true
-        button.SetLabel("Click again to clear", true)
+        button.SetLabel(L["Click again to clear"], true)
         C_Timer.After(4, function()
             if clicks == mine then Calm() end
         end)
@@ -176,13 +177,13 @@ local function BarRow(card, i, height, labelWidth)
 end
 
 local function BuildOverview(page, kit)
-    Tile(page, kit, 1, "players known", "IconPlayers", function() return (ns.Counts()) end)
-    Tile(page, kit, 2, "with games", "IconOverview", function() return (select(2, ns.Counts())) end)
-    Tile(page, kit, 3, "on screen now", "IconPlate", function() return (select(3, ns.Counts())) end)
-    Tile(page, kit, 4, "met in battlegrounds", "IconFlag", ns.MetCount)
+    Tile(page, kit, 1, L["players known"], "IconPlayers", function() return (ns.Counts()) end)
+    Tile(page, kit, 2, L["with games"], "IconOverview", function() return (select(2, ns.Counts())) end)
+    Tile(page, kit, 3, L["on screen now"], "IconPlate", function() return (select(3, ns.Counts())) end)
+    Tile(page, kit, 4, L["met in battlegrounds"], "IconFlag", ns.MetCount)
 
     local width = (kit.width - 14) / 2
-    Caption(page, 0, -108, "YOUR BATTLEGROUNDS")
+    Caption(page, 0, -108, L["YOUR BATTLEGROUNDS"])
     local own = T.Card(page, 0, -128, width, 5 * 44)
     local ownRows = {}
     for i = 1, 5 do ownRows[i] = BarRow(own, i, 44, 138) end
@@ -199,7 +200,7 @@ local function BuildOverview(page, kit)
         end
     end })
 
-    Caption(page, width + 14, -108, ("PLAYERS WITH %d GAMES OR MORE"):format(MIN_RATED))
+    Caption(page, width + 14, -108, (L["PLAYERS WITH %d GAMES OR MORE"]):format(MIN_RATED))
     local tiers = T.Card(page, width + 14, -128, width, 5 * 44)
     local tierRows = {}
     for i = 1, 5 do tierRows[i] = BarRow(tiers, i, 44, 112) end
@@ -227,15 +228,15 @@ local function BuildOverview(page, kit)
         local color = C.gold
         if ns.Blocked() then
             color = C.red
-            line:SetText("The game blocked the queries. /reload to try again.")
+            line:SetText(L["The game blocked the queries. /reload to try again."])
         elseif not ns.IsEnabled() then
             color = C.faint
-            line:SetText("Switched off. Nobody is asked about.")
+            line:SetText(L["Switched off. Nobody is asked about."])
         elseif waiting > 0 then
-            line:SetText(("Asking the game about nearby players: %d waiting."):format(waiting))
+            line:SetText((L["Asking the game about nearby players: %d waiting."]):format(waiting))
         else
             color = { 0.35, 0.8, 0.4 }
-            line:SetText("Up to date with everybody on screen.")
+            line:SetText(L["Up to date with everybody on screen."])
         end
         dot:SetVertexColor(color[1], color[2], color[3], 1)
     end })
@@ -254,12 +255,12 @@ end
 local function BuildPlayers(page, kit)
     local maps = { "Alterac Valley", "Arathi Basin", "Warsong Gulch", "Darkspear Islands" }
     local columns = {
-        { "name", "Player", 16, 210, "LEFT" },
-        { "rate", "Win rate", 226, 70, "RIGHT" },
-        { "played", "Games", 300, 60, "RIGHT" },
+        { "name", L["Player"], 16, 210, "LEFT" },
+        { "rate", L["Win rate"], 226, 70, "RIGHT" },
+        { "played", L["Games"], 300, 60, "RIGHT" },
         { 1, SHORT[maps[1]], 372, 56, "RIGHT" }, { 2, SHORT[maps[2]], 432, 56, "RIGHT" },
         { 3, SHORT[maps[3]], 492, 56, "RIGHT" }, { 4, SHORT[maps[4]], 552, 56, "RIGHT" },
-        { "met", "Met", 616, 60, "RIGHT" },
+        { "met", L["Met"], 616, 60, "RIGHT" },
     }
     local list, offset, sortBy, down, search = {}, 0, "played", true, ""
     local rows, heads = {}, {}
@@ -301,7 +302,7 @@ local function BuildPlayers(page, kit)
         for i, head in ipairs(heads) do
             head.Mark(columns[i][1] == sortBy)
         end
-        found:SetText(("%d players with games"):format(#list))
+        found:SetText((L["%d players with games"]):format(#list))
         local track = ROWS * ROW
         local size = #list > ROWS and math.max(24, track * ROWS / #list) or track
         thumb:SetHeight(size)
@@ -335,7 +336,7 @@ local function BuildPlayers(page, kit)
         Draw()
     end
 
-    local box = T.Search(page, 280, "Search players", function(value)
+    local box = T.Search(page, 280, L["Search players"], function(value)
         if value == search then return end
         search, offset = value, 0
         Fill()
@@ -412,7 +413,7 @@ end
 -- Two drawn nameplates with the win rate where it will be
 local function Preview(page, kit)
     local card = T.Card(page, 0, 0, kit.width, 112)
-    local samples = { { "Friendly player", C.blue, { 57, 38 } }, { "Enemy player", C.red, { 24, 11 } } }
+    local samples = { { L["Friendly player"], C.blue, { 57, 38 } }, { L["Enemy player"], C.red, { 24, 11 } } }
     local half = kit.width / 2
     for i, sample in ipairs(samples) do
         local glow = T.Gradient(card, "BACKGROUND", -1, "HORIZONTAL", sample[2], i == 1 and 0.18 or 0, sample[2], i == 1 and 0 or 0.18)
@@ -430,54 +431,57 @@ local function Preview(page, kit)
         name:SetPoint("BOTTOM", bar, "TOP", 0, 5)
         name:SetText(sample[1])
         local rate = card:CreateFontString(nil, "OVERLAY")
+        local back = ns.Back(card, rate)
         kit.Add({ Sync = function()
-            rate:SetFont(STANDARD_TEXT_FONT, kit.opt.size, "OUTLINE")
+            ns.Style(rate, true)
             rate:ClearAllPoints()
-            rate:SetPoint("LEFT", name, "RIGHT", 4 + kit.opt.x, kit.opt.y)
+            rate:SetPoint("LEFT", name, "RIGHT", 4 + (kit.opt.badge and 5 or 0) + kit.opt.x, kit.opt.y)
             rate:SetText(ns.Colored(sample[3], ""))
             local side = i == 1 and kit.opt.friends or i == 2 and kit.opt.enemies
             rate:SetShown(ns.IsEnabled() and side)
+            if not rate:IsShown() then back:Hide() end
         end })
     end
 end
 
 local function BuildVisibility(page, kit)
     Preview(page, kit)
-    local y = Grid(page, kit, -134, "WHERE", 60, {
-        Option(kit, "inBG", "In battlegrounds", "Every player of both teams"),
-        Option(kit, "outside", "Outside battlegrounds", "In the world, cities and dungeons"),
+    local y = Grid(page, kit, -134, L["WHERE"], 60, {
+        Option(kit, "inBG", L["In battlegrounds"], L["Every player of both teams"]),
+        Option(kit, "outside", L["Outside battlegrounds"], L["In the world, cities and dungeons"]),
     })
-    y = Grid(page, kit, y, "WHO", 60, {
-        Option(kit, "friends", "Friendly players", "Your own faction"),
-        Option(kit, "enemies", "Enemy players", "Players you can attack"),
+    y = Grid(page, kit, y, L["WHO"], 60, {
+        Option(kit, "friends", L["Friendly players"], L["Your own faction"]),
+        Option(kit, "enemies", L["Enemy players"], L["Players you can attack"]),
     })
-    Grid(page, kit, y, "GAME", 60, {
+    Grid(page, kit, y, L["GAME"], 60, {
         function(parent, width, height)
-            return T.Toggle(parent, width, height, "Friendly nameplates", "The game's setting. Needed to show friends",
+            return T.Toggle(parent, width, height, L["Friendly nameplates"], L["The game's setting. Needed to show friends"],
                 function() return ns.Call(C_CVar.GetCVar, FRIEND_PLATES) == "1" end,
                 function(on)
-                    if InCombatLockdown() then return ns.Say("not in combat") end
+                    if InCombatLockdown() then return ns.Say(L["not in combat"]) end
                     pcall(C_CVar.SetCVar, FRIEND_PLATES, on and "1" or "0")
                     kit.Changed()
                 end)
         end,
-        Option(kit, "minimap", "Minimap button", "/bgwr options opens this window too"),
+        Option(kit, "minimap", L["Minimap button"], L["/bgwr options opens this window too"]),
     })
 end
 
 local function BuildNameplate(page, kit)
     Preview(page, kit)
-    local y = Grid(page, kit, -134, "PLACE AND SIZE", 46, {
-        Number(kit, "size", "Size", 7, 20),
-        Number(kit, "x", "Left or right", -80, 80),
-        Number(kit, "y", "Down or up", -40, 40),
+    local y = Grid(page, kit, -134, L["PLACE AND SIZE"], 46, {
+        Number(kit, "size", L["Size"], 7, 20),
+        Number(kit, "x", L["Left or right"], -80, 80),
+        Number(kit, "y", L["Down or up"], -40, 40),
     })
-    Grid(page, kit, y, "CONTENT", 52, {
-        Option(kit, "games", "Number of games", "The second, grey number"),
-        Option(kit, "thisMap", "This battleground only", "Not all of them, while inside one"),
-        Option(kit, "noGames", "Players without games", "Shown as -"),
-        Option(kit, "waiting", "Not known yet", "Shown as ... or ?"),
-        Option(kit, "lowGrey", "Few games in grey", ("Under %d games a win rate says little"):format(ns.LOW_GAMES)),
+    Grid(page, kit, y, L["CONTENT"], 52, {
+        Option(kit, "games", L["Number of games"], L["The second, grey number"]),
+        Option(kit, "thisMap", L["This battleground only"], L["Not all of them, while inside one"]),
+        Option(kit, "noGames", L["Players without games"], L["Shown as -"]),
+        Option(kit, "waiting", L["Not known yet"], L["Shown as ... or ?"]),
+        Option(kit, "badge", L["Badge"], L["A dark pill and the addon's own font"]),
+        Option(kit, "lowGrey", L["Few games in grey"], (L["Under %d games a win rate says little"]):format(ns.LOW_GAMES)),
     })
 end
 
@@ -486,7 +490,7 @@ local LOW, HIGH, STEP = 20, 90, 2
 
 local function BuildColours(page, kit)
     local opt = kit.opt
-    Caption(page, 0, 0, ("WIN RATES OF THE PLAYERS WITH %d GAMES OR MORE"):format(MIN_RATED))
+    Caption(page, 0, 0, (L["WIN RATES OF THE PLAYERS WITH %d GAMES OR MORE"]):format(MIN_RATED))
     local card = T.Card(page, 0, -20, kit.width, 262)
     local width = kit.width - 56
     local CHART, BASE = 140, 170
@@ -583,45 +587,46 @@ local function BuildColours(page, kit)
             parts[i]:SetPoint("TOPLEFT", from, -BASE - 12)
             names[i]:SetText(TierName(i, opt))
             local share = all > 0 and tierCount[i] / all * 100 or 0
-            counts[i]:SetText(("%d players, %.0f%%"):format(tierCount[i], share))
+            counts[i]:SetText((L["%d players, %.0f%%"]):format(tierCount[i], share))
         end
     end })
     local hint = T.Text(page, 12, C.dim)
     hint:SetPoint("TOPLEFT", 0, -390)
-    hint:SetText("Drag the handles on the band to move where a colour starts.")
+    hint:SetText(L["Drag the handles on the band to move where a colour starts."])
 end
 
 local function BuildBattleground(page, kit)
-    Caption(page, 0, 0, "TEAM LINE")
+    Caption(page, 0, 0, L["TEAM LINE"])
     local stage = T.Card(page, 0, -20, kit.width, 112)
     T.Gradient(stage, "BACKGROUND", -1, "HORIZONTAL", C.red, 0.16, C.blue, 0.16):SetAllPoints(stage)
     local sample = T.TeamLine(nil, stage)
     sample:SetPoint("CENTER")
     kit.Add({ Sync = function() sample.Show2(0, { [0] = { 58, 14, 16 }, [1] = { 52, 15, 15 } }) end })
-    local y = Grid(page, kit, -154, "IN A MATCH", 60, {
-        Option(kit, "teams", "Compare the two teams", "Average win rate, with the players counted"),
-        Option(kit, "metChat", "Players met before", "Listed in chat when a match starts"),
-        Option(kit, "metTooltip", "Tooltip history", "Games with and against a player"),
+    local y = Grid(page, kit, -154, L["IN A MATCH"], 60, {
+        Option(kit, "teams", L["Compare the two teams"], L["Average win rate, with the players counted"]),
+        Option(kit, "metChat", L["Players met before"], L["Listed in chat when a match starts"]),
+        Option(kit, "metTooltip", L["Tooltip history"], L["Games with and against a player"]),
     })
-    T.Button(page, 210, "Reset team line position", ns.ResetTeams):SetPoint("TOPLEFT", 0, y + 4)
+    T.Button(page, 210, L["Reset team line position"], ns.ResetTeams):SetPoint("TOPLEFT", 0, y + 4)
     local record = T.Text(page, 13, C.dim)
-    record:SetPoint("TOPLEFT", 228, y - 6)
+    record:SetPoint("TOPLEFT", 0, y - 48)
+    record:SetWidth(kit.width)
     kit.Live({ Sync = function()
         local right, all = ns.Accuracy()
         if all > 0 then
-            record:SetText(("So far the team with the higher win rate won %d of %d matches."):format(right, all))
+            record:SetText((L["So far the team with the higher win rate won %d of %d matches."]):format(right, all))
         else
-            record:SetText("Finished matches are counted here: how often the higher team wins.")
+            record:SetText(L["Finished matches are counted here: how often the higher team wins."])
         end
     end })
 end
 
 local function BuildData(page, kit)
     local actions = {
-        { "Win rates", "What the game answered about every player. Asked for again as you meet them.", "Clear win rates", ns.Clear },
-        { "Players met", "Who you played with and against, and the results. Cannot be recovered.", "Clear players met", ns.ClearMet },
+        { L["Win rates"], L["What the game answered about every player. Asked for again as you meet them."], L["Clear win rates"], ns.Clear },
+        { L["Players met"], L["Who you played with and against, and the results. Cannot be recovered."], L["Clear players met"], ns.ClearMet },
     }
-    Caption(page, 0, 0, "STORED")
+    Caption(page, 0, 0, L["STORED"])
     local card = T.Card(page, 0, -20, kit.width, 2 * 68)
     for i, action in ipairs(actions) do
         local row = CreateFrame("Frame", nil, card)
@@ -637,10 +642,10 @@ local function BuildData(page, kit)
         SureButton(row, 170, action[3], action[4], kit.Changed):SetPoint("RIGHT", -16, 0)
     end
 
-    Caption(page, 0, -178, "COMMANDS")
+    Caption(page, 0, -178, L["COMMANDS"])
     local commands = {
-        { "/bgwr", "Status and diagnosis in chat" }, { "/bgwr options", "This window" },
-        { "/bgwr toggle", "Show or hide the win rates" }, { "/bgwr plates", "Friendly nameplates on, or back to how they were" },
+        { "/bgwr", L["Status and diagnosis in chat"] }, { "/bgwr options", L["This window"] },
+        { "/bgwr toggle", L["Show or hide the win rates"] }, { "/bgwr plates", L["Friendly nameplates on, or back to how they were"] },
     }
     local list = T.Card(page, 0, -198, kit.width, #commands * 38)
     for i, command in ipairs(commands) do
@@ -658,13 +663,13 @@ local function BuildData(page, kit)
 end
 
 for _, p in ipairs({
-    { "INSIGHT", "Overview", "IconOverview", "Overview", "What the addon knows, and how you are doing.", BuildOverview },
-    { "INSIGHT", "Players", "IconPlayers", "Players", "Everybody the game has answered about.", BuildPlayers },
-    { "SETTINGS", "Visibility", "IconEye", "Visibility", "Where win rates are shown, and whose.", BuildVisibility },
-    { "SETTINGS", "Nameplate", "IconPlate", "Nameplate", "What stands beside the name, and where exactly.", BuildNameplate },
-    { "SETTINGS", "Colours", "IconColours", "Colours", "Which win rates are good, set against real players.", BuildColours },
-    { "SETTINGS", "Battleground", "IconFlag", "Battleground", "The two teams, and players met before.", BuildBattleground },
-    { "SETTINGS", "Data", "IconData", "Data", "What is stored on this computer.", BuildData },
+    { L["INSIGHT"], L["Overview"], "IconOverview", L["Overview"], L["What the addon knows, and how you are doing."], BuildOverview },
+    { L["INSIGHT"], L["Players"], "IconPlayers", L["Players"], L["Everybody the game has answered about."], BuildPlayers },
+    { L["SETTINGS"], L["Visibility"], "IconEye", L["Visibility"], L["Where win rates are shown, and whose."], BuildVisibility },
+    { L["SETTINGS"], L["Nameplate"], "IconPlate", L["Nameplate"], L["What stands beside the name, and where exactly."], BuildNameplate },
+    { L["SETTINGS"], L["Colours"], "IconColours", L["Colours"], L["Which win rates are good, set against real players."], BuildColours },
+    { L["SETTINGS"], L["Battleground"], "IconFlag", L["Battleground"], L["The two teams, and players met before."], BuildBattleground },
+    { L["SETTINGS"], L["Data"], "IconData", L["Data"], L["What is stored on this computer."], BuildData },
 }) do
     Pages[#Pages + 1] = { group = p[1], name = p[2], icon = p[3], title = p[4], about = p[5], Build = p[6] }
 end
