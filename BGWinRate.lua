@@ -24,7 +24,8 @@ local TIMEOUT = 3              -- seconds to wait for an answer
 local SETTLE = 0.2             -- seconds between the event and the read
 local RETRY = { 10, 30, 120 }  -- seconds before asking again after no answer
 local FRESH = 6 * 3600         -- a cached result older than this is asked for again
-local FRESH_EMPTY = 300        -- the same for an answer without any games
+local FRESH_EMPTY = 3600       -- the same for an answer without any games
+local LOW_GAMES = 10           -- with fewer games a win rate says little
 local KEEP = 30 * 86400        -- and one older than this is dropped
 
 local DEFAULTS = {
@@ -38,6 +39,7 @@ local DEFAULTS = {
     -- Win rates from which the colours start, best first. About a fifth of the players
     -- met (248 with ten games or more, November 2026) falls into each.
     tier1 = 66, tier2 = 59, tier3 = 53, tier4 = 45,
+    lowGrey = true,            -- win rates of fewer than LOW_GAMES games in grey
     teams = true,              -- both teams compared, in a battleground
     metChat = true, metTooltip = true,
     minimap = true, angle = 215,
@@ -153,10 +155,16 @@ local function ColorOf(rate)
     return COLORS[5]
 end
 
+-- The colour of a win rate: grey when it rests on too few games
+local function PairColor(pair)
+    if opt.lowGrey and pair[1] < LOW_GAMES then return "ff9a9a9a" end
+    return ColorOf(math.floor(pair[2] / pair[1] * 100 + 0.5))
+end
+
 local function Colored(pair, mark)
     local played, won = pair[1], pair[2]
     local rate = math.floor(won / played * 100 + 0.5)
-    local text = ("|c%s%d%%%s|r"):format(ColorOf(rate), rate, mark)
+    local text = ("|c%s%d%%%s|r"):format(PairColor(pair), rate, mark)
     return opt.games and ("%s |cffd0d0d0%d|r"):format(text, played) or text
 end
 
@@ -165,8 +173,11 @@ local function TextFor(key)
     if row then
         local map = opt.thisMap and CurrentMap() or nil
         local pair = map and row.maps[map]
-        if pair and pair[1] > 0 then return Colored(pair, "") end
-        if row.total and row.total[1] > 0 then return Colored(row.total, map and "*" or "") end
+        -- Too few games of this battleground: all of them say more
+        local enough = opt.lowGrey and LOW_GAMES or 1
+        local total = row.total and row.total[1] > 0 and row.total
+        if pair and (pair[1] >= enough or pair[1] > 0 and not (total and total[1] >= enough)) then return Colored(pair, "") end
+        if total then return Colored(total, map and "*" or "") end
         return opt.noGames and "|cff808080-|r" or ""
     end
     if not opt.waiting then return "" end
@@ -546,6 +557,7 @@ end
 
 function ns.Blocked() return blockedAlways end
 
+ns.PairColor, ns.LOW_GAMES = PairColor, LOW_GAMES
 ns.RefreshAll, ns.Colored, ns.ColorOf, ns.COLORS, ns.DEFAULTS = RefreshAll, Colored, ColorOf, COLORS, DEFAULTS
 ns.Say, ns.Call, ns.Plain, ns.UnitKey = Say, Call, Plain, UnitKey
 

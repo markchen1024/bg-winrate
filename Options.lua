@@ -241,12 +241,28 @@ local function BuildFoot()
     local line = T.Solid(window, C.line, "BORDER", 1)
     line:SetSize(WIDTH - SIDE - 2, 1)
     line:SetPoint("BOTTOMRIGHT", -1, FOOT)
-    T.Button(window, 150, "Default settings", function()
+    -- Acts on the second click
+    local reset, sure, clicks = nil, false, 0
+    reset = T.Button(window, 170, "Default settings", function()
+        clicks = clicks + 1
+        local mine = clicks
+        if not sure then
+            sure = true
+            reset.SetLabel("Click again to reset", true)
+            return C_Timer.After(4, function()
+                if clicks ~= mine then return end
+                sure = false
+                reset.SetLabel("Default settings")
+            end)
+        end
+        sure = false
+        reset.SetLabel("Default settings")
         local angle = opt.angle
         for key, value in pairs(ns.DEFAULTS) do opt[key] = value end
         opt.angle = angle
         Changed()
-    end):SetPoint("BOTTOMLEFT", SIDE + PAD, 12)
+    end)
+    reset:SetPoint("BOTTOMLEFT", SIDE + PAD, 12)
     T.Button(window, 120, "Close", function() window:Hide() end, "gold"):SetPoint("BOTTOMRIGHT", -PAD, 12)
 end
 

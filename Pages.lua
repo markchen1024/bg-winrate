@@ -24,7 +24,7 @@ end
 
 local function RateText(pair)
     local rate = math.floor(Percent(pair) + 0.5)
-    return ("|c%s%d%%|r"):format(ns.ColorOf(rate), rate)
+    return ("|c%s%d%%|r"):format(ns.PairColor(pair), rate)
 end
 
 local function Tier(rate, opt)
@@ -398,6 +398,9 @@ local function BuildPlayers(page, kit)
         offset = offset - delta * 3
         Draw()
     end)
+    kit.Add({ Sync = function()
+        if page:IsShown() then Fill() end
+    end })
     page.list, page.Fill = list, Fill
     page:SetScript("OnShow", Fill)
 end
@@ -469,11 +472,12 @@ local function BuildNameplate(page, kit)
         Number(kit, "x", "Left or right", -80, 80),
         Number(kit, "y", "Down or up", -40, 40),
     })
-    Grid(page, kit, y, "CONTENT", 58, {
+    Grid(page, kit, y, "CONTENT", 52, {
         Option(kit, "games", "Number of games", "The second, grey number"),
         Option(kit, "thisMap", "This battleground only", "Not all of them, while inside one"),
         Option(kit, "noGames", "Players without games", "Shown as -"),
         Option(kit, "waiting", "Not known yet", "Shown as ... or ?"),
+        Option(kit, "lowGrey", "Few games in grey", ("Under %d games a win rate says little"):format(ns.LOW_GAMES)),
     })
 end
 
@@ -600,6 +604,16 @@ local function BuildBattleground(page, kit)
         Option(kit, "metTooltip", "Tooltip history", "Games with and against a player"),
     })
     T.Button(page, 210, "Reset team line position", ns.ResetTeams):SetPoint("TOPLEFT", 0, y + 4)
+    local record = T.Text(page, 13, C.dim)
+    record:SetPoint("TOPLEFT", 228, y - 6)
+    kit.Live({ Sync = function()
+        local right, all = ns.Accuracy()
+        if all > 0 then
+            record:SetText(("So far the team with the higher win rate won %d of %d matches."):format(right, all))
+        else
+            record:SetText("Finished matches are counted here: how often the higher team wins.")
+        end
+    end })
 end
 
 local function BuildData(page, kit)

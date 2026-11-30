@@ -8,6 +8,7 @@
 
 local _, ns = ...
 
+local MIN_COUNTED = 5           -- players a team needs for a match to be logged
 local MIN_GAMES = 5            -- players with fewer games are left out of a team's rate
 local KEEP_MET = 365 * 86400
 local READ_EVERY, ASK_EVERY = 2, 10   -- seconds
@@ -140,6 +141,7 @@ local function Complete(winner)
             end
         end
     end
+    if ownSide ~= nil and (winner == 0 or winner == 1) then ns.LogMatch(winner == ownSide) end
     db.match.done = true
 end
 
@@ -162,6 +164,28 @@ local function TeamRate(side)
         end
     end
     return counted > 0 and sum / counted or nil, counted, players
+end
+
+-- Keeps what the team line said and how the match ended, to tell what the line is worth
+function ns.LogMatch(won)
+    local own, ownCounted = TeamRate(ownSide)
+    local other, otherCounted = TeamRate(1 - ownSide)
+    if not (own and other) or ownCounted < MIN_COUNTED or otherCounted < MIN_COUNTED then return end
+    db.log = db.log or {}
+    table.insert(db.log, { at = time(), map = db.match.map, own = own, other = other, won = won })
+    while #db.log > 300 do table.remove(db.log, 1) end
+end
+
+-- In how many of the logged matches the team with the higher rate won, and of how many
+function ns.Accuracy()
+    local right, all = 0, 0
+    for _, match in ipairs(db.log or {}) do
+        if match.own ~= match.other then
+            all = all + 1
+            if (match.own > match.other) == match.won then right = right + 1 end
+        end
+    end
+    return right, all
 end
 
 local function PlaceHUD()
