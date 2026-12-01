@@ -7,7 +7,6 @@ A World of Warcraft: Forever addon that shows every player's battleground win ra
 | Text | Meaning |
 |---|---|
 | `74% 57` | win rate (the colour is its tier) and number of games |
-| `68%* 105` | all battlegrounds, for a player without games in the current one |
 | `...` / `?` / `-` | waiting / no answer / no games |
 
 ## Features

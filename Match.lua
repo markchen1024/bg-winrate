@@ -42,6 +42,14 @@ local function Field(row, key)
     return ok and ns.Plain(value) or nil
 end
 
+local function BoardOpen()
+    for _, name in ipairs({ "PVPMatchScoreboard", "PVPMatchResults", "WorldStateScoreFrame" }) do
+        local frame = _G[name]
+        if frame and frame:IsShown() then return true end
+    end
+    return false
+end
+
 -- false when the scoreboard has no rows (it empties soon after the end)
 local function ReadBoard()
     local count = ns.Call(GetNumBattlefieldScores)
@@ -60,6 +68,20 @@ local function ReadBoard()
         end
     end
     if not next(read) then return false end
+    -- The scoreboard window can be set to one faction, and then the game hands out only
+    -- that one. The other team stays as it was last read, and the filter is taken off
+    -- as soon as the window is closed.
+    local seen = {}
+    for _, player in pairs(read) do seen[player.side] = true end
+    if not (seen[0] and seen[1]) then
+        for key, player in pairs(roster) do
+            if not seen[player.side] then read[key] = read[key] or player end
+        end
+        if not BoardOpen() and SetBattlefieldScoreFaction then
+            ns.Call(SetBattlefieldScoreFaction, -1)
+            ns.Call(RequestBattlefieldScoreData)
+        end
+    end
     roster = read
     if side then
         ownSide = side

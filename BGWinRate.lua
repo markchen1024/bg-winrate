@@ -205,13 +205,10 @@ end
 local function TextFor(key)
     local row = db.players[key]
     if row then
+        -- In a battleground only that battleground's games count, however few they are
         local map = opt.thisMap and CurrentMap() or nil
-        local pair = map and row.maps[map]
-        -- Too few games of this battleground: all of them say more
-        local enough = opt.lowGrey and LOW_GAMES or 1
-        local total = row.total and row.total[1] > 0 and row.total
-        if pair and (pair[1] >= enough or pair[1] > 0 and not (total and total[1] >= enough)) then return Split(pair, "") end
-        if total then return Split(total, map and "*" or "") end
+        local pair = map and row.maps[map] or not map and row.total
+        if pair and pair[1] > 0 then return Split(pair, "") end
         return opt.noGames and "|cff808080-|r" or "", ""
     end
     if not opt.waiting then return "", "" end

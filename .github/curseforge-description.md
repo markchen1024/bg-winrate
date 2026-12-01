@@ -13,7 +13,6 @@ Beside the name on a player's nameplate:
 | Text | Meaning |
 |---|---|
 | `74% 57` | Win rate and number of games. The colour tells you how good that is. |
-| `68%* 105` | All battlegrounds together, when the player has too few games in the one you are in |
 | grey | Fewer than 10 games: too few to say much |
 | `...` / `?` / `-` | Waiting / the game gave no answer / no battleground games |
 
