@@ -128,4 +128,9 @@ ns.AddLocale({ "frFR" }, {
     "Étiquette plate",
     "Texte seul",
     "Capsule",
+    "Niveau minimum",
+    "Sur les barres de nom",
+    "À côté du nom du joueur",
+    "Dans l'infobulle",
+    "Du joueur sous le curseur",
 })

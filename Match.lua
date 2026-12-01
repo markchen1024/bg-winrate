@@ -180,7 +180,10 @@ local function TeamRate(side)
             players = players + 1
             local row = db.players[key]
             local pair = key == ownKey and ns.Own() or row and row.total
-            if pair and pair[1] >= MIN_GAMES then
+            -- A player whose level was never seen is counted
+            local level = key == ownKey and ns.Call(UnitLevel, "player") or row and row.level
+            local low = type(level) == "number" and level < opt.minLevel
+            if pair and pair[1] >= MIN_GAMES and not low then
                 sum = sum + pair[2] / pair[1] * 100
                 counted = counted + 1
             end
@@ -274,11 +277,40 @@ local function TooltipLine(record, kind, label)
     GameTooltip:AddLine((L["%s: %d (won %d, lost %d)"]):format(label, games, won, lost), 0.6, 0.85, 1)
 end
 
+-- The win rate as on a nameplate, in one coloured text
+local function RateText(key)
+    local rate, games, color = ns.RateFor(key)
+    if rate == "" then return nil end
+    if color then rate = ("|c%s%s|r"):format(color, rate) end
+    return games ~= "" and ("%s |cffa8a29a%s|r"):format(rate, games) or rate
+end
+
+local tipKey, tipLine          -- the player whose win rate the tooltip shows, and in which line
+
+-- The answer may come while the tooltip is up
+function ns.RefreshTooltip()
+    if not tipKey then return end
+    if not GameTooltip:IsShown() or ns.UnitKey("mouseover") ~= tipKey then
+        tipKey = nil
+        return
+    end
+    local line, text = _G["GameTooltipTextRight" .. tipLine], RateText(tipKey)
+    if line and text then line:SetText(text) end
+end
+
 local function OnUnitTooltip(tooltip)
-    if not opt.metTooltip or tooltip ~= GameTooltip then return end
+    if tooltip ~= GameTooltip then return end
     if ns.Call(UnitIsPlayer, "mouseover") ~= true then return end
     local key = ns.UnitKey("mouseover")
-    local record = key and db.met[key]
+    tipKey = nil
+    if key and opt.tooltip and ns.Hover() then
+        local text = RateText(key)
+        if text then
+            GameTooltip:AddDoubleLine(L["Win rate"], text, 1, 0.82, 0)
+            tipKey, tipLine = key, GameTooltip:NumLines()
+        end
+    end
+    local record = opt.metTooltip and key and db.met[key]
     if not record then return end
     TooltipLine(record, "with", L["Battlegrounds together"])
     TooltipLine(record, "vs", L["Battlegrounds against"])

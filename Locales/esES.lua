@@ -128,4 +128,9 @@ ns.AddLocale({ "esES", "esMX" }, {
     "Etiqueta plana",
     "Solo texto",
     "Cápsula",
+    "Nivel mínimo",
+    "En las placas de nombre",
+    "Junto al nombre del jugador",
+    "En la descripción emergente",
+    "Del jugador bajo el cursor",
 })

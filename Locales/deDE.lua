@@ -128,4 +128,9 @@ ns.AddLocale({ "deDE" }, {
     "Flaches Etikett",
     "Nur Text",
     "Kapsel",
+    "Niedrigste Stufe",
+    "Auf Namensplaketten",
+    "Neben dem Namen des Spielers",
+    "Im Tooltip",
+    "Des Spielers unter dem Mauszeiger",
 })

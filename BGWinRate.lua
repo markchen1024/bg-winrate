@@ -36,6 +36,9 @@ local DEFAULTS = {
     waiting = true,            -- "..." and "?"
     inBG = true, outside = true,   -- where
     friends = true, enemies = true,
+    minLevel = 1,              -- players of a lower level are left out
+    plates = true,             -- the win rate on nameplates
+    tooltip = true,            -- and in the tooltip of a player pointed at
     size = 10, x = 0, y = 0,
     -- Win rates from which the colours start, best first. About a fifth of the players
     -- met (248 with ten games or more, November 2026) falls into each.
@@ -372,6 +375,8 @@ end
 local function Wanted(info)
     local _, kind = IsInInstance()
     if kind == "pvp" and not opt.inBG or kind ~= "pvp" and not opt.outside then return false end
+    if info.level and info.level < opt.minLevel then return false end
+    if info.hover and not opt.tooltip then return false end
     if info.enemy == nil then return true end
     if info.enemy then return opt.enemies end
     return opt.friends
@@ -381,13 +386,15 @@ local function Refresh(unit)
     local info = visible[unit]
     if not info then return end
     local text = info.text
-    if not db.enabled or not info.key or not Wanted(info) then return HideText(text) end
+    if not text then return end
+    if not db.enabled or not opt.plates or not info.key or not Wanted(info) then return HideText(text) end
     Anchor(text, info.plate)
     Draw(text, TextFor(info.key))
 end
 
 local function RefreshAll()
     for unit in pairs(visible) do Refresh(unit) end
+    if ns.RefreshTooltip then ns.RefreshTooltip() end
 end
 
 local texts = {}               -- [plate] = our font string, plates are reused
@@ -402,6 +409,12 @@ local function TextOn(plate)
     return texts[plate]
 end
 
+-- A level the game hides (a skull) comes as -1, and counts as unknown
+local function LevelOf(unit)
+    local level = Plain(Call(UnitLevel, unit))
+    return type(level) == "number" and level >= 1 and level or nil
+end
+
 local function Forget(unit)
     local info = visible[unit]
     if info then HideText(info.text) end
@@ -413,17 +426,41 @@ local function Track(unit)
     if Call(UnitIsPlayer, unit) ~= true or Call(UnitIsUnit, unit, "player") == true then return end
     local plate = Call(C_NamePlate.GetNamePlateForUnit, unit)
     if type(plate) ~= "table" or (plate.IsForbidden and plate:IsForbidden()) then return end
+    local level = LevelOf(unit)
     visible[unit] = {
         key = UnitKey(unit), guid = Call(UnitGUID, unit), enemy = Call(UnitCanAttack, "player", unit),
-        plate = plate, text = TextOn(plate),
+        plate = plate, text = TextOn(plate), level = level,
     }
+    local known = visible[unit].key and db.players[visible[unit].key]
+    if known and level then known.level = level end
     Refresh(unit)
     -- The game may lay its own plate out after our handler ran
     C_Timer.After(0, function() Refresh(unit) end)
 end
 
+-- The player under the mouse is asked about like one with a nameplate, and first.
+-- True when that player's win rate belongs in the tooltip.
+local function Hover()
+    local unit = "mouseover"
+    local key = Call(UnitIsPlayer, unit) == true and Call(UnitIsUnit, unit, "player") ~= true and UnitKey(unit) or nil
+    local info = visible[unit]
+    if not key then
+        visible[unit] = nil
+        return false
+    end
+    if not (info and info.key == key) then
+        info = { key = key, guid = Call(UnitGUID, unit), enemy = Call(UnitCanAttack, "player", unit),
+            level = LevelOf(unit), hover = true }
+        visible[unit] = info
+        local known = db.players[key]
+        if known and info.level then known.level = info.level end
+    end
+    return db.enabled and Wanted(info)
+end
+
 -- Plates whose event was missed, or whose player had no name yet
 local function Scan()
+    if visible.mouseover then Hover() end
     for i = 1, 40 do
         local unit = "nameplate" .. i
         local info = visible[unit]
@@ -470,8 +507,9 @@ local function Fail(query, why)
 end
 
 local function Store(query)
-    -- The plate may have gone, or its token moved to another player, while we waited
-    if visible[query.unit] ~= query.info then
+    -- The plate may have gone, or its token moved to another player, while we waited.
+    -- The mouse moves on all the time: its answer is kept, being about who was asked.
+    if visible[query.unit] ~= query.info and not query.info.hover then
         Diagnose(query, "gone")
         return Release()
     end
@@ -481,6 +519,7 @@ local function Store(query)
     -- Nobody loses games: an empty answer about a known player is a failed one
     if not row.total and old and old.total then return Fail(query, "empty") end
     Diagnose(query, row.total and "data" or "empty")
+    row.level = query.info.level or old and old.level
     db.players[query.key] = row
     failed[query.key] = nil
     Release()
@@ -494,6 +533,11 @@ end
 -- The visible player most worth asking about: never asked first, then the stalest
 local function Pick()
     local best, bestAt
+    local hover = visible.mouseover
+    if hover and Wanted(hover) then
+        local row, f = db.players[hover.key], failed[hover.key]
+        if (not row or IsStale(row)) and not (f and f.at > GetTime()) then return "mouseover" end
+    end
     for unit, info in pairs(visible) do
         local key = info.key
         local f = key and failed[key]
@@ -625,7 +669,7 @@ local function Init()
     if ns.InitOptions then ns.InitOptions(opt) end
 end
 
-for _, event in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "NAME_PLATE_UNIT_ADDED",
+for _, event in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "NAME_PLATE_UNIT_ADDED", "UPDATE_MOUSEOVER_UNIT",
     "NAME_PLATE_UNIT_REMOVED", "INSPECT_ACHIEVEMENT_READY", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
     frame:RegisterEvent(event)
 end
@@ -639,6 +683,8 @@ frame:SetScript("OnEvent", function(_, event, arg, arg2)
         Track(arg)
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
         Forget(arg)
+    elseif event == "UPDATE_MOUSEOVER_UNIT" then
+        Hover()
     elseif event == "INSPECT_ACHIEVEMENT_READY" then
         OnReady(arg)
     elseif event == "PLAYER_ENTERING_WORLD" then
@@ -679,7 +725,9 @@ function ns.Counts()
         known = known + 1
         if row.total and row.total[1] > 0 then games = games + 1 end
     end
-    for _ in pairs(visible) do shown = shown + 1 end
+    for _, info in pairs(visible) do
+        if not info.hover then shown = shown + 1 end
+    end
     return known, games, shown
 end
 
@@ -714,6 +762,8 @@ function ns.OwnGames()
 end
 
 function ns.Players() return db.players end
+ns.Hover = Hover
+function ns.RateFor(key) return TextFor(key) end
 
 -- Players on screen still to be asked about
 function ns.Waiting()

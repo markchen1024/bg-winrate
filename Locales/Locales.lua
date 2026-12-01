@@ -138,6 +138,11 @@ local KEYS = {
     "Flat tag",
     "Text only",
     "Capsule",
+    "Lowest level",
+    "On nameplates",
+    "Beside the player's name",
+    "In the tooltip",
+    "Of the player you point at",
 }
 ns.LOCALE_KEYS = KEYS
 

@@ -128,4 +128,9 @@ ns.AddLocale({ "itIT" }, {
     "Etichetta piatta",
     "Solo testo",
     "Capsula",
+    "Livello minimo",
+    "Sulle barre del nome",
+    "Accanto al nome del giocatore",
+    "Nel tooltip",
+    "Del giocatore sotto il cursore",
 })

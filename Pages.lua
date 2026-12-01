@@ -450,15 +450,18 @@ end
 
 local function BuildVisibility(page, kit)
     Preview(page, kit)
-    local y = Grid(page, kit, -134, L["WHERE"], 60, {
+    local y = Grid(page, kit, -128, L["WHERE"], 44, {
         Option(kit, "inBG", L["In battlegrounds"], L["Every player of both teams"]),
         Option(kit, "outside", L["Outside battlegrounds"], L["In the world, cities and dungeons"]),
+        Option(kit, "plates", L["On nameplates"], L["Beside the player's name"]),
+        Option(kit, "tooltip", L["In the tooltip"], L["Of the player you point at"]),
     })
-    y = Grid(page, kit, y, L["WHO"], 60, {
+    y = Grid(page, kit, y, L["WHO"], 44, {
         Option(kit, "friends", L["Friendly players"], L["Your own faction"]),
         Option(kit, "enemies", L["Enemy players"], L["Players you can attack"]),
+        Number(kit, "minLevel", L["Lowest level"], 1, GetMaxPlayerLevel and GetMaxPlayerLevel() or 60),
     })
-    Grid(page, kit, y, L["GAME"], 60, {
+    Grid(page, kit, y, L["GAME"], 44, {
         function(parent, width, height)
             return T.Toggle(parent, width, height, L["Friendly nameplates"], L["The game's setting. Needed to show friends"],
                 function() return ns.Call(C_CVar.GetCVar, FRIEND_PLATES) == "1" end,
