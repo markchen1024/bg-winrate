@@ -29,6 +29,10 @@ Overview of the players the addon knows and of your own battlegrounds:
 
 ![Overview page](.github/screenshots/overview.png)
 
+Players list with class, talents, role, faction and guild:
+
+![Players list](.github/screenshots/players.png)
+
 Nameplate settings with a live preview:
 
 ![Nameplate settings](.github/screenshots/nameplate-settings.png)
