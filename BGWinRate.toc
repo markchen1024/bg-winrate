@@ -27,6 +27,7 @@ Locales\zhCN.lua
 Locales\zhTW.lua
 Locales\koKR.lua
 BGWinRate.lua
+Talents.lua
 Theme.lua
 Match.lua
 Pages.lua

@@ -38,7 +38,8 @@ local KEYS = {
     "Player",
     "Win rate",
     "Games",
-    "Met",
+    "With",
+    "Against",
     "%d players with games",
     "Search players",
     "Friendly player",
@@ -127,9 +128,10 @@ local KEYS = {
     "%s: %d (won %d, lost %d)",
     "Battlegrounds together",
     "Battlegrounds against",
-    "%s (with %d won %d, against %d won %d)",
-    "%d allies met before: %s%s",
-    "%d enemies met before: %s%s",
+    "%d won",
+    "%d lost",
+    "Allies met before: %d",
+    "Enemies met before: %d",
     " and %d more",
     "All",
     "friendly player nameplates are on. /bgwr plates puts your settings back.",
@@ -143,6 +145,9 @@ local KEYS = {
     "Beside the player's name",
     "In the tooltip",
     "Of the player you point at",
+    "Likely an enemy premade: %d players of <%s>",
+    "With a dot: %d or more players of one guild",
+    "Flag carrier",
 }
 ns.LOCALE_KEYS = KEYS
 

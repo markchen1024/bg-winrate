@@ -15,6 +15,8 @@ A World of Warcraft: Forever addon that shows every player's battleground win ra
 - Colour tiers that can be set
 - Team comparison in a battleground: average win rate of both teams
 - Players met: games played with and against, in chat once a match and in the tooltip
+- Players list with class, talents, role, faction and guild, and filters
+- Talents read by inspecting players nearby, likely premades by guild
 - Minimap button and settings window with a live preview
 
 ## Screenshots

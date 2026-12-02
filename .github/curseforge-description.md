@@ -24,7 +24,9 @@ Inside a battleground you see the win rate **of that battleground**. Everywhere 
 - **Four looks to choose from**: joined to the health bar, a flat tag, plain text or a capsule
 - **Team line**: the average win rate of your team and the enemy team, side by side, as soon as the match starts
 - **Players met before**: how often you played with or against someone and how it went, in chat at the start of a match and in the tooltip
-- **Players list**: everybody the addon knows, searchable and sortable, with their win rate in each battleground
+- **Players list**: everybody the addon knows, searchable and sortable, with their win rate in each battleground, class, talents, role, faction and guild
+- **Talents and roles**: read by inspecting players near you, with icons for tanks, healers, melee, ranged and casters, and for druids who carry flags
+- **Likely premades**: three or more players of one guild on a team are pointed out
 - **Overview** of your own battlegrounds
 - A settings window with a live nameplate preview, and a minimap button
 

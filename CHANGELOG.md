@@ -1,5 +1,17 @@
 # BG WinRate
 
+## 0.8.0
+
+- Players list: class, talents, role, faction and guild of each player, with filters for faction and role; the search finds guilds, classes and talents too
+- Talents are read by inspecting players near you (not in combat): the main tree with its points, builds of two trees such as protection with retribution, and druids who carry flags
+- Roles with icons of their own: tank, healer, melee, ranged and caster. Without talents, who healed in the last match counts as a healer
+- Team line: point at a team to see who is counted, who has too few games and who was not asked about yet
+- Likely premades: three or more players of one guild on a team, in chat and in the team line
+- Players met before: one line for each player in chat, wins in green and losses in red; the enemy team is told of as soon as the scoreboard has it
+- Players list: games with and against in two columns, and a scroll bar that can be dragged
+- In a battleground win rates are renewed after 30 minutes, and idle time renews the oldest on screen
+- Players without battleground games are forgotten after 7 days
+
 ## 0.7.0
 
 - Win rate in the tooltip of a player you point at, also without nameplates

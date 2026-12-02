@@ -247,6 +247,9 @@ end
 --------------------------------------------------------------------------------------
 
 local ROWS, ROW = 11, 31
+local ICON = 16                -- the icons of class and role in a row,
+local ICONS = ICON * 2 + 14    -- and the room two of them take after a name
+local SIDE = { Horde = { 0.85, 0.25, 0.22 }, Alliance = { 0.30, 0.55, 0.95 } }
 
 local function Capital(key)
     return (key:gsub("(%S)(%S*)", function(a, b) return a:upper() .. b end))
@@ -255,16 +258,20 @@ end
 local function BuildPlayers(page, kit)
     local maps = { "Alterac Valley", "Arathi Basin", "Warsong Gulch", "Darkspear Islands" }
     local columns = {
-        { "name", L["Player"], 16, 210, "LEFT" },
-        { "rate", L["Win rate"], 226, 70, "RIGHT" },
-        { "played", L["Games"], 300, 60, "RIGHT" },
-        { 1, SHORT[maps[1]], 372, 56, "RIGHT" }, { 2, SHORT[maps[2]], 432, 56, "RIGHT" },
-        { 3, SHORT[maps[3]], 492, 56, "RIGHT" }, { 4, SHORT[maps[4]], 552, 56, "RIGHT" },
-        { "met", L["Met"], 616, 60, "RIGHT" },
+        { "name", L["Player"], 16, 208, "LEFT" },
+        { "rate", L["Win rate"], 224, 60, "RIGHT" },
+        { "played", L["Games"], 288, 56, "RIGHT" },
+        { 1, SHORT[maps[1]], 356, 50, "RIGHT" }, { 2, SHORT[maps[2]], 410, 50, "RIGHT" },
+        { 3, SHORT[maps[3]], 464, 50, "RIGHT" }, { 4, SHORT[maps[4]], 518, 50, "RIGHT" },
+        -- Battlegrounds played on the same team as this player, and against
+        { "with", L["With"], 578, 50, "RIGHT" },
+        { "vs", L["Against"], 632, 50, "RIGHT" },
     }
     local list, offset, sortBy, down, search = {}, 0, "played", true, ""
+    local onlyFaction, onlyRole    -- the filters: "Horde" or "Alliance", and a role
     local rows, heads = {}, {}
-    local found, thumb
+    local found, thumb, bar
+    local room = 0                 -- how far down its track the thumb is
 
     local card = T.Card(page, 0, -46, kit.width, 32 + ROWS * ROW)
 
@@ -287,6 +294,39 @@ local function BuildPlayers(page, kit)
                     local key, text = column[1], row.cells[c]
                     if key == "name" then
                         text:SetText(entry.name)
+                        local coords = entry.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[entry.class]
+                        row.icon:SetShown(coords ~= nil)
+                        if coords then row.icon:SetTexCoord(unpack(coords)) end
+                        local role = entry.role and ns.ROLES[entry.role]
+                        row.role:SetShown(role ~= nil)
+                        local spec = ns.SpecIcon and ns.SpecIcon(entry.class, entry.spec)
+                        row.spec:SetShown(spec ~= nil)
+                        if spec then row.spec:SetTexture(spec) end
+                        local second = ns.SpecIcon and ns.SpecIcon(entry.class, entry.second)
+                        row.second:SetShown(second ~= nil)
+                        if second then row.second:SetTexture(second) end
+                        local tag = entry.tag and ns.TAGS[entry.tag]
+                        row.tag:SetShown(tag ~= nil)
+                        if tag then row.tag:SetTexture(tag.icon) end
+                        -- The icons follow the name, so that the names stand in one line:
+                        -- class, talents (two trees for a build of two), role, and a special build
+                        local shown = {}
+                        if coords then shown[#shown + 1] = row.icon end
+                        if spec then shown[#shown + 1] = row.spec end
+                        if second then shown[#shown + 1] = row.second end
+                        if role then shown[#shown + 1] = row.role end
+                        if tag then shown[#shown + 1] = row.tag end
+                        local room = #shown * (ICON + 4) + 6
+                        text:SetWidth(column[4] - room)
+                        local x = column[3] + math.min(text.GetStringWidth and text:GetStringWidth() or 0, column[4] - room) + 8
+                        for n, icon in ipairs(shown) do icon:SetPoint("LEFT", x + (n - 1) * (ICON + 4), 0) end
+                        local side = entry.faction and SIDE[entry.faction]
+                        row.side:SetShown(side and true or false)
+                        if side then row.side:SetColorTexture(side[1], side[2], side[3], 1) end
+                        if role then
+                            row.role:SetTexture(T.MEDIA .. role.file)
+                            row.role:SetVertexColor(unpack(role.color))
+                        end
                     elseif key == "rate" then
                         text:SetText(RateText(entry.pair))
                     elseif type(key) == "number" then
@@ -304,24 +344,43 @@ local function BuildPlayers(page, kit)
         end
         found:SetText((L["%d players with games"]):format(#list))
         local track = ROWS * ROW
-        local size = #list > ROWS and math.max(24, track * ROWS / #list) or track
+        local size = #list > ROWS and math.max(40, track * ROWS / #list) or track
         thumb:SetHeight(size)
         thumb:ClearAllPoints()
-        local room = #list > ROWS and (track - size) * offset / (#list - ROWS) or 0
-        thumb:SetPoint("TOPRIGHT", card, "TOPRIGHT", -4, -32 - room)
-        thumb:SetShown(#list > ROWS)
+        room = #list > ROWS and (track - size) * offset / (#list - ROWS) or 0
+        thumb:SetPoint("TOP", bar, "TOP", 0, -room)
+        bar:SetShown(#list > ROWS)
     end
 
     local function Fill()
         wipe(list)
+        local own = ns.Call(UnitFactionGroup, "player")
+        own = (own == "Horde" or own == "Alliance") and own or nil
+        local other = own == "Horde" and "Alliance" or "Horde"
         local wanted = search:lower()
+        -- The search finds names, and guilds, classes and talents too
+        local function Has(text)
+            return text ~= nil and text:lower():find(wanted, 1, true) ~= nil
+        end
         for key, row in pairs(ns.Players()) do
-            if row.total and row.total[1] > 0 and (wanted == "" or key:find(wanted, 1, true)) then
+            if row.total and row.total[1] > 0 then
                 local met = ns.Met(key)
-                list[#list + 1] = {
+                local entry = {
                     key = key, name = met and met.name or Capital(key), pair = row.total, maps = row.maps,
-                    played = row.total[1], rate = Percent(row.total), met = met and met.with[1] + met.vs[1] or 0,
+                    played = row.total[1], rate = Percent(row.total),
+                    class = row.class, spec = row.spec, level = row.level, trees = row.trees,
+                    tag = ns.TagOf and ns.TagOf(row.class, row.trees),
+                    second = ns.SecondOf and ns.SecondOf(row.class, row.trees),
+                    role = ns.RoleOf(row.class, row.spec, row.healer), guild = row.guild,
+                    -- Of players seen before factions were kept: who was on our team is of our faction
+                    faction = row.faction or met and met.side and own and (met.side == "with" and own or other) or nil, with = met and met.with[1] or 0,
+                    vs = met and met.vs[1] or 0,
                 }
+                if (not onlyFaction or entry.faction == onlyFaction) and (not onlyRole or entry.role == onlyRole)
+                    and (wanted == "" or Has(key) or Has(entry.guild) or Has(entry.spec) or Has(entry.class)
+                        or Has(entry.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[entry.class])) then
+                    list[#list + 1] = entry
+                end
             end
         end
         table.sort(list, function(a, b)
@@ -336,7 +395,7 @@ local function BuildPlayers(page, kit)
         Draw()
     end
 
-    local box = T.Search(page, 280, L["Search players"], function(value)
+    local box = T.Search(page, 240, L["Search players"], function(value)
         if value == search then return end
         search, offset = value, 0
         Fill()
@@ -344,6 +403,67 @@ local function BuildPlayers(page, kit)
     box:SetPoint("TOPLEFT", 0, 0)
     found = T.Text(page, 12, C.dim, false, "RIGHT")
     found:SetPoint("TOPRIGHT", 0, -10)
+
+    -- The filters, beside the search: one faction, and one role. A click on the one
+    -- that is on takes it off again.
+    local chips = {}
+    local function Chip(x, color, file, tip, isOn, toggle)
+        local chip = CreateFrame("Button", nil, page)
+        chip:SetSize(26, 26)
+        chip:SetPoint("TOPLEFT", x, -3)
+        T.Solid(chip, C.side, "BACKGROUND", 1, 0.75):SetAllPoints(chip)
+        local border = T.Border(chip, C.raised)
+        local image
+        if file then
+            image = T.Image(chip, file, 16, "ARTWORK", color)
+        else
+            image = T.Solid(chip, color, "ARTWORK")
+            image:SetSize(12, 12)
+        end
+        image:SetPoint("CENTER")
+        local over = false
+        function chip.Refresh()
+            local on = isOn()
+            border.Color(on and C.gold or over and C.dim or C.raised)
+            image:SetAlpha((on or over) and 1 or 0.4)
+        end
+        chip:SetScript("OnEnter", function()
+            over = true
+            chip.Refresh()
+            GameTooltip:SetOwner(chip, "ANCHOR_TOP")
+            GameTooltip:SetText(tip, 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        chip:SetScript("OnLeave", function()
+            over = false
+            chip.Refresh()
+            GameTooltip:Hide()
+        end)
+        chip:SetScript("OnClick", function()
+            toggle()
+            offset = 0
+            for _, other in ipairs(chips) do other.Refresh() end
+            Fill()
+        end)
+        chips[#chips + 1] = chip
+        chip.Refresh()
+        return chip
+    end
+    local x = 252
+    for _, faction in ipairs({ "Horde", "Alliance" }) do
+        Chip(x, SIDE[faction], nil, faction == "Horde" and (FACTION_HORDE or "Horde") or (FACTION_ALLIANCE or "Alliance"),
+            function() return onlyFaction == faction end,
+            function() onlyFaction = onlyFaction ~= faction and faction or nil end)
+        x = x + 30
+    end
+    x = x + 10
+    for _, role in ipairs({ "tank", "heal", "melee", "ranged", "caster" }) do
+        local info = ns.ROLES[role]
+        Chip(x, info.color, info.file, info.label,
+            function() return onlyRole == role end,
+            function() onlyRole = onlyRole ~= role and role or nil end)
+        x = x + 30
+    end
 
     local line = T.Solid(card, C.alt, "BACKGROUND", -1)
     line:SetSize(kit.width, 32)
@@ -384,19 +504,106 @@ local function BuildPlayers(page, kit)
             local text = T.Text(row, 13, c == 1 and C.text or C.dim, c == 2, column[5])
             -- Names may have letters our font lacks
             if c == 1 then text:SetFont(STANDARD_TEXT_FONT, 13, "") end
-            text:SetPoint(column[5], row, "LEFT", column[5] == "LEFT" and column[3] or column[3] + column[4], 0)
-            text:SetWidth(column[4])
+            -- Room is kept after the name for the icons of class and role
+            local indent = c == 1 and ICONS or 0
+            text:SetPoint(column[5], row, "LEFT",
+                column[5] == "LEFT" and column[3] or column[3] + column[4], 0)
+            text:SetWidth(column[4] - indent)
             text:SetWordWrap(false)
             row.cells[c] = text
         end
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(ICON, ICON)
+        row.icon:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
+        row.icon:Hide()
+        row.role = row:CreateTexture(nil, "ARTWORK")
+        row.role:SetSize(ICON, ICON)
+        row.role:Hide()
+        for _, key in ipairs({ "spec", "second", "tag" }) do
+            row[key] = row:CreateTexture(nil, "ARTWORK")
+            row[key]:SetSize(ICON, ICON)
+            row[key]:SetTexCoord(0.08, 0.92, 0.08, 0.92)      -- without the border of the game's icons
+            row[key]:Hide()
+        end
+        -- The faction, as a stripe down the left edge
+        row.side = T.Solid(row, C.dim, "ARTWORK")
+        row.side:SetSize(3, ROW - 10)
+        row.side:SetPoint("LEFT", 5, 0)
+        row.side:Hide()
+        -- What else is known of the player, in a tooltip
+        row:EnableMouse(true)
+        row:SetScript("OnEnter", function()
+            local entry = list[i + offset]
+            if not entry then return end
+            local color = entry.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[entry.class]
+            GameTooltip:SetOwner(row, "ANCHOR_CURSOR_RIGHT")
+            GameTooltip:SetText(entry.name, color and color.r or 1, color and color.g or 1, color and color.b or 1)
+            local class = entry.class and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[entry.class] or entry.class)
+            local role = entry.role and ns.ROLES[entry.role]
+            for _, pair in ipairs({ { CLASS or "Class", class }, { TALENTS or "Talents", entry.spec and (entry.trees and ("%s%s  %s"):format(entry.spec,
+                    entry.second and " / " .. entry.second or "", entry.trees) or entry.spec) },
+                { ROLE or "Role", role and role.label },
+                { LEVEL or "Level", entry.level }, { GUILD or "Guild", entry.guild },
+                { FACTION or "Faction", entry.faction == "Horde" and (FACTION_HORDE or "Horde")
+                    or entry.faction == "Alliance" and (FACTION_ALLIANCE or "Alliance") or nil } }) do
+                if pair[2] then GameTooltip:AddDoubleLine(pair[1], tostring(pair[2]), 0.66, 0.64, 0.6, 1, 1, 1) end
+            end
+            local tag = entry.tag and ns.TAGS[entry.tag]
+            if tag then GameTooltip:AddLine(ns.IconMark(tag.icon, 14) .. tag.label, 1, 0.82, 0) end
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
         rows[i] = row
     end
-    thumb = T.Solid(card, C.raised, "OVERLAY")
-    thumb:SetWidth(4)
+    -- The scroll bar: drag the thumb, or click the track to jump there
+    bar = CreateFrame("Frame", nil, card)
+    bar:SetSize(14, ROWS * ROW)
+    bar:SetPoint("TOPRIGHT", card, "TOPRIGHT", -1, -32)
+    bar:SetFrameLevel(card:GetFrameLevel() + 5)
+    bar:EnableMouse(true)
+    local groove = T.Solid(bar, C.side, "ARTWORK")
+    groove:SetWidth(6)
+    groove:SetPoint("TOP")
+    groove:SetPoint("BOTTOM")
+    thumb = T.Solid(bar, C.dim, "OVERLAY")
+    thumb:SetWidth(6)
+    local function Tint(color) thumb:SetColorTexture(color[1], color[2], color[3], 1) end
+    local grab                     -- where on the thumb the mouse holds it, while dragging
+    local function Follow()
+        local _, y = GetCursorPosition()
+        local down = bar:GetTop() - y / bar:GetEffectiveScale() - grab
+        local free = ROWS * ROW - thumb:GetHeight()
+        if free <= 0 or #list <= ROWS then return end
+        local to = math.floor(math.max(0, math.min(1, down / free)) * (#list - ROWS) + 0.5)
+        if to ~= offset then
+            offset = to
+            Draw()
+        end
+    end
+    local function Let()
+        grab = nil
+        bar:SetScript("OnUpdate", nil)
+        Tint(bar:IsMouseOver() and C.text or C.dim)
+    end
+    bar:SetScript("OnMouseDown", function()
+        local _, y = GetCursorPosition()
+        local down = bar:GetTop() - y / bar:GetEffectiveScale()
+        local size = thumb:GetHeight()
+        -- On the thumb: hold it where it was taken. Beside it: its middle jumps to the mouse.
+        grab = down >= room and down <= room + size and down - room or size / 2
+        Tint(C.gold)
+        bar:SetScript("OnUpdate", Follow)
+        Follow()
+    end)
+    bar:SetScript("OnMouseUp", Let)
+    bar:SetScript("OnHide", Let)
+    bar:SetScript("OnEnter", function() if not grab then Tint(C.text) end end)
+    bar:SetScript("OnLeave", function() if not grab then Tint(C.dim) end end)
 
     card:EnableMouseWheel(true)
     card:SetScript("OnMouseWheel", function(_, delta)
-        offset = offset - delta * 3
+        -- With Shift a page at a time
+        offset = offset - delta * (IsShiftKeyDown() and ROWS or 3)
         Draw()
     end)
     kit.Add({ Sync = function()

@@ -24,10 +24,13 @@ local QUERY_GAP = 1.0          -- seconds between two queries
 local TIMEOUT = 3              -- seconds to wait for an answer
 local SETTLE = 0.2             -- seconds between the event and the read
 local RETRY = { 10, 30, 120 }  -- seconds before asking again after no answer
-local FRESH = 6 * 3600         -- a cached result older than this is asked for again
+local FRESH = 6 * 3600         -- a cached result older than this is asked for again,
+local FRESH_BG = 1800          -- in a battleground sooner: there the games are played
 local FRESH_EMPTY = 3600       -- the same for an answer without any games
+local FRESH_IDLE = 600         -- with nobody left to ask about, results older than this are renewed
 local LOW_GAMES = 10           -- with fewer games a win rate says little
-local KEEP = 30 * 86400        -- and one older than this is dropped
+local KEEP = 30 * 86400        -- and one older than this is dropped,
+local KEEP_EMPTY = 7 * 86400   -- one without any games sooner
 
 local DEFAULTS = {
     games = true,              -- the number of games after the rate
@@ -415,6 +418,35 @@ local function LevelOf(unit)
     return type(level) == "number" and level >= 1 and level or nil
 end
 
+-- The class token ("MAGE"). Of an enemy in a battleground the game keeps it secret:
+-- there the scoreboard tells.
+local function ClassOf(unit)
+    local _, class = Call(UnitClass, unit)
+    return type(class) == "string" and class ~= "" and class or nil
+end
+
+-- The guild, when the game tells: nil both for a player without one and for one kept secret
+local function GuildOf(unit)
+    local guild = Call(GetGuildInfo, unit)
+    return type(guild) == "string" and guild ~= "" and guild or nil
+end
+
+-- "Horde" or "Alliance"
+local function FactionOf(unit)
+    local faction = Call(UnitFactionGroup, unit)
+    return (faction == "Horde" or faction == "Alliance") and faction or nil
+end
+
+-- What was just seen of a player goes to the row kept of them
+local function Note(info)
+    local known = info.key and db.players[info.key]
+    if not known then return end
+    if info.level then known.level = info.level end
+    if info.class then known.class = info.class end
+    if info.guild then known.guild = info.guild end
+    if info.faction then known.faction = info.faction end
+end
+
 local function Forget(unit)
     local info = visible[unit]
     if info then HideText(info.text) end
@@ -429,10 +461,10 @@ local function Track(unit)
     local level = LevelOf(unit)
     visible[unit] = {
         key = UnitKey(unit), guid = Call(UnitGUID, unit), enemy = Call(UnitCanAttack, "player", unit),
-        plate = plate, text = TextOn(plate), level = level,
+        plate = plate, text = TextOn(plate), level = level, class = ClassOf(unit),
+        guild = GuildOf(unit), faction = FactionOf(unit),
     }
-    local known = visible[unit].key and db.players[visible[unit].key]
-    if known and level then known.level = level end
+    Note(visible[unit])
     Refresh(unit)
     -- The game may lay its own plate out after our handler ran
     C_Timer.After(0, function() Refresh(unit) end)
@@ -450,10 +482,9 @@ local function Hover()
     end
     if not (info and info.key == key) then
         info = { key = key, guid = Call(UnitGUID, unit), enemy = Call(UnitCanAttack, "player", unit),
-            level = LevelOf(unit), hover = true }
+            level = LevelOf(unit), class = ClassOf(unit), guild = GuildOf(unit), faction = FactionOf(unit), hover = true }
         visible[unit] = info
-        local known = db.players[key]
-        if known and info.level then known.level = info.level end
+        Note(info)
     end
     return db.enabled and Wanted(info)
 end
@@ -519,7 +550,15 @@ local function Store(query)
     -- Nobody loses games: an empty answer about a known player is a failed one
     if not row.total and old and old.total then return Fail(query, "empty") end
     Diagnose(query, row.total and "data" or "empty")
+    local board = ns.BoardInfo and ns.BoardInfo(query.key)
     row.level = query.info.level or old and old.level
+    row.class = query.info.class or board and board.class or old and old.class
+    row.spec = board and board.spec or old and old.spec
+    if old then
+        row.healer, row.trees, row.specAt, row.specPoints = old.healer, old.trees, old.specAt, old.specPoints
+    end
+    row.faction = query.info.faction or board and (board.side == 0 and "Horde" or "Alliance") or old and old.faction
+    row.guild = query.info.guild or old and old.guild
     db.players[query.key] = row
     failed[query.key] = nil
     Release()
@@ -527,7 +566,7 @@ local function Store(query)
 end
 
 local function IsStale(row)
-    return time() - row.at > (row.total and FRESH or FRESH_EMPTY)
+    return time() - row.at > (row.total and (CurrentMap() and FRESH_BG or FRESH) or FRESH_EMPTY)
 end
 
 -- The visible player most worth asking about: never asked first, then the stalest
@@ -547,6 +586,16 @@ local function Pick()
             if (not row or IsStale(row)) and (not bestAt or at < bestAt) then
                 best, bestAt = unit, at
             end
+        end
+    end
+    if best then return best end
+    -- Everybody is known: the idle time goes to the oldest result on screen
+    for unit, info in pairs(visible) do
+        local key = info.key
+        local row, f = key and db.players[key], key and failed[key]
+        if row and Wanted(info) and not (f and f.at > GetTime()) and time() - row.at > FRESH_IDLE
+            and (not bestAt or row.at < bestAt) then
+            best, bestAt = unit, row.at
         end
     end
     return best
@@ -601,9 +650,13 @@ end
 local function OnBlocked(addon, what)
     if Plain(addon) ~= "BGWinRate" then return end
     local combat = InCombatLockdown()
+    -- Said once: the game goes on telling for every call
+    local known = combat and blockedInCombat or not combat and blockedAlways
     if combat then blockedInCombat = true else blockedAlways = true end
     db.blocked = { what = tostring(Plain(what)), combat = combat and true or false }
-    Say("the game blocked %s%s", tostring(Plain(what)), combat and " in combat" or ", queries are off")
+    if not known then
+        Say("the game blocked %s%s", tostring(Plain(what)), combat and " in combat" or ", queries are off")
+    end
     if pending then Fail(pending, "blocked") end
 end
 
@@ -661,11 +714,12 @@ local function Init()
         if opt[key] == nil then opt[key] = value end
     end
     for key, row in pairs(db.players) do
-        if time() - row.at > KEEP then db.players[key] = nil end
+        if time() - row.at > (row.total and KEEP or KEEP_EMPTY) then db.players[key] = nil end
     end
     C_Timer.NewTicker(0.25, Ask)
     C_Timer.NewTicker(1, Scan)
     if ns.InitMatch then ns.InitMatch(db, opt) end
+    if ns.InitTalents then ns.InitTalents() end
     if ns.InitOptions then ns.InitOptions(opt) end
 end
 
@@ -763,6 +817,8 @@ end
 
 function ns.Players() return db.players end
 ns.Hover = Hover
+ns.Visible = visible
+function ns.Asking() return pending ~= nil end
 function ns.RateFor(key) return TextFor(key) end
 
 -- Players on screen still to be asked about
