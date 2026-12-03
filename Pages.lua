@@ -247,8 +247,12 @@ end
 --------------------------------------------------------------------------------------
 
 local ROWS, ROW = 11, 31
-local ICON = 16                -- the icons of class and role in a row,
-local ICONS = ICON * 2 + 14    -- and the room two of them take after a name
+-- A row of the list reads: faction stripe, class icon, name, and at the right edge of
+-- the name's column the talents and the role, each in a place of its own. So the eye
+-- finds every kind of icon in one vertical line, whatever the length of the name.
+local ICON = 16                -- the icons of class, talents and role in a row
+local SMALL = 13               -- what says less: the second tree, and a special build
+local LEAD = ICON + 7          -- the room the class icon takes before a name
 local SIDE = { Horde = { 0.85, 0.25, 0.22 }, Alliance = { 0.30, 0.55, 0.95 } }
 
 local function Capital(key)
@@ -296,7 +300,11 @@ local function BuildPlayers(page, kit)
                         text:SetText(entry.name)
                         local coords = entry.class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[entry.class]
                         row.icon:SetShown(coords ~= nil)
-                        if coords then row.icon:SetTexCoord(unpack(coords)) end
+                        if coords then
+                            -- Without the frame the game draws around its class icons
+                            local l, r, t, b = unpack(coords)
+                            row.icon:SetTexCoord(l + 0.02, r - 0.02, t + 0.02, b - 0.02)
+                        end
                         local role = entry.role and ns.ROLES[entry.role]
                         row.role:SetShown(role ~= nil)
                         local spec = ns.SpecIcon and ns.SpecIcon(entry.class, entry.spec)
@@ -308,24 +316,26 @@ local function BuildPlayers(page, kit)
                         local tag = entry.tag and ns.TAGS[entry.tag]
                         row.tag:SetShown(tag ~= nil)
                         if tag then row.tag:SetTexture(tag.icon) end
-                        -- The icons follow the name, so that the names stand in one line:
-                        -- class, talents (two trees for a build of two), role, and a special build
-                        local shown = {}
-                        if coords then shown[#shown + 1] = row.icon end
-                        if spec then shown[#shown + 1] = row.spec end
-                        if second then shown[#shown + 1] = row.second end
-                        if role then shown[#shown + 1] = row.role end
-                        if tag then shown[#shown + 1] = row.tag end
-                        local room = #shown * (ICON + 4) + 6
-                        text:SetWidth(column[4] - room)
-                        local x = column[3] + math.min(text.GetStringWidth and text:GetStringWidth() or 0, column[4] - room) + 8
-                        for n, icon in ipairs(shown) do icon:SetPoint("LEFT", x + (n - 1) * (ICON + 4), 0) end
+                        -- Class, talents and role keep their places, known or not. The few
+                        -- extras, a second tree and a special build, stand smaller to the
+                        -- left of the talents, and the name is cut where the icons begin.
+                        local left = column[3] + column[4] - ICON * 2 - 8      -- where the talents stand
+                        if not spec then left = left + ICON + (role and 0 or ICON + 8) end
+                        if second then
+                            left = left - SMALL - 3
+                            row.second:SetPoint("LEFT", left, 0)
+                        end
+                        if tag then
+                            left = left - SMALL - 3
+                            row.tag:SetPoint("LEFT", left, 0)
+                        end
+                        text:SetWidth(left - column[3] - LEAD - 8)
                         local side = entry.faction and SIDE[entry.faction]
                         row.side:SetShown(side and true or false)
                         if side then row.side:SetColorTexture(side[1], side[2], side[3], 1) end
                         if role then
                             row.role:SetTexture(T.MEDIA .. role.file)
-                            row.role:SetVertexColor(unpack(role.color))
+                            row.role:SetVertexColor(1, 1, 1)
                         end
                     elseif key == "rate" then
                         text:SetText(RateText(entry.pair))
@@ -415,7 +425,7 @@ local function BuildPlayers(page, kit)
         local border = T.Border(chip, C.raised)
         local image
         if file then
-            image = T.Image(chip, file, 16, "ARTWORK", color)
+            image = T.Image(chip, file, 18, "ARTWORK")          -- a role, painted in its own colours
         else
             image = T.Solid(chip, color, "ARTWORK")
             image:SetSize(12, 12)
@@ -504,27 +514,33 @@ local function BuildPlayers(page, kit)
             local text = T.Text(row, 13, c == 1 and C.text or C.dim, c == 2, column[5])
             -- Names may have letters our font lacks
             if c == 1 then text:SetFont(STANDARD_TEXT_FONT, 13, "") end
-            -- Room is kept after the name for the icons of class and role
-            local indent = c == 1 and ICONS or 0
+            -- The class icon stands before the name
+            local lead = c == 1 and LEAD or 0
             text:SetPoint(column[5], row, "LEFT",
-                column[5] == "LEFT" and column[3] or column[3] + column[4], 0)
-            text:SetWidth(column[4] - indent)
+                column[5] == "LEFT" and column[3] + lead or column[3] + column[4], 0)
+            text:SetWidth(column[4] - lead)
             text:SetWordWrap(false)
             row.cells[c] = text
         end
+        local name = columns[1]
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(ICON, ICON)
         row.icon:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
+        row.icon:SetPoint("LEFT", name[3], 0)
         row.icon:Hide()
         row.role = row:CreateTexture(nil, "ARTWORK")
         row.role:SetSize(ICON, ICON)
+        row.role:SetPoint("LEFT", name[3] + name[4] - ICON, 0)
         row.role:Hide()
         for _, key in ipairs({ "spec", "second", "tag" }) do
+            local size = key == "spec" and ICON or SMALL
             row[key] = row:CreateTexture(nil, "ARTWORK")
-            row[key]:SetSize(ICON, ICON)
+            row[key]:SetSize(size, size)
             row[key]:SetTexCoord(0.08, 0.92, 0.08, 0.92)      -- without the border of the game's icons
             row[key]:Hide()
         end
+        row.spec:SetPoint("LEFT", name[3] + name[4] - ICON * 2 - 8, 0)
+        row.second:SetAlpha(0.75)
         -- The faction, as a stripe down the left edge
         row.side = T.Solid(row, C.dim, "ARTWORK")
         row.side:SetSize(3, ROW - 10)
@@ -844,6 +860,25 @@ local function BuildBattleground(page, kit)
     end })
 end
 
+local function BuildHealers(page, kit)
+    local y = Grid(page, kit, 0, L["ON NAMEPLATES"], 60, {
+        Option(kit, "healerMark", L["Mark enemy healers"], L["A large icon over their nameplate"]),
+        Option(kit, "healerMaybe", L["Possible healers too"], L["Smaller and yellow: the class can heal"]),
+        Number(kit, "markSize", L["Icon size"], 32, 96),
+    })
+    y = Grid(page, kit, y, L["WITH THE TEAM"], 60, {
+        Option(kit, "shareMarks", L["Share healer marks"], L["With teammates who use this addon"]),
+        Option(kit, "teamMark", L["Team markers on healers"], L["A skull for everybody, when you lead or assist"]),
+    })
+    T.Button(page, 250, L["Show the icon for 20 seconds"], function() ns.TryMark() end):SetPoint("TOPLEFT", 0, y + 4)
+    T.Button(page, 190, L["Mark my target"], function() if ns.MarkUnit then ns.MarkUnit() end end):SetPoint("TOPLEFT", 262, y + 4)
+    local about = T.Text(page, 13, C.dim)
+    about:SetPoint("TOPLEFT", 0, y - 44)
+    about:SetWidth(kit.width)
+    about:SetJustifyH("LEFT")
+    about:SetText(L["A healer is known by talents, by the healing on the scoreboard, by the spells cast, or because you or a teammate said so. /bgwr heal marks the player you target, and takes the mark off again."])
+end
+
 local function BuildData(page, kit)
     local actions = {
         { L["Win rates"], L["What the game answered about every player. Asked for again as you meet them."], L["Clear win rates"], ns.Clear },
@@ -869,6 +904,7 @@ local function BuildData(page, kit)
     local commands = {
         { "/bgwr", L["Status and diagnosis in chat"] }, { "/bgwr options", L["This window"] },
         { "/bgwr toggle", L["Show or hide the win rates"] }, { "/bgwr plates", L["Friendly nameplates on, or back to how they were"] },
+        { "/bgwr heal", L["The player you target is a healer, or is none after all"] },
     }
     local list = T.Card(page, 0, -198, kit.width, #commands * 38)
     for i, command in ipairs(commands) do
@@ -892,6 +928,7 @@ for _, p in ipairs({
     { L["SETTINGS"], L["Nameplate"], "IconPlate", L["Nameplate"], L["What stands beside the name, and where exactly."], BuildNameplate },
     { L["SETTINGS"], L["Colours"], "IconColours", L["Colours"], L["Which win rates are good, set against real players."], BuildColours },
     { L["SETTINGS"], L["Battleground"], "IconFlag", L["Battleground"], L["The two teams, and players met before."], BuildBattleground },
+    { L["SETTINGS"], L["Healers"], "IconHeal", L["Healers"], L["Enemy healers marked, for you and for the team."], BuildHealers },
     { L["SETTINGS"], L["Data"], "IconData", L["Data"], L["What is stored on this computer."], BuildData },
 }) do
     Pages[#Pages + 1] = { group = p[1], name = p[2], icon = p[3], title = p[4], about = p[5], Build = p[6] }

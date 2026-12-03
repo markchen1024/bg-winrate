@@ -30,5 +30,6 @@ BGWinRate.lua
 Talents.lua
 Theme.lua
 Match.lua
+Marks.lua
 Pages.lua
 Options.lua

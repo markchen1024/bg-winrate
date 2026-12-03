@@ -100,7 +100,7 @@ end
 local T = ns.Theme
 local C = T.color
 
-local WIDTH, HEIGHT = 1000, 660
+local WIDTH, HEIGHT = 1000, 684
 local SIDE, HERO, FOOT, PAD = 216, 124, 58, 32
 
 local built = {}               -- [i] = { frame, nav }

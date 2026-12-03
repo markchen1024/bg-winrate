@@ -122,6 +122,14 @@ local function Before(record, kind)
     return pair[1] - now, pair[2], pair[3]
 end
 
+-- Whether a player healed in their last match: from the row kept of them, or, for the
+-- many without one, from the record of having met them
+local function Healed(key, row)
+    if row and row.healer ~= nil then return row.healer end
+    local record = db.met[key]
+    return record and record.healer
+end
+
 -- Counts everybody on the scoreboard once a match
 local function Meet()
     if not db.match or db.match.done or db.match.skip or ownSide == nil then return end
@@ -130,6 +138,7 @@ local function Meet()
             local record = db.met[key] or { with = { 0, 0, 0 }, vs = { 0, 0, 0 } }
             db.met[key] = record
             record.name, record.at = player.name, time()
+            record.class = player.class or record.class
             if record.match ~= db.match.id then
                 record.match = db.match.id
                 record.side = player.side == ownSide and "with" or "vs"
@@ -219,7 +228,7 @@ local function SayMet(kind)
                 local name = color and ("|cff%02x%02x%02x%s|r"):format(math.floor(color.r * 255),
                     math.floor(color.g * 255), math.floor(color.b * 255), record.name) or record.name
                 list[#list + 1] = { n = with + vs, name = record.name,
-                    text = ("   %s%s%s  %s"):format(ns.RoleMark(ns.RoleOf(class, player.spec or row and row.spec, row and row.healer), 12),
+                    text = ("   %s%s%s  %s"):format(ns.RoleMark(ns.RoleOf(class, player.spec or row and row.spec, Healed(key, row)), 12),
                         ns.Marks and ns.Marks(class, row) or "",
                         name, table.concat(parts, "  |cff6b665f/|r  ")) }
             end
@@ -271,19 +280,55 @@ end
 
 -- Who healed: with no talents to read, the numbers of a finished match tell the
 -- healers from the rest. During a match the game keeps them secret.
+local HEALER_ROLE = 4           -- roleAssigned of a healer, where the game assigns roles
+
+-- What the scoreboard lets an addon read, kept to be looked at: db.board.live while a
+-- match runs, db.board.done after it. Each field: its type, or "secret".
+local function Probe(row)
+    local which = db.match and db.match.done and "done" or "live"
+    db.board = db.board or {}
+    if db.board[which] and db.board[which].match == (db.match and db.match.id) then return end
+    local seen = { match = db.match and db.match.id, sort = type(SortBattlefieldScoreData) }
+    for _, key in ipairs({ "name", "classToken", "faction", "damageDone", "healingDone", "roleAssigned", "talentSpec", "killingBlows", "honorLevel" }) do
+        local ok, value = pcall(function() return row[key] end)
+        seen[key] = not ok and "error" or issecretvalue and issecretvalue(value) and "secret" or type(value)
+    end
+    seen.role = Field(row, "roleAssigned")
+    db.board[which] = seen
+end
+
+-- Who heals: more healing than damage on the scoreboard, or the role the game gave.
+-- While a match runs the game may keep the numbers secret; then only its end tells.
 local function ReadHealers()
     local count = ns.Call(GetNumBattlefieldScores)
     if type(count) ~= "number" or not (C_PvP and C_PvP.GetScoreInfo) then return end
+    local changed = false
     for i = 1, count do
         local row = ns.Call(C_PvP.GetScoreInfo, i)
         if type(row) == "table" then
+            if i == 1 then Probe(row) end
             local name, damage, healing = Field(row, "name"), Field(row, "damageDone"), Field(row, "healingDone")
-            if type(name) == "string" and type(damage) == "number" and type(healing) == "number" and damage + healing > 0 then
-                local known = db.players[(name:match("^([^%-]+)") or name):lower()]
-                if known then known.healer = healing > damage end
+            local heals
+            if Field(row, "roleAssigned") == HEALER_ROLE then
+                heals = true
+            elseif type(damage) == "number" and type(healing) == "number" and damage + healing > 0 then
+                heals = healing > damage
+            end
+            if type(name) == "string" and heals ~= nil then
+                local key = (name:match("^([^%-]+)") or name):lower()
+                local known = db.players[key]
+                if known then known.healer = heals end
+                -- Most enemies have no win rate kept, and so no row: the record of
+                -- having met them remembers it as well
+                local record = db.met[key]
+                if record then
+                    changed = changed or record.healer ~= heals
+                    record.healer = heals
+                end
             end
         end
     end
+    if changed and ns.RefreshAll then ns.RefreshAll() end
 end
 
 local function Complete(winner)
@@ -432,8 +477,7 @@ end
 function ns.RoleMark(role, size)
     local info = role and ns.ROLES[role]
     if not info then return "" end
-    return ("|T%s%s:%d:%d:0:0:64:64:0:64:0:64:%d:%d:%d|t "):format(MEDIA, info.file, size, size,
-        math.floor(info.color[1] * 255), math.floor(info.color[2] * 255), math.floor(info.color[3] * 255))
+    return ("|T%s%s:%d:%d|t "):format(MEDIA, info.file, size, size)       -- painted in its own colours
 end
 
 -- The players of one team for the tooltip of the team line: who is counted, who has
@@ -447,7 +491,7 @@ local function TeamList(side)
             local level = key == ownKey and ns.Call(UnitLevel, "player") or row and row.level
             local low = type(level) == "number" and level < opt.minLevel
             local entry = { key = key, name = player.name, class = player.class or row and row.class }
-            entry.role = ns.RoleOf(entry.class, player.spec or row and row.spec, row and row.healer)
+            entry.role = ns.RoleOf(entry.class, player.spec or row and row.spec, Healed(key, row))
             entry.marks = ns.Marks and ns.Marks(entry.class, row) or ""
             if key ~= ownKey and not row then
                 entry.order, entry.text = 3, "|cff808080...|r"                  -- not asked yet
@@ -631,7 +675,10 @@ local function Tick()
     end
     if now - readAt >= READ_EVERY then
         readAt = now
-        if ReadBoard() then Meet() end
+        if ReadBoard() then
+            Meet()
+            ReadHealers()
+        end
     end
     if not db.match.done and next(roster) and time() - db.match.at >= ANNOUNCE_AFTER then Announce() end
     ns.UpdateTeams()
@@ -664,6 +711,15 @@ end
 
 function ns.Met(key) return db.met[key] end
 function ns.BoardInfo(key) return roster[key] end
+function ns.Roster() return roster end
+
+-- In this match: true for a player of the other team, false for one of ours, nil when
+-- the scoreboard does not have them
+function ns.Opponent(key)
+    local player = roster[key]
+    if not player or ownSide == nil then return nil end
+    return player.side ~= ownSide
+end
 
 function ns.ClearMet()
     wipe(db.met)

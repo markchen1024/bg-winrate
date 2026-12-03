@@ -148,6 +148,23 @@ local KEYS = {
     "Likely an enemy premade: %d players of <%s>",
     "With a dot: %d or more players of one guild",
     "Flag carrier",
+    "Mark enemy healers",
+    "A large icon over their nameplate",
+    "Share healer marks",
+    "With teammates who use this addon",
+    "Team markers on healers",
+    "A skull for everybody, when you lead or assist",
+    "Possible healers too",
+    "Smaller and yellow: the class can heal",
+    "Healers",
+    "Enemy healers marked, for you and for the team.",
+    "ON NAMEPLATES",
+    "WITH THE TEAM",
+    "Icon size",
+    "Show the icon for 20 seconds",
+    "Mark my target",
+    "A healer is known by talents, by the healing on the scoreboard, by the spells cast, or because you or a teammate said so. /bgwr heal marks the player you target, and takes the mark off again.",
+    "The player you target is a healer, or is none after all",
 }
 ns.LOCALE_KEYS = KEYS
 

@@ -1,5 +1,15 @@
 # BG WinRate
 
+## 0.9.0
+
+- Enemy healers get a large icon over their nameplate in battlegrounds, so that they are found and attacked first (new Healers page in the settings, on by default, size adjustable)
+- Players of a class that can heal, of whom nothing else is known, get a smaller yellow icon
+- Healers are also told from the healing spells they cast, where the game shows them
+- `/bgwr heal` marks the player you target as a healer, or takes the mark off; marks are shared with teammates who use the addon
+- Optional: the game's own markers (skull, cross, ...) on enemy healers, for everybody on the team, when you lead or assist
+- Who healed in a match is now remembered for every player on the scoreboard, not only for those with a win rate
+- New painted icons for the five roles
+
 ## 0.8.0
 
 - Players list: class, talents, role, faction and guild of each player, with filters for faction and role; the search finds guilds, classes and talents too

@@ -16,6 +16,8 @@
 -- /bgwr          status      /bgwr toggle   on/off      /bgwr clear   forget everything
 -- /bgwr options  the settings window (also: the minimap button, see Options.lua)
 -- /bgwr plates   friendly nameplates on, or back to how they were
+-- /bgwr heal     the player targeted is a healer, or is none after all (see Marks.lua)
+-- /bgwr mark     the icon of enemy healers on every nameplate for a while, to look at it
 
 local _, ns = ...
 local L = ns.L
@@ -50,6 +52,11 @@ local DEFAULTS = {
     lowGrey = true,            -- win rates of fewer than LOW_GAMES games in grey
     teams = true,              -- both teams compared, in a battleground
     metChat = true, metTooltip = true,
+    healerMark = true,         -- a large icon over the nameplates of enemy healers
+    markSize = 64,             -- how large
+    healerMaybe = true,        -- a smaller one for who may be a healer: the class can, nothing else is known
+    shareMarks = true,         -- healers known are told to teammates with this addon
+    teamMark = false,          -- and get the game's own markers, for everybody
     minimap = true, angle = 215,
 }
 
@@ -385,9 +392,92 @@ local function Wanted(info)
     return opt.friends
 end
 
+local MARK_MAYBE = 0.56        -- the icon over one who only may be a healer, against opt.markSize
+local marks = {}               -- [plate] = { icon, shade }, plates are reused
+local holders = {}             -- [plate] = the frame our pieces of it are on
+local tryMarkUntil = 0          -- /bgwr mark: until then every nameplate has the icon
+
+-- Healers are marked in battlegrounds only: in the world, on a server where everybody
+-- can be attacked, half the players around would carry an icon.
+local function InBattleground()
+    local inside, kind = IsInInstance()
+    return inside and kind == "pvp" or false
+end
+ns.InBattleground = InBattleground
+
+-- An enemy: the game says so, the scoreboard does, or the faction
+local function Hostile(info)
+    if info.enemy == true then return true end
+    local other = info.key and ns.Opponent and ns.Opponent(info.key)
+    if other ~= nil then return other end
+    local row = info.key and db.players[info.key]
+    local theirs = info.faction or row and row.faction
+    local mine = Call(UnitFactionGroup, "player")
+    return theirs ~= nil and mine ~= nil and theirs ~= mine
+end
+
+local CAN_HEAL = { PRIEST = true, PALADIN = true, DRUID = true, SHAMAN = true }
+
+-- A healer by talents, by having healed in the last match, or because one of us said so
+local function Heals(info)
+    if not (info.key and ns.RoleOf) then return false end
+    local marked, mine = nil, false
+    if ns.MarkOf then marked, mine = ns.MarkOf(info.key) end
+    if mine then return marked end
+    if marked then return true end
+    local row = db.players[info.key]
+    local board = ns.BoardInfo and ns.BoardInfo(info.key)
+    local met = ns.Met and ns.Met(info.key)
+    local class = info.class or board and board.class or row and row.class or met and met.class
+    local healer = row and row.healer
+    if healer == nil and met then healer = met.healer end
+    local spec = row and row.spec or board and board.spec
+    if ns.RoleOf(class, spec, healer) == "heal" then return true end
+    -- A class that can heal, and neither talents nor a match played tell what this one does
+    local open = spec == nil and healer == nil and marked == nil and CAN_HEAL[class or ""] or false
+    return false, open
+end
+
+-- The large icon over an enemy healer, so that the team sees whom to attack first
+local function Mark(info)
+    local plate = info.plate
+    if not plate then return end
+    local mark = marks[plate]
+    local sure, maybe = GetTime() < tryMarkUntil, false
+    if not sure and db.enabled and opt.healerMark and InBattleground() and Hostile(info) then
+        sure, maybe = Heals(info)
+        maybe = maybe and opt.healerMaybe
+    end
+    if not (sure or maybe) then
+        if mark then mark.icon:Hide() mark.shade:Hide() end
+        return
+    end
+    if not mark then
+        local holder = holders[plate]
+        mark = { shade = holder:CreateTexture(nil, "OVERLAY", nil, 1), icon = holder:CreateTexture(nil, "OVERLAY", nil, 2) }
+        for _, piece in pairs(mark) do piece:SetTexture(MEDIA .. "RoleHeal") end
+        mark.shade:SetVertexColor(0, 0, 0)
+        marks[plate] = mark
+    end
+    -- Known healers in the colours of the icon; who only may be one smaller, grey and tinted yellow
+    local size = sure and opt.markSize or math.floor(opt.markSize * MARK_MAYBE)
+    mark.shade:SetAlpha(sure and 0.9 or 0.6)
+    mark.icon:SetDesaturated(not sure)
+    if sure then mark.icon:SetVertexColor(1, 1, 1, 1) else mark.icon:SetVertexColor(1, 0.82, 0.2, 0.85) end
+    mark.icon:SetSize(size, size)
+    mark.shade:SetSize(size + 8, size + 8)
+    mark.icon:ClearAllPoints()
+    mark.icon:SetPoint("BOTTOM", plate, "TOP", 0, 14)
+    mark.shade:ClearAllPoints()
+    mark.shade:SetPoint("CENTER", mark.icon, "CENTER", 0, 0)
+    mark.shade:Show()
+    mark.icon:Show()
+end
+
 local function Refresh(unit)
     local info = visible[unit]
     if not info then return end
+    Mark(info)
     local text = info.text
     if not text then return end
     if not db.enabled or not opt.plates or not info.key or not Wanted(info) then return HideText(text) end
@@ -407,6 +497,7 @@ local function TextOn(plate)
         local holder = CreateFrame("Frame", nil, plate)
         holder:SetAllPoints(plate)
         holder:SetFrameLevel(plate:GetFrameLevel() + 10)
+        holders[plate] = holder
         texts[plate] = Tag(holder)
     end
     return texts[plate]
@@ -449,7 +540,9 @@ end
 
 local function Forget(unit)
     local info = visible[unit]
-    if info then HideText(info.text) end
+    if info and info.text then HideText(info.text) end
+    local mark = info and info.plate and marks[info.plate]
+    if mark then mark.icon:Hide() mark.shade:Hide() end
     visible[unit] = nil
 end
 
@@ -650,6 +743,11 @@ end
 local function OnBlocked(addon, what)
     if Plain(addon) ~= "BGWinRate" then return end
     local combat = InCombatLockdown()
+    -- Setting a marker is another matter than asking for win rates
+    if ns.markingAt and GetTime() - ns.markingAt < 0.3 then
+        ns.markingAt = nil
+        return ns.TeamMarkBlocked(combat)
+    end
     -- Said once: the game goes on telling for every call
     local known = combat and blockedInCombat or not combat and blockedAlways
     if combat then blockedInCombat = true else blockedAlways = true end
@@ -720,6 +818,9 @@ local function Init()
     C_Timer.NewTicker(1, Scan)
     if ns.InitMatch then ns.InitMatch(db, opt) end
     if ns.InitTalents then ns.InitTalents() end
+    if ns.InitMarks then ns.InitMarks(db, opt) end
+    -- The scoreboard, a match's end and teammates tell of healers at any time
+    C_Timer.NewTicker(1, function() for _, info in pairs(visible) do Mark(info) end end)
     if ns.InitOptions then ns.InitOptions(opt) end
 end
 
@@ -818,6 +919,14 @@ end
 function ns.Players() return db.players end
 ns.Hover = Hover
 ns.Visible = visible
+-- The icon on every nameplate for a while, to look at it
+function ns.TryMark()
+    tryMarkUntil = GetTime() + 20
+    RefreshAll()
+    C_Timer.After(20.1, RefreshAll)
+end
+function ns.IsHealer(key) return (Heals({ key = key })) end
+function ns.EnemyHealer(info) return Hostile(info) and (Heals(info)) end
 function ns.Asking() return pending ~= nil end
 function ns.RateFor(key) return TextFor(key) end
 
@@ -856,6 +965,11 @@ SlashCmdList.BGWINRATE = function(msg)
         if InCombatLockdown() then return Say(L["not in combat"]) end
         if db.platesBefore then PlatesBack() else PlatesOn() end
         return
+    elseif msg == "heal" then
+        return ns.MarkUnit()
+    elseif msg == "mark" then
+        ns.TryMark()
+        return Say("the healer icon is on every nameplate for 20 seconds")
     elseif msg == "clear" then
         ns.Clear()
         return Say("cleared")
