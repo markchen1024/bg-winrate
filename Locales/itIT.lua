@@ -145,7 +145,7 @@ ns.AddLocale({ "itIT" }, {
     "Marcatori di squadra sui guaritori",
     "Un teschio per tutti, se sei capo o assistente",
     "Anche possibili guaritori",
-    "Più piccolo e giallo: la classe può curare",
+    "Più piccolo e tenue: la classe può curare",
     "Guaritori",
     "Guaritori nemici segnati, per te e per la squadra.",
     "SULLE BARRE DEL NOME",

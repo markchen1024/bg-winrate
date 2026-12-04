@@ -393,8 +393,8 @@ local function Wanted(info)
     return opt.friends
 end
 
-local MARK_MAYBE = 0.56        -- the icon over one who only may be a healer, against opt.markSize
-local marks = {}               -- [plate] = { icon, shade }, plates are reused
+local MARK_MAYBE = 0.5         -- the icon over one who only may be a healer, against opt.markSize
+local marks = {}               -- [plate] = { icon }, plates are reused
 local holders = {}             -- [plate] = the frame our pieces of it are on
 local tryMarkUntil = 0          -- /bgwr mark: until then every nameplate has the icon
 
@@ -450,28 +450,22 @@ local function Mark(info)
         maybe = maybe and opt.healerMaybe
     end
     if not (sure or maybe) then
-        if mark then mark.icon:Hide() mark.shade:Hide() end
+        if mark then mark.icon:Hide() end
         return
     end
     if not mark then
         local holder = holders[plate]
-        mark = { shade = holder:CreateTexture(nil, "OVERLAY", nil, 1), icon = holder:CreateTexture(nil, "OVERLAY", nil, 2) }
-        for _, piece in pairs(mark) do piece:SetTexture(MEDIA .. "RoleHeal") end
-        mark.shade:SetVertexColor(0, 0, 0)
+        -- The icon alone: it is painted with a dark edge of its own
+        mark = { icon = holder:CreateTexture(nil, "OVERLAY", nil, 2) }
+        mark.icon:SetTexture(MEDIA .. "RoleHeal")
         marks[plate] = mark
     end
-    -- Known healers in the colours of the icon; who only may be one smaller, grey and tinted yellow
+    -- One icon for both: who only may be a healer has it smaller and fainter
     local size = sure and opt.markSize or math.floor(opt.markSize * MARK_MAYBE)
-    mark.shade:SetAlpha(sure and 0.9 or 0.6)
-    mark.icon:SetDesaturated(not sure)
-    if sure then mark.icon:SetVertexColor(1, 1, 1, 1) else mark.icon:SetVertexColor(1, 0.82, 0.2, 0.85) end
+    mark.icon:SetAlpha(sure and 1 or 0.55)
     mark.icon:SetSize(size, size)
-    mark.shade:SetSize(size + 8, size + 8)
     mark.icon:ClearAllPoints()
     mark.icon:SetPoint("BOTTOM", plate, "TOP", 0, 14)
-    mark.shade:ClearAllPoints()
-    mark.shade:SetPoint("CENTER", mark.icon, "CENTER", 0, 0)
-    mark.shade:Show()
     mark.icon:Show()
 end
 
@@ -543,7 +537,7 @@ local function Forget(unit)
     local info = visible[unit]
     if info and info.text then HideText(info.text) end
     local mark = info and info.plate and marks[info.plate]
-    if mark then mark.icon:Hide() mark.shade:Hide() end
+    if mark then mark.icon:Hide() end
     visible[unit] = nil
 end
 

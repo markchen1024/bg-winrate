@@ -145,7 +145,7 @@ ns.AddLocale({ "esES", "esMX" }, {
     "Marcadores de equipo en sanadores",
     "Una calavera para todos, si eres líder o ayudante",
     "También posibles sanadores",
-    "Más pequeño y amarillo: la clase puede sanar",
+    "Más pequeño y tenue: la clase puede sanar",
     "Sanadores",
     "Sanadores enemigos marcados, para ti y para el equipo.",
     "EN LAS PLACAS DE NOMBRE",

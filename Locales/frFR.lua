@@ -145,7 +145,7 @@ ns.AddLocale({ "frFR" }, {
     "Marqueurs d'équipe sur les soigneurs",
     "Un crâne visible par tous, si vous êtes chef ou assistant",
     "Soigneurs possibles aussi",
-    "Plus petit et jaune : la classe peut soigner",
+    "Plus petit et plus pâle : la classe peut soigner",
     "Soigneurs",
     "Les soigneurs ennemis marqués, pour vous et pour l'équipe.",
     "SUR LES BARRES DE NOM",

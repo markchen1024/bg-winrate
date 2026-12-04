@@ -145,7 +145,7 @@ ns.AddLocale({ "ptBR", "ptPT" }, {
     "Marcadores de equipe em curandeiros",
     "Uma caveira para todos, se você lidera ou auxilia",
     "Possíveis curandeiros também",
-    "Menor e amarelo: a classe pode curar",
+    "Menor e mais apagado: a classe pode curar",
     "Curandeiros",
     "Curandeiros inimigos marcados, para você e para a equipe.",
     "NAS PLACAS DE NOME",

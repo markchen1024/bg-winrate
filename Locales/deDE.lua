@@ -145,7 +145,7 @@ ns.AddLocale({ "deDE" }, {
     "Teammarkierungen für Heiler",
     "Ein Totenkopf für alle, wenn du leitest oder assistierst",
     "Auch mögliche Heiler",
-    "Kleiner und gelb: die Klasse kann heilen",
+    "Kleiner und blasser: die Klasse kann heilen",
     "Heiler",
     "Gegnerische Heiler markiert, für dich und für das Team.",
     "AUF NAMENSPLAKETTEN",

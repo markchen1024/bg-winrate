@@ -1,5 +1,10 @@
 # BG WinRate
 
+## Unreleased
+
+- The healer icon has no black shape behind it any more; who only may be a healer gets the same green icon, smaller and fainter, in place of the yellow one
+- `/bgwr meter` looks at what the game's damage meter tells of healers
+
 ## 0.10.0
 
 - The team line shows who plays what on both teams: healers first, then tanks, melee, ranged and casters, each with its count

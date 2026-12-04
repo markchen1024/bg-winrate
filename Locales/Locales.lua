@@ -155,7 +155,7 @@ local KEYS = {
     "Team markers on healers",
     "A skull for everybody, when you lead or assist",
     "Possible healers too",
-    "Smaller and yellow: the class can heal",
+    "Smaller and fainter: the class can heal",
     "Healers",
     "Enemy healers marked, for you and for the team.",
     "ON NAMEPLATES",
