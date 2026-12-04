@@ -212,6 +212,118 @@ local function TeamMarks()
     end
 end
 
+--------------------------------------------------------------------------------------
+-- /bgwr meter: what the game's own damage meter tells an addon
+--------------------------------------------------------------------------------------
+-- Damage meters read C_DamageMeter, the game's own count. Whether it names the healers
+-- of the other team in a battleground is not written anywhere, so this looks: once at
+-- the command, and from then on each time a fight ends in a battleground. The answers
+-- are kept in db.meter.shots, each field as its value or "secret".
+
+local SHOTS = 30               -- kept
+local SOURCES = 40             -- of one list
+local SOURCE_FIELDS = { "name", "classFilename", "specIconID", "totalAmount", "amountPerSecond", "isLocalPlayer",
+    "sourceDisplayType", "factionGroup", "classification" }
+
+local function Secret(value) return issecretvalue and issecretvalue(value) or false end
+
+-- A field of a table that may itself be secret: the value, "secret", or "error";
+-- and true when it is one of the latter two
+local function Peek(tbl, key)
+    local ok, value = pcall(function() return tbl[key] end)
+    if not ok then return "error", true end
+    if Secret(value) then return "secret", true end
+    return value, false
+end
+
+local function Told(value)
+    local kind = type(value)
+    return kind == "string" or kind == "number" or kind == "boolean"
+end
+
+-- One list of the meter: { sources = n, list = { { field = value or "secret" } } }, or why not
+local function MeterList(session, kind)
+    local ok, data = pcall(C_DamageMeter.GetCombatSessionFromType, session, kind)
+    if not ok then return { failed = tostring(data) } end
+    if Secret(data) then return { failed = "secret" } end
+    if type(data) ~= "table" then return { failed = type(data) } end
+    local sources = Peek(data, "combatSources")
+    if type(sources) ~= "table" then return { failed = "sources " .. tostring(sources) } end
+    local shot = { total = Peek(data, "totalAmount"), list = {} }
+    local okCount, count = pcall(function() return #sources end)
+    if not okCount or type(count) ~= "number" then return { failed = "count" } end
+    shot.sources = count
+    local roster = ns.Roster and ns.Roster() or {}
+    for i = 1, math.min(count, SOURCES) do
+        local source, row = Peek(sources, i), {}
+        if type(source) == "table" then
+            for _, field in ipairs(SOURCE_FIELDS) do
+                local value, hidden = Peek(source, field)
+                if field == "name" then row.named = not hidden and type(value) == "string" end
+                if Told(value) then row[field] = value elseif value ~= nil then row[field] = type(value) end
+            end
+            -- The GUID itself is of no use here, only whether it is told
+            local guid = Peek(source, "sourceGUID")
+            row.guid = guid == "secret" and "secret" or type(guid)
+            if row.named then
+                local key = row.name:lower()
+                row.onBoard = roster[key] ~= nil or roster[key:gsub("%-.*$", "")] ~= nil
+            end
+        else
+            row.failed = tostring(source)
+        end
+        shot.list[i] = row
+    end
+    return shot
+end
+
+local function MeterShot(why)
+    local shot = { at = time(), why = why, combat = InCombatLockdown() and true or false,
+        battleground = ns.InBattleground() and true or false }
+    if not (C_DamageMeter and C_DamageMeter.GetCombatSessionFromType) then
+        shot.failed = "no C_DamageMeter"
+    else
+        if C_DamageMeter.IsDamageMeterAvailable then
+            local ok, available, reason = pcall(C_DamageMeter.IsDamageMeterAvailable)
+            shot.available = ok and { Secret(available) and "secret" or available, Secret(reason) and "secret" or reason } or "error"
+        end
+        if C_CombatLog and C_CombatLog.IsCombatLogRestricted then shot.logRestricted = ns.Call(C_CombatLog.IsCombatLogRestricted) end
+        local kinds, sessions = Enum and Enum.DamageMeterType or {}, Enum and Enum.DamageMeterSessionType or {}
+        shot.healAll = MeterList(sessions.Overall or 0, kinds.HealingDone or 2)
+        shot.healNow = MeterList(sessions.Current or 1, kinds.HealingDone or 2)
+        shot.damageAll = MeterList(sessions.Overall or 0, kinds.DamageDone or 0)
+    end
+    local shots = db.meter.shots
+    shots[#shots + 1] = shot
+    while #shots > SHOTS do table.remove(shots, 1) end
+    return shot
+end
+
+-- "healing: 14 players, 14 named, 6 enemies, 9 on the scoreboard"
+local function MeterLine(label, list)
+    if not list then return ("%s: nothing"):format(label) end
+    if list.failed then return ("%s: %s"):format(label, list.failed) end
+    local named, enemies, onBoard, specs = 0, 0, 0, 0
+    for _, row in ipairs(list.list) do
+        if row.named then named = named + 1 end
+        if row.sourceDisplayType == (Enum and Enum.DamageMeterSourceDisplayType and Enum.DamageMeterSourceDisplayType.Enemy or 2) then enemies = enemies + 1 end
+        if row.onBoard then onBoard = onBoard + 1 end
+        if type(row.specIconID) == "number" and row.specIconID > 0 then specs = specs + 1 end
+    end
+    return ("%s: %d players, %d named, %d enemies, %d on the scoreboard, %d with talents shown"):format(label, list.sources or 0, named, enemies, onBoard, specs)
+end
+
+function ns.Meter()
+    db.meter.on = true
+    local shot = MeterShot("command")
+    if shot.failed then return ns.Say("meter: %s", shot.failed) end
+    ns.Say("meter: in combat %s, battleground %s", tostring(shot.combat), tostring(shot.battleground))
+    ns.Say("  %s", MeterLine("healing, whole match", shot.healAll))
+    ns.Say("  %s", MeterLine("healing, this fight", shot.healNow))
+    ns.Say("  %s", MeterLine("damage, whole match", shot.damageAll))
+    ns.Say("  kept, and again after each fight in a battleground: /reload writes it to the saved variables")
+end
+
 function ns.InitMarks(database, options)
     db, opt = database, options
     db.marks = db.marks or {}
@@ -221,11 +333,20 @@ function ns.InitMarks(database, options)
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then ns.Call(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
     local frame = CreateFrame("Frame")
     db.casts = db.casts or { plain = 0, secret = 0, found = 0 }
+    db.meter = db.meter or { on = false, shots = {} }
     frame:RegisterEvent("CHAT_MSG_ADDON")
+    frame:RegisterEvent("PLAYER_REGEN_ENABLED")
     -- An event this client does not know raises
     pcall(frame.RegisterEvent, frame, "UNIT_SPELLCAST_SUCCEEDED")
     frame:SetScript("OnEvent", function(_, event, ...)
-        if event == "CHAT_MSG_ADDON" then Receive(...) elseif event == "UNIT_SPELLCAST_SUCCEEDED" then Cast(...) end
+        if event == "CHAT_MSG_ADDON" then
+            Receive(...)
+        elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+            Cast(...)
+        elseif db.meter.on and ns.InBattleground() then
+            -- Out of the fight: a moment later, when the game has let go of its numbers
+            C_Timer.After(1, function() if not InCombatLockdown() then MeterShot("fight over") end end)
+        end
     end)
     C_Timer.NewTicker(5, Share)
     C_Timer.NewTicker(0.5, TeamMarks)

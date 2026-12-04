@@ -18,6 +18,7 @@
 -- /bgwr plates   friendly nameplates on, or back to how they were
 -- /bgwr heal     the player targeted is a healer, or is none after all (see Marks.lua)
 -- /bgwr mark     the icon of enemy healers on every nameplate for a while, to look at it
+-- /bgwr meter    what the game's damage meter tells of healers, kept to look at (see Marks.lua)
 
 local _, ns = ...
 local L = ns.L
@@ -983,6 +984,8 @@ SlashCmdList.BGWINRATE = function(msg)
     elseif msg == "mark" then
         ns.TryMark()
         return Say("the healer icon is on every nameplate for 20 seconds")
+    elseif msg == "meter" then
+        return ns.Meter()
     elseif msg == "clear" then
         ns.Clear()
         return Say("cleared")
