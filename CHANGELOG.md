@@ -1,5 +1,13 @@
 # BG WinRate
 
+## 0.10.0
+
+- The team line shows who plays what on both teams: healers first, then tanks, melee, ranged and casters, each with its count
+- A dot and a number beside a team's name: so many of its players are of one guild, likely a premade
+- New Matches page: every finished battleground with its result, both teams' win rates, healers and length, and how often the team with the higher win rate or with more healers won. Filters by battleground and by result
+- Players and Matches are turned page by page; the role has a column of its own in the players list
+- Settings window reworked: soft shadows, clearer colours, a new switch and slider knob, one row height and one kind of stripe throughout
+
 ## 0.9.0
 
 - Enemy healers get a large icon over their nameplate in battlegrounds, so that they are found and attacked first (new Healers page in the settings, on by default, size adjustable)

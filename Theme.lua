@@ -14,16 +14,21 @@ end
 T.color = {
     back = Hex("0D0C0C"),
     side = Hex("090808"),
-    card = Hex("141212"),
-    alt = Hex("191616"),       -- every other row
-    raised = Hex("2A2625"),
-    line = Hex("2C2725"),
+    card = Hex("131110"),      -- the foot of a card
+    cardTop = Hex("1F1C1B"),   -- and its head: light falls from above
+    lift = Hex("2B2726"),      -- the head of a button
+    goldDeep = Hex("B07A26"),
+    goldLight = Hex("F4C868"),
+    ink = Hex("1A1309"),       -- text on gold
+    line = Hex("2C2725"),      -- hairlines: the edge of a card, a divider
+    raised = Hex("3D3735"),    -- the edge of a control, the track of a switch that is off
     text = Hex("F2EEE8"),
-    dim = Hex("9A928A"),
-    faint = Hex("6A635D"),
+    dim = Hex("9A928A"),       -- what explains
+    faint = Hex("7F776F"),     -- what only labels: still read with ease on the dark
     gold = Hex("E8B04A"),
-    red = Hex("D8483C"),       -- Horde
-    blue = Hex("4A86E8"),      -- Alliance
+    red = Hex("E2574B"),       -- Horde
+    blue = Hex("5590EE"),      -- Alliance
+    green = Hex("5CCB66"),     -- all is well
     black = { 0, 0, 0 },
     white = { 1, 1, 1 },
 }
@@ -131,17 +136,80 @@ function T.Corners(panel, length)
     end
 end
 
+-- Depth. Light falls from above: what stands out is lighter at its head, has a bright
+-- line along its top edge and throws a shadow below; what is sunk in is dark, with a
+-- shadow under its top edge and a bright line below it.
+
+-- The shadow a raised frame throws: soft, all around it and a little more below.
+-- Drawn from one blurred texture in nine parts, so it never ends in a hard line,
+-- whatever brightness and gamma the game is set to.
+function T.Lift(frame, spread, alpha)
+    spread = spread or 10
+    local drop = math.floor(spread / 3)
+    local shade = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+    shade:SetTexture(MEDIA .. "Soft")
+    shade:SetTextureSliceMargins(24, 24, 24, 24)
+    shade:SetTextureSliceMode(0)
+    shade:SetPoint("TOPLEFT", -spread, spread - drop)
+    shade:SetPoint("BOTTOMRIGHT", spread, -spread - drop)
+    shade:SetAlpha(alpha or 0.5)
+    return shade
+end
+
+-- The bright line along the top edge of a raised frame, inside its border
+function T.Sheen(frame, alpha)
+    local light = T.Solid(frame, C.white, "BORDER", 3, alpha or 0.07)
+    light:SetHeight(1)
+    light:SetPoint("TOPLEFT", 1, -1)
+    light:SetPoint("TOPRIGHT", -1, -1)
+    return light
+end
+
+-- A frame sunk in: a box to type in, the groove of a value
+function T.Inset(frame)
+    T.Solid(frame, C.black, "BACKGROUND", 1, 0.55):SetAllPoints(frame)
+    local shade = T.Gradient(frame, "BACKGROUND", 2, "VERTICAL", C.black, 0, C.black, 0.6)
+    shade:SetHeight(6)
+    shade:SetPoint("TOPLEFT", 1, -1)
+    shade:SetPoint("TOPRIGHT", -1, -1)
+    local light = T.Solid(frame, C.white, "BACKGROUND", 2, 0.06)
+    light:SetHeight(1)
+    light:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, 0)
+    light:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+end
+
+-- Every other row of a list, a little lighter: the light of the card shows through
+function T.Stripe(row)
+    local stripe = T.Solid(row, C.white, "BACKGROUND", -1, 0.03)
+    stripe:SetPoint("TOPLEFT", 1, 0)
+    stripe:SetPoint("BOTTOMRIGHT", -1, 0)
+    return stripe
+end
+
+-- A groove with something in it: of a slider, of a bar that shows a share
+function T.Groove(parent, length, height)
+    local groove = T.Solid(parent, C.black, "BACKGROUND", 2, 0.7)
+    groove:SetSize(length, height)
+    local lip = T.Solid(parent, C.white, "BACKGROUND", 2, 0.08)
+    lip:SetHeight(1)
+    lip:SetPoint("TOPLEFT", groove, "BOTTOMLEFT")
+    lip:SetPoint("TOPRIGHT", groove, "BOTTOMRIGHT")
+    return groove
+end
+
 function T.Card(parent, x, y, width, height)
     local card = CreateFrame("Frame", nil, parent)
     card:SetSize(width, height)
     card:SetPoint("TOPLEFT", x, y)
-    T.Solid(card, C.card, "BACKGROUND", -2):SetAllPoints(card)
-    T.Border(card, C.line, "BORDER", 0.7)
+    T.Gradient(card, "BACKGROUND", -2, "VERTICAL", C.card, 1, C.cardTop, 1):SetAllPoints(card)
+    T.Border(card, C.line, "BORDER", 0.9)
+    T.Sheen(card)
+    T.Lift(card)
     return card
 end
 
 -- Label and, under it, what it means
-local function Words(row, label, about)
+function T.Words(row, label, about)
     local text = T.Text(row, 14)
     text:SetPoint("LEFT", 16, about and 8 or 0)
     text:SetText(label)
@@ -152,38 +220,29 @@ local function Words(row, label, about)
     end
     return text
 end
+local Words = T.Words
 
 --------------------------------------------------------------------------------------
 -- Controls: each has Sync(), which shows the stored value
 --------------------------------------------------------------------------------------
 
--- The on/off switch alone: a track and a knob that slides
+-- The on/off switch alone: a track and a knob that slides. Both are drawn at the size
+-- they are shown, with soft edges; the knob brings its own shadow.
 local function Switch(parent)
     local switch = CreateFrame("Frame", nil, parent)
     switch:SetSize(38, 20)
-    local track = {}
-    local function Part(file, l, r, anchor, width)
-        local tex = switch:CreateTexture(nil, "ARTWORK")
-        tex:SetTexture(file)
-        if l then tex:SetTexCoord(l, r, 0, 1) end
-        tex:SetSize(width, 20)
-        tex:SetPoint(anchor)
-        track[#track + 1] = tex
-    end
-    Part(MEDIA .. "Circle", 0, 0.5, "LEFT", 10)
-    Part("Interface\\Buttons\\WHITE8X8", nil, nil, "CENTER", 18)
-    Part(MEDIA .. "Circle", 0.5, 1, "RIGHT", 10)
-    local knob = T.Circle(switch, C.text, 14, "OVERLAY")
+    local track = T.Image(switch, "Pill", nil, "ARTWORK")
+    track:SetSize(40, 20)
+    track:SetPoint("CENTER")
+    local knob = T.Image(switch, "Knob", 20, "OVERLAY")
 
     local at, goal                      -- 0 off ... 1 on
     local function Mix(i, from, to) return from[i] + (to[i] - from[i]) * at end
     local function Draw()
         knob:ClearAllPoints()
-        knob:SetPoint("CENTER", switch, "LEFT", 10 + 18 * at, 0)
+        knob:SetPoint("CENTER", switch, "LEFT", 9 + 20 * at, -0.5)
         knob:SetVertexColor(Mix(1, C.dim, C.white), Mix(2, C.dim, C.white), Mix(3, C.dim, C.white), 1)
-        for _, tex in ipairs(track) do
-            tex:SetVertexColor(Mix(1, C.raised, C.gold), Mix(2, C.raised, C.gold), Mix(3, C.raised, C.gold), 1)
-        end
+        track:SetVertexColor(Mix(1, C.raised, C.gold), Mix(2, C.raised, C.gold), Mix(3, C.raised, C.gold), 1)
     end
     function switch.Show01(on)
         goal = on and 1 or 0
@@ -226,7 +285,7 @@ function T.Slider(parent, width, height, label, low, high, get, set)
     local box = CreateFrame("Frame", nil, row)
     box:SetSize(44, 24)
     box:SetPoint("RIGHT", -16, 0)
-    T.Solid(box, C.side, "BACKGROUND", 1):SetAllPoints(box)
+    T.Inset(box)
     T.Border(box, C.line)
     local value = T.Text(box, 13, C.text, true, "CENTER")
     value:SetPoint("CENTER")
@@ -239,18 +298,17 @@ function T.Slider(parent, width, height, label, low, high, get, set)
     slider:SetMinMaxValues(low, high)
     slider:SetValueStep(1)
     slider:SetObeyStepOnDrag(true)
-    local groove = T.Solid(slider, C.raised, "BACKGROUND", 2)
-    groove:SetSize(length, 4)
-    groove:SetPoint("LEFT")
-    local fill = T.Solid(slider, C.gold, "BORDER")
+    T.Groove(slider, length, 4):SetPoint("LEFT")
+    local fill = T.Gradient(slider, "BORDER", 0, "VERTICAL", C.goldDeep, 1, C.goldLight, 1)
     fill:SetHeight(4)
     fill:SetPoint("LEFT")
-    slider:SetThumbTexture(MEDIA .. "Circle")
+    slider:SetThumbTexture(MEDIA .. "Knob")
     local thumb = slider:GetThumbTexture()
-    thumb:SetSize(14, 14)
-    thumb:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
-    slider:SetScript("OnEnter", function() thumb:SetVertexColor(1, 1, 1, 1) end)
-    slider:SetScript("OnLeave", function() thumb:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1) end)
+    thumb:SetSize(22, 22)                       -- the disc in it is three quarters of that
+    -- The same pale knob as on a switch and on the band of colours
+    thumb:SetVertexColor(C.text[1], C.text[2], C.text[3], 1)
+    slider:SetScript("OnEnter", function() thumb:SetVertexColor(C.goldLight[1], C.goldLight[2], C.goldLight[3], 1) end)
+    slider:SetScript("OnLeave", function() thumb:SetVertexColor(C.text[1], C.text[2], C.text[3], 1) end)
 
     row.Sync = function()
         local v = get()
@@ -277,7 +335,7 @@ function T.Cycle(parent, width, height, label, values, names, get, set)
     local box = CreateFrame("Frame", nil, row)
     box:SetSize(190, 24)
     box:SetPoint("RIGHT", -16, 0)
-    T.Solid(box, C.side, "BACKGROUND", 1):SetAllPoints(box)
+    T.Inset(box)
     local border = T.Border(box, C.line)
     local value = T.Text(box, 13, C.text, true, "CENTER")
     value:SetPoint("CENTER")
@@ -307,30 +365,48 @@ function T.Cycle(parent, width, height, label, values, names, get, set)
 end
 
 -- kind: nil, "gold" or "red"
-function T.Button(parent, width, label, onClick, kind)
+function T.Button(parent, width, label, onClick, kind, height)
     local button = CreateFrame("Button", nil, parent)
-    button:SetSize(width, 34)
-    local edge = kind == "gold" and C.gold or kind == "red" and C.red or C.raised
-    local back = T.Solid(button, C.card, "BACKGROUND", 1)
+    button:SetSize(width, height or 34)
+    local gold = kind == "gold"
+    local edge = gold and C.goldLight or kind == "red" and C.red or C.raised
+    local ink = gold and C.ink or C.text
+    -- Raised: lighter at its head, a bright top edge, a shadow below. The gold one is
+    -- the thing to do on the page, and is filled.
+    local foot, head = gold and C.goldDeep or C.card, gold and C.goldLight or C.lift
+    local back = T.Gradient(button, "BACKGROUND", 1, "VERTICAL", foot, 1, head, 1)
     back:SetAllPoints(button)
+    local function Fill(shift, flat)
+        local function Lit(c) return CreateColor(math.min(1, c[1] + shift), math.min(1, c[2] + shift), math.min(1, c[3] + shift), 1) end
+        back:SetGradient("VERTICAL", Lit(foot), Lit(flat and foot or head))
+    end
     local border = T.Border(button, edge)
-    local text = T.Text(button, 13, kind == "gold" and C.gold or C.text, true, "CENTER")
+    T.Sheen(button, gold and 0.35 or 0.10)
+    T.Lift(button, 8, 0.45)
+    local text = T.Text(button, 13, ink, true, "CENTER")
     text:SetPoint("CENTER")
     text:SetText(label)
     button.SetLabel = function(new, warn)
         text:SetText(new)
-        text:SetTextColor(unpack(warn and C.red or kind == "gold" and C.gold or C.text))
+        text:SetTextColor(unpack(warn and C.red or ink))
     end
     button:SetScript("OnEnter", function()
-        back:SetColorTexture(C.raised[1], C.raised[2], C.raised[3], 1)
+        Fill(0.06)
         border.Color(kind and edge or C.dim)
     end)
     button:SetScript("OnLeave", function()
-        back:SetColorTexture(C.card[1], C.card[2], C.card[3], 1)
+        Fill(0)
         border.Color(edge)
     end)
-    button:SetScript("OnMouseDown", function() text:SetPoint("CENTER", 0, -1) end)
-    button:SetScript("OnMouseUp", function() text:SetPoint("CENTER", 0, 0) end)
+    -- Pressed in: flat, and the label a pixel lower
+    button:SetScript("OnMouseDown", function()
+        Fill(-0.02, true)
+        text:SetPoint("CENTER", 0, -1)
+    end)
+    button:SetScript("OnMouseUp", function()
+        Fill(button:IsMouseOver() and 0.06 or 0)
+        text:SetPoint("CENTER", 0, 0)
+    end)
     button:SetScript("OnClick", onClick)
     return button
 end
@@ -338,8 +414,10 @@ end
 function T.IconButton(parent, file, size, onClick)
     local button = CreateFrame("Button", nil, parent)
     button:SetSize(size, size)
-    T.Solid(button, C.side, "BACKGROUND", 1, 0.75):SetAllPoints(button)
+    T.Gradient(button, "BACKGROUND", 1, "VERTICAL", C.side, 0.85, C.lift, 0.85):SetAllPoints(button)
     local border = T.Border(button, C.raised)
+    T.Sheen(button, 0.10)
+    T.Lift(button, 8, 0.45)
     local image = T.Image(button, file, size - 4, "ARTWORK", C.dim)
     image:SetPoint("CENTER")
     button:SetScript("OnEnter", function()
@@ -357,7 +435,7 @@ end
 function T.Search(parent, width, hint, onChange)
     local box = CreateFrame("Frame", nil, parent)
     box:SetSize(width, 34)
-    T.Solid(box, C.side, "BACKGROUND", 1):SetAllPoints(box)
+    T.Inset(box)
     local border = T.Border(box, C.raised)
     local glass = T.Image(box, "IconSearch", 18, "ARTWORK", C.faint)
     glass:SetPoint("LEFT", 9, 0)
@@ -392,36 +470,62 @@ end
 --------------------------------------------------------------------------------------
 
 local TEAM = { [0] = { L["HORDE"], C.red }, [1] = { L["ALLIANCE"], C.blue } }
-local BAR = 104
+local BAR = 92
+local HEAD, FOOT = 50, 22      -- the rates above, and under them who plays what
+local ROLE_ORDER = { "heal", "tank", "melee", "ranged", "caster" }
+local SLOT = 31                -- the room of one role: its icon and how many
 
 function T.TeamLine(name, parent)
-    local line = T.Panel(parent, name, 380, 50)
+    local line = T.Panel(parent, name, 380, HEAD + FOOT)
+    local head = CreateFrame("Frame", nil, line)
+    head:SetSize(380, HEAD)
+    head:SetPoint("TOP")
+    local foot = T.Solid(line, C.black, "BACKGROUND", -5, 0.35)
+    foot:SetPoint("TOPLEFT", 1, -HEAD)
+    foot:SetPoint("BOTTOMRIGHT", -1, 1)
+    local rule = T.Solid(line, C.line, "BORDER", 1)
+    rule:SetHeight(1)
+    rule:SetPoint("TOPLEFT", 1, -HEAD)
+    rule:SetPoint("TOPRIGHT", -1, -HEAD)
     local ends = {}
     for i, side in ipairs({ "LEFT", "RIGHT" }) do
         local sign = i == 1 and 1 or -1
         local glow = T.Gradient(line, "BACKGROUND", -4, "HORIZONTAL", C.black, 0, C.black, 0)
-        glow:SetSize(150, 48)
+        glow:SetSize(150, HEAD + FOOT - 2)
         glow:SetPoint(side, sign, 0)
         local edge = T.Solid(line, C.raised, "ARTWORK")
-        edge:SetSize(3, 48)
+        edge:SetSize(3, HEAD + FOOT - 2)
         edge:SetPoint(side, sign, 0)
-        local rate = T.Text(line, 24, C.text, true, side)
+        local rate = T.Text(head, 24, C.text, true, side)
         rate:SetPoint(side, 16 * sign, 0)
-        local team = T.Text(line, 11, C.text, true, side)
+        local team = T.Text(head, 11, C.text, true, side)
         team:SetPoint("TOP" .. side, 76 * sign, -11)
-        local count = T.Text(line, 11, C.dim, false, side)
+        local count = T.Text(head, 11, C.dim, false, side)
         count:SetPoint("TOP" .. side, 76 * sign, -27)
-        local bar = T.Solid(line, C.raised, "ARTWORK")
+        local bar = T.Solid(head, C.raised, "ARTWORK")
         bar:SetHeight(6)
-        bar:SetPoint(side, line, "CENTER", -BAR / 2 * sign, 0)
-        ends[i] = { rate = rate, team = team, count = count, bar = bar, glow = glow, edge = edge }
+        bar:SetPoint(side, head, "CENTER", -BAR / 2 * sign, 0)
+        -- Who plays what, the healers first: an icon and how many, from the edge inwards
+        local slots = {}
+        local other = i == 1 and "RIGHT" or "LEFT"
+        for n, role in ipairs(ROLE_ORDER) do
+            local icon = T.Image(line, ns.ROLES[role].file, 13, "ARTWORK")
+            icon:SetPoint("BOTTOM" .. side, (14 + (n - 1) * SLOT) * sign, 5)
+            local number = T.Text(line, 11, C.dim, role == "heal", side)
+            number:SetPoint(side, icon, other, 3 * sign, 0)
+            slots[role] = { icon = icon, number = number }
+        end
+        local unknown = T.Text(line, 11, C.faint, false, side)
+        unknown:SetPoint("BOTTOM" .. side, (14 + #ROLE_ORDER * SLOT) * sign, 6)
+        ends[i] = { rate = rate, team = team, count = count, bar = bar, glow = glow, edge = edge, slots = slots, unknown = unknown }
     end
-    local middle = T.Solid(line, C.text, "OVERLAY")
+    local middle = T.Solid(head, C.text, "OVERLAY")
     middle:SetSize(2, 14)
     middle:SetPoint("CENTER")
     line.ends = ends
 
-    -- first: the side on the left. data[side] = { rate or nil, counted, players }
+    -- first: the side on the left. data[side] = { rate or nil, counted, players,
+    -- roles = { heal = n, ... , unknown = n }, premade = players of one guild or nil }
     function line.Show2(first, data)
         local a, b = data[first], data[1 - first]
         local share = 0.5
@@ -431,7 +535,9 @@ function T.TeamLine(name, parent)
             local rate = d[1] and math.floor(d[1] + 0.5)
             local color = TEAM[side][2]
             e.rate:SetText(rate and ("|c%s%d%%|r"):format(ns.ColorOf(rate), rate) or "|cff9a928a?|r")
-            e.team:SetText(TEAM[side][1])
+            -- With a dot and a number: so many of one guild, likely a premade
+            local group = d.premade and (" |T%sCircle:8:8:0:0:64:64:0:64:0:64:255:209:0|t|cffffd100%d|r"):format(MEDIA, d.premade) or ""
+            e.team:SetText(i == 1 and TEAM[side][1] .. group or group:gsub("^ ", "") .. (group ~= "" and " " or "") .. TEAM[side][1])
             e.team:SetTextColor(unpack(color))
             e.count:SetText((L["%d of %d"]):format(d[2], d[3]))
             e.edge:SetColorTexture(color[1], color[2], color[3], 1)
@@ -439,6 +545,15 @@ function T.TeamLine(name, parent)
             e.glow:SetGradient("HORIZONTAL", i == 1 and strong or none, i == 1 and none or strong)
             e.bar:SetColorTexture(color[1], color[2], color[3], 1)
             e.bar:SetWidth(math.max(1, BAR * (i == 1 and share or 1 - share)))
+            local roles = d.roles or {}
+            for role, slot in pairs(e.slots) do
+                local n = roles[role] or 0
+                slot.number:SetText(tostring(n))
+                slot.icon:SetAlpha(n > 0 and 1 or 0.3)
+                slot.number:SetTextColor(unpack(n == 0 and C.faint or role == "heal" and C.text or C.dim))
+            end
+            local n = roles.unknown or 0
+            e.unknown:SetText(n > 0 and "?" .. n or "")
         end
     end
     return line

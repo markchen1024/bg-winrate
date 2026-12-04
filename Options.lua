@@ -100,8 +100,8 @@ end
 local T = ns.Theme
 local C = T.color
 
-local WIDTH, HEIGHT = 1000, 684
-local SIDE, HERO, FOOT, PAD = 216, 124, 58, 32
+local WIDTH, HEIGHT = 1000, 700
+local SIDE, HERO, FOOT, PAD = 216, 124, 74, 32
 
 local built = {}               -- [i] = { frame, nav }
 local title, about
@@ -138,10 +138,12 @@ local function NavButton(i, page, y)
     local nav = CreateFrame("Button", nil, window)
     nav:SetSize(SIDE - 1, 40)
     nav:SetPoint("TOPLEFT", 1, y)
-    local back = T.Gradient(nav, "BACKGROUND", 1, "HORIZONTAL", C.gold, 0.22, C.gold, 0)
-    back:SetAllPoints(nav)
-    local hover = T.Solid(nav, C.white, "BACKGROUND", 0, 0.04)
-    hover:SetAllPoints(nav)
+    local back = T.Gradient(nav, "BACKGROUND", 1, "HORIZONTAL", C.gold, 0.16, C.gold, 0.03)
+    back:SetPoint("TOPLEFT")
+    back:SetPoint("BOTTOMRIGHT", -1, 0)
+    local hover = T.Solid(nav, C.white, "BACKGROUND", 0, 0.025)
+    hover:SetPoint("TOPLEFT")
+    hover:SetPoint("BOTTOMRIGHT", -1, 0)
     hover:Hide()
     local mark = T.Solid(nav, C.gold, "ARTWORK")
     mark:SetSize(3, 40)
@@ -161,10 +163,11 @@ local function NavButton(i, page, y)
     nav:SetScript("OnEnter", function()
         hover:Show()
         text:SetTextColor(unpack(C.text))
+        if current ~= i then icon:SetVertexColor(C.text[1], C.text[2], C.text[3], 1) end
     end)
     nav:SetScript("OnLeave", function()
         hover:Hide()
-        text:SetTextColor(unpack(current == i and C.text or C.dim))
+        nav.Select(current == i)
     end)
     nav:SetScript("OnClick", function() ShowPage(i) end)
     return nav
@@ -174,7 +177,7 @@ local function BuildSide()
     local back = T.Solid(window, C.side, "BACKGROUND", -5)
     back:SetPoint("TOPLEFT", 1, -1)
     back:SetPoint("BOTTOMRIGHT", window, "BOTTOMLEFT", SIDE, 1)
-    local glow = T.Gradient(window, "BACKGROUND", -4, "VERTICAL", C.gold, 0.10, C.gold, 0)
+    local glow = T.Gradient(window, "BACKGROUND", -4, "VERTICAL", C.gold, 0.05, C.gold, 0)
     glow:SetSize(SIDE - 1, 200)
     glow:SetPoint("BOTTOMLEFT", 1, 1)
     local edge = T.Solid(window, C.line, "BORDER", 1)
@@ -207,7 +210,7 @@ local function BuildSide()
         y = y - 42
     end
 
-    local card = T.Card(window, 16, -HEIGHT + 78, SIDE - 32, 54)
+    local card = T.Card(window, 16, -HEIGHT + 74, SIDE - 32, 54)
     local master = T.Toggle(card, SIDE - 32, 54, L["Enabled"], nil, ns.IsEnabled, function(on)
         ns.SetEnabled(on)
         ns.SyncOptions()
@@ -226,8 +229,12 @@ local function BuildHero()
     fade:SetPoint("TOPRIGHT", -1, -HERO + 45)
     title = T.Text(window, 30, C.text, true)
     title:SetPoint("TOPLEFT", SIDE + PAD, -34)
+    title:SetShadowColor(0, 0, 0, 0.9)
+    title:SetShadowOffset(0, -2)
     about = T.Text(window, 14, C.dim)
     about:SetPoint("TOPLEFT", SIDE + PAD, -74)
+    about:SetShadowColor(0, 0, 0, 0.9)          -- it lies on the picture
+    about:SetShadowOffset(0, -1)
     local close = T.IconButton(window, "Close", 32, function() window:Hide() end)
     close:SetPoint("TOPRIGHT", -16, -16)
 
@@ -245,6 +252,10 @@ local function BuildFoot()
     local line = T.Solid(window, C.line, "BORDER", 1)
     line:SetSize(WIDTH - SIDE - 2, 1)
     line:SetPoint("BOTTOMRIGHT", -1, FOOT)
+    -- The foot is a bar of its own: a shade darker than the page, under a line
+    local bar = T.Solid(window, C.side, "BACKGROUND", -3)
+    bar:SetSize(WIDTH - SIDE - 2, FOOT - 1)
+    bar:SetPoint("BOTTOMRIGHT", -1, 1)
     -- Acts on the second click
     local reset, sure, clicks = nil, false, 0
     reset = T.Button(window, 170, L["Default settings"], function()
@@ -266,8 +277,8 @@ local function BuildFoot()
         opt.angle = angle
         Changed()
     end)
-    reset:SetPoint("BOTTOMLEFT", SIDE + PAD, 12)
-    T.Button(window, 120, L["Close"], function() window:Hide() end, "gold"):SetPoint("BOTTOMRIGHT", -PAD, 12)
+    reset:SetPoint("BOTTOMLEFT", SIDE + PAD, 20)
+    T.Button(window, 120, L["Close"], function() window:Hide() end, "gold"):SetPoint("BOTTOMRIGHT", -PAD, 20)
 end
 
 local function BuildWindow()

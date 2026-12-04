@@ -165,6 +165,22 @@ local KEYS = {
     "Mark my target",
     "A healer is known by talents, by the healing on the scoreboard, by the spells cast, or because you or a teammate said so. /bgwr heal marks the player you target, and takes the mark off again.",
     "The player you target is a healer, or is none after all",
+    "Matches",
+    "The battlegrounds you played, and how they ended.",
+    "matches played",
+    "won",
+    "higher win rate won",
+    "more healers won",
+    "When",
+    "Result",
+    "Own team",
+    "Enemy team",
+    "Length",
+    "Won",
+    "Lost",
+    "No finished matches yet. They are listed here as you play.",
+    "Page %d of %d",
+    "No match fits the filters.",
 }
 ns.LOCALE_KEYS = KEYS
 

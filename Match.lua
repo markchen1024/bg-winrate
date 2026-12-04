@@ -350,7 +350,15 @@ local function Complete(winner)
             end
         end
     end
-    if ownSide ~= nil and (winner == 0 or winner == 1) then ns.LogMatch(winner == ownSide) end
+    if ownSide ~= nil and (winner == 0 or winner == 1) then
+        local entry, id = ns.LogMatch(winner == ownSide), db.match.id
+        -- Who healed is told best by the scoreboard of the end, read a little later
+        local function Recount()
+            if entry and db.match and db.match.id == id and next(roster) then entry.heal = ns.HealerCount() end
+        end
+        C_Timer.After(4, Recount)
+        C_Timer.After(11, Recount)
+    end
     db.match.done = true
 end
 
@@ -378,21 +386,55 @@ local function TeamRate(side)
     return counted > 0 and sum / counted or nil, counted, players
 end
 
--- Keeps what the team line said and how the match ended, to tell what the line is worth
-function ns.LogMatch(won)
-    local own, ownCounted = TeamRate(ownSide)
-    local other, otherCounted = TeamRate(1 - ownSide)
-    if not (own and other) or ownCounted < MIN_COUNTED or otherCounted < MIN_COUNTED then return end
-    db.log = db.log or {}
-    table.insert(db.log, { at = time(), map = db.match.map, own = own, other = other, won = won })
-    while #db.log > 300 do table.remove(db.log, 1) end
+-- How a team is made up: the players of each role, and those whose role cannot be told
+local function TeamRoles(side)
+    local roles = { heal = 0, tank = 0, melee = 0, ranged = 0, caster = 0, unknown = 0 }
+    for key, player in pairs(roster) do
+        if player.side == side then
+            local row = db.players[key]
+            local role = ns.IsHealer and ns.IsHealer(key) and "heal"
+                or ns.RoleOf(player.class or row and row.class, player.spec or row and row.spec, Healed(key, row)) or "unknown"
+            roles[role] = roles[role] + 1
+        end
+    end
+    return roles
 end
 
--- In how many of the logged matches the team with the higher rate won, and of how many
-function ns.Accuracy()
+-- { healers of our team, healers of the other }
+function ns.HealerCount()
+    if ownSide == nil then return nil end
+    return { TeamRoles(ownSide).heal, TeamRoles(1 - ownSide).heal }
+end
+
+-- Every finished match is kept: when, where, how it ended, what the team line said, the
+-- healers of both teams and the largest group of one guild among the enemies.
+-- db.log[i] = { at, map, name, won, len, own, other, heal = { ours, theirs }, premade }
+-- own and other, the average win rates, are kept only of teams with enough players counted.
+function ns.LogMatch(won)
+    local seen = {}
+    for _, player in pairs(roster) do seen[player.side] = true end
+    if not (seen[0] and seen[1]) then return end
+    local own, ownCounted = TeamRate(ownSide)
+    local other, otherCounted = TeamRate(1 - ownSide)
+    if not (own and other) or ownCounted < MIN_COUNTED or otherCounted < MIN_COUNTED then own, other = nil, nil end
+    local group = Groups("vs").list[1]
+    local name = ns.Plain((GetInstanceInfo()))
+    local entry = { at = time(), map = db.match.map, name = type(name) == "string" and name or nil, won = won,
+        len = time() - db.match.at, own = own, other = other, heal = ns.HealerCount(), premade = group and #group.names or nil }
+    db.log = db.log or {}
+    table.insert(db.log, entry)
+    while #db.log > 300 do table.remove(db.log, 1) end
+    return entry
+end
+
+function ns.Log() return db.log or {} end
+
+-- In how many of the logged matches, or of those given, the team with the higher rate
+-- won, and of how many
+function ns.Accuracy(list)
     local right, all = 0, 0
-    for _, match in ipairs(db.log or {}) do
-        if match.own ~= match.other then
+    for _, match in ipairs(list or db.log or {}) do
+        if match.own and match.other and match.own ~= match.other then
             all = all + 1
             if (match.own > match.other) == match.won then right = right + 1 end
         end
@@ -609,7 +651,13 @@ function ns.UpdateTeams()
     if not hud then BuildHUD() end
     -- The player's own team first
     local first = ownSide or 0
-    hud.Show2(first, { [0] = { TeamRate(0) }, [1] = { TeamRate(1) } })
+    local data = {}
+    for side = 0, 1 do
+        local group = Groups(side == first and "with" or "vs").list[1]
+        data[side] = { TeamRate(side) }
+        data[side].roles, data[side].premade = TeamRoles(side), group and #group.names or nil
+    end
+    hud.Show2(first, data)
     hud:Show()
 end
 

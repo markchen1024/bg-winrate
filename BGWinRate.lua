@@ -900,6 +900,19 @@ function ns.MapName(map)
     return type(name) == "string" and name ~= "" and name or map
 end
 
+-- The number the game gives the instance of a battleground
+function ns.MapID(map)
+    return KNOWN_MAPS[map] and KNOWN_MAPS[map][3]
+end
+
+-- The same of the number the game gives an instance
+function ns.MapNameOf(id)
+    for map, ids in pairs(KNOWN_MAPS) do
+        if ids[3] == id then return ns.MapName(map) end
+    end
+    return nil
+end
+
 -- The player's own games: of all battlegrounds, then of each, most played first
 function ns.OwnGames()
     local total = ns.Own()
