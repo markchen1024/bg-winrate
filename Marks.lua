@@ -10,7 +10,9 @@
 -- 2. The game's own markers, the skull and the others, which everybody on the team
 --    sees, with or without this addon. Only a leader or an assistant may set them.
 --
--- A healer is also told from what they cast, where the game lets the spell be seen:
+-- A healer is also told by the game's own meter, read when a battleground is left (see
+-- "Who healed, from the meter" below), and from what they cast, where the game lets the
+-- spell be seen:
 -- this client has no combat log for addons, so only the casts of players with a
 -- nameplate count. A spell only healers have settles it at once; three other healing
 -- spells do. db.casts counts how often the spell could be read and how often it was
@@ -313,6 +315,86 @@ local function MeterLine(label, list)
     return ("%s: %d players, %d named, %d enemies, %d on the scoreboard, %d with talents shown"):format(label, list.sources or 0, named, enemies, onBoard, specs)
 end
 
+--------------------------------------------------------------------------------------
+-- Who healed, from the meter
+--------------------------------------------------------------------------------------
+-- Inside a battleground the meter keeps the names of the other team secret, though not
+-- what each of them healed. Outside it names everybody. So when a battleground is left,
+-- its numbers are read: who healed more than they hit is a healer, and is known as one
+-- the next time they are met.
+
+local ACTIVE = 20000           -- healing and damage together, under which nothing is told of a player
+local learnDue, learnTries = false, 0
+
+-- [key] = amount, of the players the meter names; nil when it cannot be read
+local function Amounts(kind)
+    local sessions = Enum and Enum.DamageMeterSessionType or {}
+    local ok, data = pcall(C_DamageMeter.GetCombatSessionFromType, sessions.Overall or 0, kind)
+    if not ok or Secret(data) or type(data) ~= "table" then return nil end
+    local sources = Peek(data, "combatSources")
+    if type(sources) ~= "table" then return nil end
+    local okCount, count = pcall(function() return #sources end)
+    if not okCount or type(count) ~= "number" then return nil end
+    local amounts, named = {}, 0
+    for i = 1, count do
+        local source = Peek(sources, i)
+        if type(source) == "table" then
+            local name, hidden = Peek(source, "name")
+            local amount, kept = Peek(source, "totalAmount")
+            if not hidden and type(name) == "string" and not kept and type(amount) == "number" then
+                local key = (name:match("^([^%-]+)") or name):lower()
+                amounts[key] = (amounts[key] or 0) + amount
+                named = named + 1
+            end
+        end
+    end
+    return amounts, named, count
+end
+
+-- true when the meter could be read; then how many healers and how many others it told of
+local function Learn()
+    if not (db and C_DamageMeter and C_DamageMeter.GetCombatSessionFromType) then return false end
+    local kinds = Enum and Enum.DamageMeterType or {}
+    local healing, named, count = Amounts(kinds.HealingDone or 2)
+    local damage = Amounts(kinds.DamageDone or 0)
+    -- Names still kept back: not out of the battleground for the game yet
+    if not (healing and damage) or count > 0 and named < count / 2 then return false end
+    local keys = {}
+    for key in pairs(healing) do keys[key] = true end
+    for key in pairs(damage) do keys[key] = true end
+    local healers, others, changed = 0, 0, false
+    for key in pairs(keys) do
+        local healed, hit = healing[key] or 0, damage[key] or 0
+        local row, record = db.players[key], db.met and db.met[key]
+        if healed + hit >= ACTIVE and (row or record) then
+            local heals = healed > hit
+            if heals then healers = healers + 1 else others = others + 1 end
+            if row then
+                changed = changed or row.healer ~= heals
+                row.healer = heals
+            end
+            if record then
+                changed = changed or record.healer ~= heals
+                record.healer = heals
+            end
+        end
+    end
+    db.meter.learned = { at = time(), healers = healers, others = others }
+    if changed and ns.RefreshAll then ns.RefreshAll() end
+    return true, healers, others
+end
+
+-- Every few seconds: a battleground left is read once the game lets go of the names
+local function LearnTick()
+    if not (db and db.enabled) then return end
+    if ns.InBattleground() then
+        learnDue, learnTries = true, 0
+    elseif learnDue and not InCombatLockdown() then
+        learnTries = learnTries + 1
+        if Learn() or learnTries >= 12 then learnDue = false end
+    end
+end
+
 function ns.Meter()
     db.meter.on = true
     local shot = MeterShot("command")
@@ -322,6 +404,10 @@ function ns.Meter()
     ns.Say("  %s", MeterLine("healing, this fight", shot.healNow))
     ns.Say("  %s", MeterLine("damage, whole match", shot.damageAll))
     ns.Say("  kept, and again after each fight in a battleground: /reload writes it to the saved variables")
+    if not shot.battleground then
+        local read, healers, others = Learn()
+        if read then ns.Say("  told of %d healers and %d others", healers, others) else ns.Say("  the names are not told yet") end
+    end
 end
 
 function ns.InitMarks(database, options)
@@ -350,6 +436,7 @@ function ns.InitMarks(database, options)
     end)
     C_Timer.NewTicker(5, Share)
     C_Timer.NewTicker(0.5, TeamMarks)
+    C_Timer.NewTicker(5, LearnTick)
 end
 
 ns.ReceiveMark, ns.ShareMarks, ns.TeamMarks, ns.SeeCast = Receive, Share, TeamMarks, Cast
