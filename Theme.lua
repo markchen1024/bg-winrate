@@ -473,7 +473,8 @@ local TEAM = { [0] = { L["HORDE"], C.red }, [1] = { L["ALLIANCE"], C.blue } }
 local BAR = 92
 local HEAD, FOOT = 50, 22      -- the rates above, and under them who plays what
 local ROLE_ORDER = { "heal", "tank", "melee", "ranged", "caster" }
-local SLOT = 31                -- the room of one role: its icon and how many
+local SLOT = 29                -- the room of one role: its icon and how many
+local WIDE = 14                -- more of it for the healers: "1+2", those for sure and those who may be
 
 function T.TeamLine(name, parent)
     local line = T.Panel(parent, name, 380, HEAD + FOOT)
@@ -510,13 +511,13 @@ function T.TeamLine(name, parent)
         local other = i == 1 and "RIGHT" or "LEFT"
         for n, role in ipairs(ROLE_ORDER) do
             local icon = T.Image(line, ns.ROLES[role].file, 13, "ARTWORK")
-            icon:SetPoint("BOTTOM" .. side, (14 + (n - 1) * SLOT) * sign, 5)
+            icon:SetPoint("BOTTOM" .. side, (14 + (n - 1) * SLOT + (n > 1 and WIDE or 0)) * sign, 5)
             local number = T.Text(line, 11, C.dim, role == "heal", side)
             number:SetPoint(side, icon, other, 3 * sign, 0)
             slots[role] = { icon = icon, number = number }
         end
         local unknown = T.Text(line, 11, C.faint, false, side)
-        unknown:SetPoint("BOTTOM" .. side, (14 + #ROLE_ORDER * SLOT) * sign, 6)
+        unknown:SetPoint("BOTTOM" .. side, (14 + #ROLE_ORDER * SLOT + WIDE) * sign, 6)
         ends[i] = { rate = rate, team = team, count = count, bar = bar, glow = glow, edge = edge, slots = slots, unknown = unknown }
     end
     local middle = T.Solid(head, C.text, "OVERLAY")
@@ -525,7 +526,7 @@ function T.TeamLine(name, parent)
     line.ends = ends
 
     -- first: the side on the left. data[side] = { rate or nil, counted, players,
-    -- roles = { heal = n, ... , unknown = n }, premade = players of one guild or nil }
+    -- roles = { heal = n, maybe = n, ... , unknown = n }, premade = players of one guild or nil }
     function line.Show2(first, data)
         local a, b = data[first], data[1 - first]
         local share = 0.5
@@ -548,8 +549,9 @@ function T.TeamLine(name, parent)
             local roles = d.roles or {}
             for role, slot in pairs(e.slots) do
                 local n = roles[role] or 0
-                slot.number:SetText(tostring(n))
-                slot.icon:SetAlpha(n > 0 and 1 or 0.3)
+                local maybe = role == "heal" and roles.maybe or 0
+                slot.number:SetText(maybe > 0 and ("%d|cff9a928a+%d|r"):format(n, maybe) or tostring(n))
+                slot.icon:SetAlpha(n > 0 and 1 or maybe > 0 and 0.6 or 0.3)
                 slot.number:SetTextColor(unpack(n == 0 and C.faint or role == "heal" and C.text or C.dim))
             end
             local n = roles.unknown or 0

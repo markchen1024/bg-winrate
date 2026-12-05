@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Healers are found while the match runs: the scoreboard is put in order by healing and by damage every half minute, and who stands near the top of the one and far down the other, of a class that can heal, is marked as a healer
+- The team line counts healers as the nameplates mark them: "1+2" is one for sure and two who may be, and the list of players shows the same icons
 - Two buttons beside the team line: mark the player you target as a healer, or, in Warsong Gulch, as the flag carrier. The carrier gets a banner over the nameplate; both marks are shared with teammates who use the addon
 - Healers are learned from the game's own damage meter when a battleground is left: who healed more than they hit is a healer, and is marked as one from the start the next time you meet
 - Players of one guild: you are counted with your own guild's group

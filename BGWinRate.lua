@@ -447,6 +447,8 @@ local function Heals(info)
     if ns.MarkOf then marked, mine = ns.MarkOf(info.key) end
     if mine then return marked end
     if marked then return true end
+    -- In this match: near the top of the scoreboard by healing, far down by damage
+    if ns.RankHealer and ns.RankHealer(info.key) then return true end
     local row = db.players[info.key]
     local board = ns.BoardInfo and ns.BoardInfo(info.key)
     local met = ns.Met and ns.Met(info.key)
@@ -984,6 +986,11 @@ function ns.TryMark()
     C_Timer.After(20.1, RefreshAll)
 end
 function ns.IsHealer(key) return (Heals({ key = key })) end
+-- A healer for sure, and whether one who only may be: what the nameplates mark, for the team line
+function ns.HealerState(key)
+    local sure, maybe = Heals({ key = key })
+    return sure, maybe and opt.healerMaybe or false
+end
 function ns.EnemyHealer(info) return Hostile(info) and (Heals(info)) end
 function ns.Asking() return pending ~= nil end
 function ns.RateFor(key) return TextFor(key) end

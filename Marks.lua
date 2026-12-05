@@ -10,7 +10,8 @@
 -- 2. The game's own markers, the skull and the others, which everybody on the team
 --    sees, with or without this addon. Only a leader or an assistant may set them.
 --
--- A healer is also told by the game's own meter, read when a battleground is left (see
+-- A healer of the match being played is told by the order of the scoreboard (see "Who
+-- heals now" below). A healer is also told by the game's own meter, read when a battleground is left (see
 -- "Who healed, from the meter" below), and from what they cast, where the game lets the
 -- spell be seen:
 -- this client has no combat log for addons, so only the casts of players with a
@@ -52,6 +53,7 @@ local waitCombat = false       -- the game does not let markers be set in combat
 local off = false              -- nor at all
 local carrier                  -- key of the enemy marked as carrying our flag, in this match
 local SetCarrier               -- defined with the rest about the carrier, used on receiving too
+local byRank = {}              -- [key] = true: a healer of this match by the order of the scoreboard
 
 -- true/false and whether the mark is our own; nil without a mark
 function ns.MarkOf(key)
@@ -169,6 +171,7 @@ local function NewMatch()
     wipe(sent) wipe(given) wipe(used)
     waitCombat = false
     carrier = nil
+    wipe(byRank)
 end
 
 --------------------------------------------------------------------------------------
@@ -497,6 +500,119 @@ function ns.Board()
     Step(1)
 end
 
+--------------------------------------------------------------------------------------
+-- Who heals now, from the order of the scoreboard
+--------------------------------------------------------------------------------------
+-- While a match runs the scoreboard keeps healing and damage secret, but the game puts
+-- it in order by either when asked, and the names in that order can be read. So the
+-- place of everybody in their team is known, by healing and by damage. A healer stands
+-- near the top of the one and in the lower half of the other: of a class that can heal,
+-- among the first three in ten by healing, and not among the upper half by damage.
+-- Asked again every half minute, and each answer takes the place of the one before.
+
+local RANK_EVERY = 30          -- seconds between two looks
+local RANK_AFTER = 150         -- into the match before the first: at the gates all stand at nothing
+local RANK_STEP = 0.7          -- for the game to put the scoreboard in order
+local RANK_TOP = 0.3           -- of a team, by healing
+local RANK_TEAM = 5            -- players a team needs for its order to tell anything
+local CAN_HEAL = { PRIEST = true, PALADIN = true, DRUID = true, SHAMAN = true, MONK = true, EVOKER = true }
+local ranking, rankedAt = false, 0
+
+function ns.RankHealer(key) return byRank[key] == true end
+
+-- { key, class, faction } of everybody whose name the scoreboard tells, in its order
+local function BoardRows()
+    local count = ns.Call(GetNumBattlefieldScores)
+    local list = {}
+    for i = 1, type(count) == "number" and count or 0 do
+        local row = ns.Call(C_PvP.GetScoreInfo, i)
+        if type(row) == "table" then
+            local name, hidden = Peek(row, "name")
+            local class, faction = Peek(row, "classToken"), Peek(row, "faction")
+            if not hidden and type(name) == "string" and (faction == 0 or faction == 1) then
+                list[#list + 1] = { key = (name:match("^([^%-]+)") or name):lower(), class = class, faction = faction }
+            end
+        end
+    end
+    return list
+end
+
+-- [key] = true of the healers, from the scoreboard by healing and by damage, most first
+local function Judge(healing, damage)
+    local found = {}
+    for faction = 0, 1 do
+        local byDamage, team = {}, 0
+        for _, row in ipairs(damage) do
+            if row.faction == faction then
+                team = team + 1
+                byDamage[row.key] = team
+            end
+        end
+        local place = 0
+        for _, row in ipairs(healing) do
+            if row.faction == faction then
+                place = place + 1
+                local hits = byDamage[row.key]
+                if team >= RANK_TEAM and hits and CAN_HEAL[row.class] and place <= math.ceil(team * RANK_TOP) and hits > team / 2 then
+                    found[row.key] = true
+                end
+            end
+        end
+    end
+    return found
+end
+ns.JudgeBoard = Judge
+
+local function BoardShown()
+    for _, name in ipairs({ "PVPMatchScoreboard", "PVPMatchResults", "WorldStateScoreFrame" }) do
+        local frame = _G[name]
+        if frame and frame:IsShown() then return true end
+    end
+    return false
+end
+
+-- A column asked for the first time comes with the most on top; so first another one,
+-- then damage, then healing, which is also how the scoreboard is left.
+local function Rank()
+    ranking, rankedAt = true, GetTime()
+    local id = db.match.id
+    local function Still() return db.match and db.match.id == id and ns.InBattleground() end
+    pcall(SortBattlefieldScoreData, "name")
+    C_Timer.After(RANK_STEP, function()
+        if not Still() then ranking = false return end
+        pcall(SortBattlefieldScoreData, "damage")
+        C_Timer.After(RANK_STEP, function()
+            if not Still() then ranking = false return end
+            local damage = BoardRows()
+            pcall(SortBattlefieldScoreData, "healing")
+            C_Timer.After(RANK_STEP, function()
+                ranking = false
+                if not Still() then return end
+                local found = Judge(BoardRows(), damage)
+                local changed = false
+                for key in pairs(found) do changed = changed or not byRank[key] end
+                for key in pairs(byRank) do changed = changed or not found[key] end
+                if not changed then return end
+                wipe(byRank)
+                for key in pairs(found) do byRank[key] = true end
+                if ns.RefreshAll then ns.RefreshAll() end
+                if ns.UpdateTeams then ns.UpdateTeams() end
+            end)
+        end)
+    end)
+end
+
+local function RankTick()
+    if not (db and db.enabled and opt.healerMark) or ranking or type(SortBattlefieldScoreData) ~= "function" then return end
+    if not (C_PvP and C_PvP.GetScoreInfo and ns.InBattleground()) then return end
+    NewMatch()
+    local now = db.match
+    if not now or now.done or time() - (now.at or 0) < RANK_AFTER or GetTime() - rankedAt < RANK_EVERY then return end
+    -- Not under the eyes of who reads the scoreboard
+    if BoardShown() then return end
+    Rank()
+end
+
 function ns.Meter()
     db.meter.on = true
     local shot = MeterShot("command")
@@ -542,6 +658,7 @@ function ns.InitMarks(database, options)
     C_Timer.NewTicker(5, Share)
     C_Timer.NewTicker(0.5, TeamMarks)
     C_Timer.NewTicker(5, LearnTick)
+    C_Timer.NewTicker(5, RankTick)
 end
 
 ns.ReceiveMark, ns.ShareMarks, ns.TeamMarks, ns.SeeCast = Receive, Share, TeamMarks, Cast

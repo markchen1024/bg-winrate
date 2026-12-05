@@ -396,11 +396,14 @@ end
 
 -- How a team is made up: the players of each role, and those whose role cannot be told
 local function TeamRoles(side)
-    local roles = { heal = 0, tank = 0, melee = 0, ranged = 0, caster = 0, unknown = 0 }
+    -- maybe: who the nameplates mark as one who may heal, counted beside the healers
+    local roles = { heal = 0, maybe = 0, tank = 0, melee = 0, ranged = 0, caster = 0, unknown = 0 }
     for key, player in pairs(roster) do
         if player.side == side then
             local row = db.players[key]
-            local role = ns.IsHealer and ns.IsHealer(key) and "heal"
+            local sure, maybe = false, false
+            if ns.HealerState then sure, maybe = ns.HealerState(key) end
+            local role = sure and "heal" or maybe and "maybe"
                 or ns.RoleOf(player.class or row and row.class, player.spec or row and row.spec, Healed(key, row)) or "unknown"
             roles[role] = roles[role] + 1
         end
@@ -533,6 +536,11 @@ function ns.RoleMark(role, size)
     return ("|T%s%s:%d:%d|t "):format(MEDIA, info.file, size, size)       -- painted in its own colours
 end
 
+-- The healer's icon, dimmed: one who only may heal
+local function MaybeMark(size)
+    return ("|T%s%s:%d:%d:0:0:64:64:0:64:0:64:120:120:120|t "):format(MEDIA, ns.ROLES.heal.file, size, size)
+end
+
 -- The width of a text in the tooltip's letters
 local measure
 local function Width(text)
@@ -564,6 +572,10 @@ local function TeamList(side)
             local low = type(level) == "number" and level < opt.minLevel
             local entry = { key = key, name = player.name, class = player.class or row and row.class }
             entry.role = ns.RoleOf(entry.class, player.spec or row and row.spec, Healed(key, row))
+            -- As the team line counts them, and as the nameplates mark them
+            local sure, maybe = false, false
+            if ns.HealerState then sure, maybe = ns.HealerState(key) end
+            if sure then entry.role = "heal" elseif maybe then entry.role, entry.maybe = nil, true end
             entry.marks = ns.Marks and ns.Marks(entry.class, row) or ""
             if key ~= ownKey and not row then
                 entry.order, entry.text = 3, "|cff808080...|r"                  -- not asked yet
@@ -629,7 +641,7 @@ local function TeamTip(self)
         local color = entry.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[entry.class]
         local shade = entry.order == 3 and 0.5 or 1
         local group = groups.of[entry.key]
-        GameTooltip:AddDoubleLine(ns.RoleMark(entry.role, 12) .. entry.marks .. entry.name .. (group and GroupMark(group) or ""), entry.text, (color and color.r or 0.9) * shade,
+        GameTooltip:AddDoubleLine((entry.maybe and MaybeMark(12) or ns.RoleMark(entry.role, 12)) .. entry.marks .. entry.name .. (group and GroupMark(group) or ""), entry.text, (color and color.r or 0.9) * shade,
             (color and color.g or 0.9) * shade, (color and color.b or 0.9) * shade, 1, 1, 1)
     end
     GameTooltip:AddLine(" ")
