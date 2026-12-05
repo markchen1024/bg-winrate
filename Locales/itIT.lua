@@ -175,4 +175,6 @@ ns.AddLocale({ "itIT" }, {
     "Guaritore: marca il bersaglio",
     "Portabandiera: marca il bersaglio",
     "Seleziona un giocatore, poi clicca. Clicca di nuovo per togliere il segno.",
+    "Trova i guaritori durante la partita",
+    "Svuota il contatore dei danni del gioco all'inizio di un campo di battaglia",
 })

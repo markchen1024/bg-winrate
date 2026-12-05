@@ -175,4 +175,6 @@ ns.AddLocale({ "frFR" }, {
     "Soigneur : marquer la cible",
     "Porteur du drapeau : marquer la cible",
     "Ciblez un joueur, puis cliquez. Cliquez à nouveau pour retirer la marque.",
+    "Trouver les soigneurs pendant le match",
+    "Vide le compteur de dégâts du jeu au début d'un champ de bataille",
 })

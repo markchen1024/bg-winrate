@@ -1066,6 +1066,7 @@ local function BuildHealers(page, kit)
     local y = Grid(page, kit, 0, L["ON NAMEPLATES"], ROWH, {
         Option(kit, "healerMark", L["Mark enemy healers"], L["A large icon over their nameplate"]),
         Option(kit, "healerMaybe", L["Possible healers too"], L["Smaller and fainter: the class can heal"]),
+        Option(kit, "meterReset", L["Find healers during the match"], L["Empties the game's damage meter when a battleground begins"]),
         Number(kit, "markSize", L["Icon size"], 32, 96),
     })
     y = Grid(page, kit, y, L["WITH THE TEAM"], ROWH, {

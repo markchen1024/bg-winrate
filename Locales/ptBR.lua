@@ -175,4 +175,6 @@ ns.AddLocale({ "ptBR", "ptPT" }, {
     "Curandeiro: marcar o alvo",
     "Portador da bandeira: marcar o alvo",
     "Selecione um jogador e clique. Clique de novo para tirar a marca.",
+    "Encontrar curandeiros durante a partida",
+    "Esvazia o medidor de dano do jogo quando um campo de batalha começa",
 })

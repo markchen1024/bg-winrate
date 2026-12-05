@@ -175,4 +175,6 @@ ns.AddLocale({ "deDE" }, {
     "Heiler: Ziel markieren",
     "Flaggenträger: Ziel markieren",
     "Spieler anvisieren, dann klicken. Erneut klicken entfernt die Markierung.",
+    "Heiler während des Spiels finden",
+    "Leert die Schadensanzeige des Spiels, wenn ein Schlachtfeld beginnt",
 })

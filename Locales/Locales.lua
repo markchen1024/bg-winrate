@@ -185,6 +185,8 @@ local KEYS = {
     "Healer: mark your target",
     "Flag carrier: mark your target",
     "Target a player, then click. Click again to take the mark off.",
+    "Find healers during the match",
+    "Empties the game's damage meter when a battleground begins",
 }
 ns.LOCALE_KEYS = KEYS
 

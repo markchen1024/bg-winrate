@@ -501,24 +501,40 @@ function ns.Board()
 end
 
 --------------------------------------------------------------------------------------
--- Who heals now, from the order of the scoreboard
+-- Who heals now: the scoreboard's names and the meter's numbers, put together
 --------------------------------------------------------------------------------------
--- While a match runs the scoreboard keeps healing and damage secret, but the game puts
--- it in order by either when asked, and the names in that order can be read. So the
--- place of everybody in their team is known, by healing and by damage. A healer stands
--- near the top of the one and in the lower half of the other: of a class that can heal,
--- among the first three in ten by healing, and not among the upper half by damage.
--- Asked again every half minute, and each answer takes the place of the one before.
+-- While a match runs, each of the two tells half. The scoreboard names everybody but
+-- keeps healing and damage secret; the game puts it in order by either when asked. The
+-- meter tells what each player of the other team healed and hit, and of which class
+-- they are, but not their names. So, team by team and class by class: the priests of
+-- the scoreboard in order of their healing are the priests of the meter in order of
+-- theirs. That gives everybody a number for healing and one for damage, and who healed
+-- more than they hit is a healer; who did not is none, whatever their class can do.
+--
+-- The meter counts on from one battleground to the next, which would mix in players
+-- long gone, so it is emptied when a match begins (a setting: opt.meterReset). Without
+-- that nothing is told here. A class with more players on the meter than on the
+-- scoreboard, because somebody left, is not told of either.
 
-local RANK_EVERY = 30          -- seconds between two looks
-local RANK_AFTER = 150         -- into the match before the first: at the gates all stand at nothing
+local RANK_EVERY = 20          -- seconds between two looks
+local RANK_AFTER = 60          -- into the match before the first
 local RANK_STEP = 0.7          -- for the game to put the scoreboard in order
-local RANK_TOP = 0.3           -- of a team, by healing
-local RANK_TEAM = 5            -- players a team needs for its order to tell anything
-local CAN_HEAL = { PRIEST = true, PALADIN = true, DRUID = true, SHAMAN = true, MONK = true, EVOKER = true }
+local TOLD_FROM = 10000        -- healing and damage together, under which nothing is said of a player
+local HEALS_FROM = 5000        -- healing a healer has at the least
+local FRESH_MATCH = 120        -- seconds: a match older than this was not begun just now
 local ranking, rankedAt = false, 0
 
-function ns.RankHealer(key) return byRank[key] == true end
+-- true: heals in this match. false: does not. nil: not told.
+function ns.RankHealer(key) return byRank[key] end
+
+-- Emptied once, when the match is new; a match found again after /reload is left alone
+local function ResetMeter()
+    local now = db.match
+    if not (now and opt.meterReset and ns.InBattleground()) or now.meter or now.done then return end
+    if time() - (now.at or 0) > FRESH_MATCH then return end
+    if not (C_DamageMeter and C_DamageMeter.ResetAllCombatSessions) then return end
+    if pcall(C_DamageMeter.ResetAllCombatSessions) then now.meter = true end
+end
 
 -- { key, class, faction } of everybody whose name the scoreboard tells, in its order
 local function BoardRows()
@@ -537,27 +553,66 @@ local function BoardRows()
     return list
 end
 
--- [key] = true of the healers, from the scoreboard by healing and by damage, most first
-local function Judge(healing, damage)
+-- { class, amount, enemy } of the players on the meter, most first; nil when it cannot be read
+local function MeterRows(kind)
+    local sessions = Enum and Enum.DamageMeterSessionType or {}
+    local ok, data = pcall(C_DamageMeter.GetCombatSessionFromType, sessions.Overall or 0, kind)
+    if not ok or Secret(data) or type(data) ~= "table" then return nil end
+    local sources = Peek(data, "combatSources")
+    if type(sources) ~= "table" then return nil end
+    local okCount, count = pcall(function() return #sources end)
+    if not okCount or type(count) ~= "number" then return nil end
+    local enemy = Enum and Enum.DamageMeterSourceDisplayType and Enum.DamageMeterSourceDisplayType.Enemy or 2
+    local list = {}
+    for i = 1, count do
+        local source = Peek(sources, i)
+        if type(source) == "table" then
+            local class, noClass = Peek(source, "classFilename")
+            local amount, noAmount = Peek(source, "totalAmount")
+            local display, noDisplay = Peek(source, "sourceDisplayType")
+            if noAmount or noDisplay or type(amount) ~= "number" then return nil end
+            -- Pets and the like have no class
+            if not noClass and type(class) == "string" and class ~= "" then
+                list[#list + 1] = { class = class, amount = amount, enemy = display == enemy }
+            end
+        end
+    end
+    table.sort(list, function(a, b) return a.amount > b.amount end)
+    return list
+end
+
+-- [key] = amount for the players of the scoreboard, given in order of that amount, from
+-- the meter's rows; a key is left out where the two do not fit
+local function Amounts2(board, meter, ownFaction)
+    local names, rows = {}, {}
+    for _, row in ipairs(board) do
+        local group = (row.faction ~= ownFaction and "e" or "o") .. tostring(row.class)
+        names[group] = names[group] or {}
+        table.insert(names[group], row.key)
+    end
+    for _, row in ipairs(meter) do
+        local group = (row.enemy and "e" or "o") .. row.class
+        rows[group] = rows[group] or {}
+        table.insert(rows[group], row.amount)
+    end
+    local amounts = {}
+    for group, keys in pairs(names) do
+        local list = rows[group] or {}
+        -- More on the meter than on the scoreboard: somebody left, and who is who is not known
+        if #list <= #keys then
+            for i, key in ipairs(keys) do amounts[key] = list[i] or 0 end
+        end
+    end
+    return amounts
+end
+
+-- [key] = true or false, from the scoreboard in both orders and the meter's two lists
+local function Judge(byHealing, byDamage, healed, hit, ownFaction)
+    local healing, damage = Amounts2(byHealing, healed, ownFaction), Amounts2(byDamage, hit, ownFaction)
     local found = {}
-    for faction = 0, 1 do
-        local byDamage, team = {}, 0
-        for _, row in ipairs(damage) do
-            if row.faction == faction then
-                team = team + 1
-                byDamage[row.key] = team
-            end
-        end
-        local place = 0
-        for _, row in ipairs(healing) do
-            if row.faction == faction then
-                place = place + 1
-                local hits = byDamage[row.key]
-                if team >= RANK_TEAM and hits and CAN_HEAL[row.class] and place <= math.ceil(team * RANK_TOP) and hits > team / 2 then
-                    found[row.key] = true
-                end
-            end
-        end
+    for key, heal in pairs(healing) do
+        local dealt = damage[key]
+        if dealt and heal + dealt >= TOLD_FROM then found[key] = heal > dealt and heal >= HEALS_FROM end
     end
     return found
 end
@@ -577,24 +632,29 @@ local function Rank()
     ranking, rankedAt = true, GetTime()
     local id = db.match.id
     local function Still() return db.match and db.match.id == id and ns.InBattleground() end
+    local ownFaction = ns.Call(UnitFactionGroup, "player") == "Horde" and 0 or 1
     pcall(SortBattlefieldScoreData, "name")
     C_Timer.After(RANK_STEP, function()
         if not Still() then ranking = false return end
         pcall(SortBattlefieldScoreData, "damage")
         C_Timer.After(RANK_STEP, function()
             if not Still() then ranking = false return end
-            local damage = BoardRows()
+            local byDamage = BoardRows()
             pcall(SortBattlefieldScoreData, "healing")
             C_Timer.After(RANK_STEP, function()
                 ranking = false
                 if not Still() then return end
-                local found = Judge(BoardRows(), damage)
+                local kinds = Enum and Enum.DamageMeterType or {}
+                local healed, hit = MeterRows(kinds.HealingDone or 2), MeterRows(kinds.DamageDone or 0)
+                -- Kept back in a fight: the next look is soon
+                if not (healed and hit) then rankedAt = GetTime() - RANK_EVERY + 5 return end
+                local found = Judge(BoardRows(), byDamage, healed, hit, ownFaction)
                 local changed = false
-                for key in pairs(found) do changed = changed or not byRank[key] end
-                for key in pairs(byRank) do changed = changed or not found[key] end
+                for key, heals in pairs(found) do changed = changed or byRank[key] ~= heals end
+                for key in pairs(byRank) do changed = changed or found[key] == nil end
                 if not changed then return end
                 wipe(byRank)
-                for key in pairs(found) do byRank[key] = true end
+                for key, heals in pairs(found) do byRank[key] = heals end
                 if ns.RefreshAll then ns.RefreshAll() end
                 if ns.UpdateTeams then ns.UpdateTeams() end
             end)
@@ -604,12 +664,14 @@ end
 
 local function RankTick()
     if not (db and db.enabled and opt.healerMark) or ranking or type(SortBattlefieldScoreData) ~= "function" then return end
-    if not (C_PvP and C_PvP.GetScoreInfo and ns.InBattleground()) then return end
+    if not (C_PvP and C_PvP.GetScoreInfo and C_DamageMeter and C_DamageMeter.GetCombatSessionFromType and ns.InBattleground()) then return end
     NewMatch()
+    ResetMeter()
     local now = db.match
-    if not now or now.done or time() - (now.at or 0) < RANK_AFTER or GetTime() - rankedAt < RANK_EVERY then return end
-    -- Not under the eyes of who reads the scoreboard
-    if BoardShown() then return end
+    if not now or now.done or not now.meter then return end
+    if time() - (now.at or 0) < RANK_AFTER or GetTime() - rankedAt < RANK_EVERY then return end
+    -- Not under the eyes of who reads the scoreboard, and the meter tells nothing in a fight
+    if BoardShown() or InCombatLockdown() then return end
     Rank()
 end
 

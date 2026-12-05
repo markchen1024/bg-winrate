@@ -175,4 +175,6 @@ ns.AddLocale({ "esES", "esMX" }, {
     "Sanador: marca tu objetivo",
     "Portador de la bandera: marca tu objetivo",
     "Selecciona a un jugador y haz clic. Otro clic quita la marca.",
+    "Encontrar sanadores durante la partida",
+    "Vacía el medidor de daño del juego al empezar un campo de batalla",
 })

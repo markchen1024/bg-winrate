@@ -58,6 +58,7 @@ local DEFAULTS = {
     markSize = 64,             -- how large
     healerMaybe = true,        -- a smaller one for who may be a healer: the class can, nothing else is known
     shareMarks = true,         -- healers known are told to teammates with this addon
+    meterReset = true,         -- the game's damage meter is emptied when a battleground begins (see Marks.lua)
     teamMark = false,          -- and get the game's own markers, for everybody
     minimap = true, angle = 215,
 }
@@ -447,8 +448,10 @@ local function Heals(info)
     if ns.MarkOf then marked, mine = ns.MarkOf(info.key) end
     if mine then return marked end
     if marked then return true end
-    -- In this match: near the top of the scoreboard by healing, far down by damage
-    if ns.RankHealer and ns.RankHealer(info.key) then return true end
+    -- In this match: healed more than they hit, or did not, by the scoreboard and the meter
+    local now = nil
+    if ns.RankHealer then now = ns.RankHealer(info.key) end
+    if now ~= nil then return now, false end
     local row = db.players[info.key]
     local board = ns.BoardInfo and ns.BoardInfo(info.key)
     local met = ns.Met and ns.Met(info.key)
