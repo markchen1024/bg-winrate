@@ -1,49 +1,58 @@
 # BG WinRate
 
-A World of Warcraft: Forever addon that shows every player's battleground win rate beside the name on their nameplate, for both factions.
+A World of Warcraft: Forever addon for battlegrounds. It shows every player's battleground win rate beside the name on their nameplate, compares the two teams, and marks enemy healers and flag carriers while the match runs.
 
 ![Win rates beside the names on nameplates](.github/screenshots/nameplates.jpg)
 
+## Install
+
+Put this folder into `World of Warcraft\_forever_\Interface\AddOns\` as `BGWinRate`, then `/reload` or restart the game.
+
+## Win rates on nameplates
+
+Both factions, in a battleground and outside. In a battleground the win rate is that of the battleground being played; outside, of all battlegrounds.
+
 | Text | Meaning |
 |---|---|
-| `74% 57` | win rate (the colour is its tier) and number of games |
+| `74% 57` | win rate and number of games; the colour is the tier of the win rate |
+| `60%* 10` | with a star: of all battlegrounds, because the player has fewer than 10 games in this one |
+| grey | fewer than 10 games: shown, but not counted for the team |
 | `...` / `?` / `-` | waiting / no answer / no games |
 
-## Features
-
-- Win rate on nameplates, in battlegrounds (that battleground's games) and outside (all games)
-- Colour tiers that can be set
-- Team comparison in a battleground: average win rate of both teams
-- Players met: games played with and against, in chat once a match and in the tooltip
-- Players list with class, talents, role, faction and guild, and filters
-- Talents read by inspecting players nearby, likely premades by guild
-- Minimap button and settings window with a live preview
-
-## Screenshots
-
-In a battleground:
-
 ![Nameplates in a battleground](.github/screenshots/battleground.jpg)
+
+The tiers, their colours and the look of the tag are set in the window, with a preview that follows:
+
+![Nameplate settings](.github/screenshots/nameplate-settings.png)
+
+## In a battleground
+
+**The team line.** A panel at the top of the screen with the average win rate of both teams, how many players were counted, and the roles on each side. Healers stand as `1+2`: one for sure and two who may be, the same players the nameplates mark. Pointing at it lists the players of a team. A dot marks a group of one guild.
+
+**Enemy healers.** A large icon over the nameplate of a healer, a smaller and fainter one over a player whose class can heal and of whom nothing else is known. A healer is found by the first of these that tells:
+
+1. You marked them, or a teammate with the addon did: the button beside the team line, or `/bgwr heal`.
+2. In this match they healed more than they hit.
+3. Their talents, read by inspecting. The game allows this for your own faction only.
+4. In a match before they healed more than they hit.
+
+**Flag carriers.** In Warsong Gulch a banner marks who carries a flag, on both sides, read from the battleground's own news. It goes when the flag is dropped, brought home or brought back. A second button beside the team line marks the target by hand.
+
+**Players met.** Games played with and against a player, in chat once when a match starts and in the tooltip.
+
+## The window
+
+`/bgwr options`, or a click on the minimap button.
 
 Overview of the players the addon knows and of your own battlegrounds:
 
 ![Overview page](.github/screenshots/overview.png)
 
-Players list with class, talents, role, faction and guild:
+Players with class, talents, role, faction and guild, and filters:
 
 ![Players list](.github/screenshots/players.png)
 
-Nameplate settings with a live preview:
-
-![Nameplate settings](.github/screenshots/nameplate-settings.png)
-
-## Languages
-
-English, Deutsch, Français, Español, Português, Italiano, Русский, 简体中文, 繁體中文, 한국어. Only the English client has been tested in the game.
-
-## Install
-
-Put this folder into `World of Warcraft\_forever_\Interface\AddOns\` as `BGWinRate`, then `/reload` or restart the game.
+Also there: the matches played, with how often the team with the higher win rate and the team with more healers won.
 
 ## Commands
 
@@ -52,13 +61,22 @@ Put this folder into `World of Warcraft\_forever_\Interface\AddOns\` as `BGWinRa
 | `/bgwr` | status |
 | `/bgwr options` | settings |
 | `/bgwr toggle` | on or off |
-| `/bgwr clear` | clear the stored win rates |
+| `/bgwr heal` | the player you target is a healer, or is none after all |
+| `/bgwr mark` | the healer icon on every nameplate for 20 seconds, to see it |
+| `/bgwr flag` | who carries a flag, and what the battleground said lately |
 | `/bgwr plates` | friendly nameplates on, or back to how they were |
+| `/bgwr clear` | clear the stored win rates |
 
 ## Limits
 
 - The game answers about one player at a time, so a full battleground takes a while.
-- Win rates come from the game's own statistics of each player. Nothing is sent anywhere.
+- Win rates come from the game's own statistics of each player. Nothing is sent anywhere; marks are told to teammates with the addon, and that can be switched off.
+- To find healers during a match the game's damage meter is emptied when a battleground begins. Who reads that meter across battlegrounds, with another addon, can switch this off on the Healers page; healers are then found by the other rules only.
+- Healers by what they healed are judged every 20 seconds, out of a fight, from a minute into the match.
+
+## Languages
+
+English, Deutsch, Français, Español, Português, Italiano, Русский, 简体中文, 繁體中文, 한국어. Only the English client has been tested in the game.
 
 ## Credits
 
