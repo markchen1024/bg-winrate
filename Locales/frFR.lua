@@ -177,4 +177,7 @@ ns.AddLocale({ "frFR" }, {
     "Ciblez un joueur, puis cliquez. Cliquez à nouveau pour retirer la marque.",
     "Trouver les soigneurs pendant le match",
     "Vide le compteur de dégâts du jeu au début d'un champ de bataille",
+    "1+2 soigneurs : un sûr et deux possibles, comme leurs barres de nom sont marquées. ? : rôle inconnu. Le point : un groupe d'une même guilde.",
+    "Boutons de marque",
+    "À côté de la ligne des équipes : soigneur, et porteur du drapeau au Goulet des Chanteguerres",
 })

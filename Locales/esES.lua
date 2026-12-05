@@ -177,4 +177,7 @@ ns.AddLocale({ "esES", "esMX" }, {
     "Selecciona a un jugador y haz clic. Otro clic quita la marca.",
     "Encontrar sanadores durante la partida",
     "Vacía el medidor de daño del juego al empezar un campo de batalla",
+    "1+2 sanadores: uno seguro y dos posibles, tal como se marcan sus placas de nombre. ?: función desconocida. El punto: un grupo de una hermandad.",
+    "Botones de marca",
+    "Junto a la línea de equipos: sanador, y portador de la bandera en la Garganta Grito de Guerra",
 })

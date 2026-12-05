@@ -1032,21 +1032,32 @@ local function BuildColours(page, kit)
 end
 
 local function BuildBattleground(page, kit)
+    local STAGE, LEGEND = 112, 30
     Caption(page, 0, 0, L["TEAM LINE"])
-    local stage = T.Card(page, 0, -20, kit.width, 112)
+    local stage = T.Card(page, 0, -20, kit.width, STAGE)
     T.Gradient(stage, "BACKGROUND", -1, "HORIZONTAL", C.red, 0.16, C.blue, 0.16):SetAllPoints(stage)
     local sample = T.TeamLine(nil, stage)
-    sample:SetPoint("CENTER")
+    -- With its two buttons, the pair in the middle
+    sample:SetPoint("CENTER", -19, 0)
+    local healButton, flagButton = ns.MarkButtons(sample)
     kit.Add({ Sync = function()
         sample.Show2(0, {
             [0] = { 58, 14, 16, roles = { heal = 3, tank = 1, melee = 5, ranged = 2, caster = 4, unknown = 1 } },
-            [1] = { 52, 15, 15, roles = { heal = 1, tank = 2, melee = 6, ranged = 3, caster = 3, unknown = 0 }, premade = 5 },
+            [1] = { 52, 15, 15, roles = { heal = 1, maybe = 2, tank = 2, melee = 5, ranged = 2, caster = 3, unknown = 0 }, premade = 5 },
         })
+        healButton:SetShown(kit.opt.markButtons)
+        flagButton:SetShown(kit.opt.markButtons)
     end })
-    local y = Grid(page, kit, -20 - 112 - GAP, L["IN A MATCH"], ROWH, {
+    local legend = T.Text(page, 12, C.dim)
+    legend:SetPoint("TOPLEFT", 0, -20 - STAGE - 8)
+    legend:SetWidth(kit.width)
+    legend:SetJustifyH("LEFT")
+    legend:SetText(L["1+2 healers: one for sure and two who may be, as their nameplates are marked. ?: role not known. The dot: a group of one guild."])
+    local y = Grid(page, kit, -20 - STAGE - 8 - LEGEND - GAP, L["IN A MATCH"], ROWH, {
         Option(kit, "teams", L["Compare the two teams"], L["Average win rate, with the players counted"]),
         Option(kit, "metChat", L["Players met before"], L["Listed in chat when a match starts"]),
         Option(kit, "metTooltip", L["Tooltip history"], L["Games with and against a player"]),
+        Option(kit, "markButtons", L["Mark buttons"], L["Beside the team line: healer, and flag carrier in Warsong Gulch"]),
     })
     T.Button(page, 210, L["Reset team line position"], ns.ResetTeams):SetPoint("TOPLEFT", 0, y + 4)
     local record = T.Text(page, 13, C.dim)

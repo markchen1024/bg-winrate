@@ -177,4 +177,7 @@ ns.AddLocale({ "ptBR", "ptPT" }, {
     "Selecione um jogador e clique. Clique de novo para tirar a marca.",
     "Encontrar curandeiros durante a partida",
     "Esvazia o medidor de dano do jogo quando um campo de batalha começa",
+    "1+2 curandeiros: um certo e dois possíveis, como as placas de nome deles são marcadas. ?: função desconhecida. O ponto: um grupo de uma guilda.",
+    "Botões de marca",
+    "Ao lado da linha das equipes: curandeiro, e portador da bandeira na Garganta Brado Guerreiro",
 })

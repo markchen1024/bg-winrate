@@ -671,10 +671,10 @@ function ns.ResetTeams()
 end
 
 -- A square button beside the team line: the player targeted gets a mark, or loses it
-local function MarkButton(place, texture, crop, title, onClick)
+local function MarkButton(line, place, texture, crop, title, onClick)
     local T = ns.Theme
-    local button = T.Panel(hud, nil, 34, 34)
-    button:SetPoint("TOPLEFT", hud, "TOPRIGHT", 4, -(place - 1) * 38)
+    local button = T.Panel(line, nil, 34, 34)
+    button:SetPoint("TOPLEFT", line, "TOPRIGHT", 4, -(place - 1) * 38)
     button:EnableMouse(true)
     local icon = button:CreateTexture(nil, "ARTWORK")
     icon:SetTexture(texture)
@@ -697,10 +697,15 @@ local function MarkButton(place, texture, crop, title, onClick)
     return button
 end
 
+-- The two buttons beside a team line, for the sample on the settings page as well
+function ns.MarkButtons(line)
+    return MarkButton(line, 1, MEDIA .. "RoleHeal", false, L["Healer: mark your target"], function() ns.MarkUnit() end),
+        MarkButton(line, 2, "Interface\\Icons\\INV_BannerPVP_02", true, L["Flag carrier: mark your target"], function() ns.MarkCarrier() end)
+end
+
 local function BuildHUD()
     hud = ns.Theme.TeamLine("BGWinRateTeams", UIParent)
-    hud.healButton = MarkButton(1, MEDIA .. "RoleHeal", false, L["Healer: mark your target"], function() ns.MarkUnit() end)
-    hud.flagButton = MarkButton(2, "Interface\\Icons\\INV_BannerPVP_02", true, L["Flag carrier: mark your target"], function() ns.MarkCarrier() end)
+    hud.healButton, hud.flagButton = ns.MarkButtons(hud)
     hud:SetFrameStrata("MEDIUM")
     hud:SetClampedToScreen(true)
     hud:SetMovable(true)
@@ -752,7 +757,8 @@ function ns.UpdateTeams()
     end
     hud.Show2(first, data)
     -- A flag is carried in Warsong Gulch only
-    hud.flagButton:SetShown(ns.Plain((select(8, GetInstanceInfo()))) == ns.MapID("Warsong Gulch"))
+    hud.healButton:SetShown(opt.markButtons)
+    hud.flagButton:SetShown(opt.markButtons and ns.Plain((select(8, GetInstanceInfo()))) == ns.MapID("Warsong Gulch"))
     hud:Show()
 end
 

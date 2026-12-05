@@ -177,4 +177,7 @@ ns.AddLocale({ "itIT" }, {
     "Seleziona un giocatore, poi clicca. Clicca di nuovo per togliere il segno.",
     "Trova i guaritori durante la partita",
     "Svuota il contatore dei danni del gioco all'inizio di un campo di battaglia",
+    "1+2 guaritori: uno sicuro e due possibili, come sono segnate le loro barre del nome. ?: ruolo sconosciuto. Il punto: un gruppo di una gilda.",
+    "Pulsanti di segno",
+    "Accanto alla riga delle squadre: guaritore, e portabandiera nella Forra dei Cantaguerra",
 })

@@ -53,6 +53,7 @@ local DEFAULTS = {
     style = "slab",            -- how the win rate is drawn: one of STYLES
     lowGrey = true,            -- win rates of fewer than LOW_GAMES games in grey
     teams = true,              -- both teams compared, in a battleground
+    markButtons = true,        -- beside the team line: mark the target as a healer, or as the flag carrier
     metChat = true, metTooltip = true,
     healerMark = true,         -- a large icon over the nameplates of enemy healers
     markSize = 64,             -- how large

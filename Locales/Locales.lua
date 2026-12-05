@@ -187,6 +187,9 @@ local KEYS = {
     "Target a player, then click. Click again to take the mark off.",
     "Find healers during the match",
     "Empties the game's damage meter when a battleground begins",
+    "1+2 healers: one for sure and two who may be, as their nameplates are marked. ?: role not known. The dot: a group of one guild.",
+    "Mark buttons",
+    "Beside the team line: healer, and flag carrier in Warsong Gulch",
 }
 ns.LOCALE_KEYS = KEYS
 

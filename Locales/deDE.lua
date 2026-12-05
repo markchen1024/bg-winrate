@@ -177,4 +177,7 @@ ns.AddLocale({ "deDE" }, {
     "Spieler anvisieren, dann klicken. Erneut klicken entfernt die Markierung.",
     "Heiler während des Spiels finden",
     "Leert die Schadensanzeige des Spiels, wenn ein Schlachtfeld beginnt",
+    "1+2 Heiler: einer sicher und zwei mögliche, so wie ihre Namensplaketten markiert sind. ?: Rolle unbekannt. Der Punkt: eine Gruppe aus einer Gilde.",
+    "Markierknöpfe",
+    "Neben der Teamzeile: Heiler, und Flaggenträger in der Kriegshymnenschlucht",
 })
