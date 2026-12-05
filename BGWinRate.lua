@@ -208,10 +208,11 @@ local function Split(pair, mark)
     return ("%d%%%s"):format(rate, mark), opt.games and tostring(pair[1]) or "", PairColor(pair)
 end
 
--- The same as one coloured text
-local function Colored(pair, mark)
+-- The same as one coloured text. gap: what stands between the rate and the games, to
+-- set the lines of a list under each other.
+local function Colored(pair, mark, gap)
     local rate, games, color = Split(pair, mark)
-    local text = ("|c%s%s|r"):format(color, rate)
+    local text = ("|c%s%s|r%s"):format(color, rate, gap or "")
     return games ~= "" and ("%s |cffa8a29a%s|r"):format(text, games) or text
 end
 

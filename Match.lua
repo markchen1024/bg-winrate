@@ -528,6 +528,25 @@ function ns.RoleMark(role, size)
     return ("|T%s%s:%d:%d|t "):format(MEDIA, info.file, size, size)       -- painted in its own colours
 end
 
+-- The width of a text in the tooltip's letters
+local measure
+local function Width(text)
+    if not measure then
+        measure = UIParent:CreateFontString(nil, "ARTWORK", "GameTooltipText")
+        measure:Hide()
+    end
+    measure:SetText(text)
+    local width = measure:GetStringWidth()
+    return type(width) == "number" and width or 0
+end
+
+-- Nothing, so many pixels wide: a clear corner of the circle
+local function Space(width)
+    width = math.floor(width + 0.5)
+    if width < 1 then return "" end
+    return ("|T%sCircle:1:%d:0:0:64:64:0:1:0:1|t"):format(MEDIA, width)
+end
+
 -- The players of one team for the tooltip of the team line: who is counted, who has
 -- too few games, and who the game was not asked about yet.
 local function TeamList(side)
@@ -536,7 +555,6 @@ local function TeamList(side)
         if player.side == side then
             local row = db.players[key]
             local pair, all = GamesOf(key, row)
-            local star = all and "*" or ""
             local level = key == ownKey and ns.Call(UnitLevel, "player") or row and row.level
             local low = type(level) == "number" and level < opt.minLevel
             local entry = { key = key, name = player.name, class = player.class or row and row.class }
@@ -547,13 +565,34 @@ local function TeamList(side)
             elseif not pair or pair[1] == 0 then
                 entry.order, entry.text = 2, "|cff808080-|r"                    -- no games
             elseif pair[1] < MIN_GAMES or low then
-                entry.order = 2                                                 -- left out
-                entry.text = ("|cff808080%d%%%s %d|r"):format(math.floor(pair[2] / pair[1] * 100 + 0.5), star, pair[1])
+                entry.order, entry.pair, entry.star = 2, pair, all              -- left out
             else
-                entry.order, entry.rate = 1, pair[2] / pair[1]
-                entry.text = ns.Colored(pair, star)
+                entry.order, entry.rate, entry.pair, entry.star = 1, pair[2] / pair[1], pair, all
             end
             list[#list + 1] = entry
+        end
+    end
+    -- Rates under rates and games under games: the text is set to the right as one piece,
+    -- so the shorter numbers of games and the missing stars are made up for
+    local digits, stars = 0, false
+    for _, entry in ipairs(list) do
+        if entry.pair then
+            digits = math.max(digits, #tostring(entry.pair[1]))
+            stars = stars or entry.star
+        end
+    end
+    local digit, star = Width("0"), stars and Width("*") or 0
+    for _, entry in ipairs(list) do
+        local pair = entry.pair
+        if pair then
+            local gap = Space((entry.star and 0 or star) + (opt.games and (digits - #tostring(pair[1])) * digit or 0))
+            local mark = entry.star and "*" or ""
+            if entry.order == 2 then
+                entry.text = ("|cff808080%d%%%s%s%s|r"):format(math.floor(pair[2] / pair[1] * 100 + 0.5), mark, gap,
+                    opt.games and " " .. pair[1] or "")
+            else
+                entry.text = ns.Colored(pair, mark, gap)
+            end
         end
     end
     table.sort(list, function(a, b)
