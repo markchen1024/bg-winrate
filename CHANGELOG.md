@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Warsong Gulch: who carries a flag is read from the battleground's own news and marked with a banner, on both sides, and the banner goes when the flag is dropped, brought home or brought back. /bgwr flag tells who carries and what was read
 - The Healers page of the settings lists the rules by which a healer is found, in the order they apply
 - Healers are found while the match runs: the names of the scoreboard, put in order by healing and by damage, are joined with the numbers of the game's damage meter. Who healed more than they hit is marked as a healer; who did not loses the mark of one who may heal. For this the damage meter is emptied when a battleground begins (setting: Find healers during the match)
 - The team line counts healers as the nameplates mark them: "1+2" is one for sure and two who may be, and the list of players shows the same icons

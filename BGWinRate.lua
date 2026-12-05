@@ -476,7 +476,7 @@ local function Mark(info)
         maybe = maybe and opt.healerMaybe
     end
     -- Whom one of us marked as carrying the flag has a banner as well
-    local carries = db.enabled and info.key ~= nil and ns.CarrierKey ~= nil and ns.CarrierKey() == info.key and InBattleground()
+    local carries = db.enabled and info.key ~= nil and ns.Carries ~= nil and InBattleground() and ns.Carries(info.key) or nil
     if not (sure or maybe or carries) then
         if mark then mark.icon:Hide() mark.flag:Hide() end
         return
@@ -501,8 +501,8 @@ local function Mark(info)
         mark.icon:Hide()
     end
     if carries then
-        -- The flag they carry is ours
-        mark.flag:SetTexture(Call(UnitFactionGroup, "player") == "Horde" and "Interface\\Icons\\INV_BannerPVP_01" or "Interface\\Icons\\INV_BannerPVP_02")
+        -- The banner of the side whose flag it is
+        mark.flag:SetTexture(carries == "Horde" and "Interface\\Icons\\INV_BannerPVP_01" or "Interface\\Icons\\INV_BannerPVP_02")
         local size = math.floor(opt.markSize * 0.7)
         mark.flag:SetSize(size, size)
         mark.flag:ClearAllPoints()
@@ -1042,6 +1042,8 @@ SlashCmdList.BGWINRATE = function(msg)
         return ns.Meter()
     elseif msg == "board" then
         return ns.Board()
+    elseif msg == "flag" then
+        return ns.Flag()
     elseif msg == "clear" then
         ns.Clear()
         return Say("cleared")

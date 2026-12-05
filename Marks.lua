@@ -51,8 +51,8 @@ local given = {}               -- [key] = the game's marker this player has
 local used = {}                -- [marker] = key
 local waitCombat = false       -- the game does not let markers be set in combat
 local off = false              -- nor at all
-local carrier                  -- key of the enemy marked as carrying our flag, in this match
-local SetCarrier               -- defined with the rest about the carrier, used on receiving too
+local carriers = {}            -- [key] = "Horde" or "Alliance": whose flag they carry, in this match
+local SetCarrier, FlagOf       -- defined with the rest about the carriers, used on receiving too
 local byRank = {}              -- [key] = true: a healer of this match by the order of the scoreboard
 
 -- true/false and whether the mark is our own; nil without a mark
@@ -93,7 +93,7 @@ local function Receive(prefix, text, _, sender)
     if flag then
         who = who:lower()
         if #who > 60 then return end
-        if flag == "1" then SetCarrier(who) elseif carrier == who then SetCarrier(nil) end
+        SetCarrier(who, flag == "1" and FlagOf(who) or nil)
         return
     end
     local heal, names = text:match("^H([01]) (.+)$")
@@ -170,27 +170,101 @@ local function NewMatch()
     match = id
     wipe(sent) wipe(given) wipe(used)
     waitCombat = false
-    carrier = nil
+    wipe(carriers)
     wipe(byRank)
 end
 
 --------------------------------------------------------------------------------------
--- The flag carrier: one enemy at a time, marked by hand and told to the team
+-- The flag carriers of Warsong Gulch: read from the battleground's news, or marked by hand
 --------------------------------------------------------------------------------------
+-- The battleground says who took a flag, dropped it, brought it home or brought it back.
+-- The words differ by language, the name in them does not: a player named who carries
+-- nothing has taken the other side's flag, unless the news is of their own side's flag,
+-- which they then brought back; a carrier named again carries no more.
 
-function ns.CarrierKey() return carrier end
+local FLAG_NEWS = 12           -- lines of news kept for /bgwr flag
+local OTHER = { Horde = "Alliance", Alliance = "Horde" }
 
-function SetCarrier(key)
-    if carrier == key then return end
-    carrier = key
+-- Whose flag this player carries: "Horde", "Alliance" or nil
+function ns.Carries(key) return carriers[key] end
+
+function SetCarrier(key, flag)
+    if carriers[key] == flag then return end
+    -- A flag is in one pair of hands
+    if flag then
+        for other, theirs in pairs(carriers) do
+            if theirs == flag then carriers[other] = nil end
+        end
+    end
+    carriers[key] = flag
     if ns.RefreshAll then ns.RefreshAll() end
 end
 
--- The battleground's own news name who took, dropped or brought home a flag: when the
--- carrier we marked is named again, the mark has had its day
+-- The side of a player, "Horde" or "Alliance", as far as known
+local function SideOf(key)
+    local player = ns.Roster and ns.Roster()[key]
+    if player and player.side == 0 then return "Horde" elseif player and player.side == 1 then return "Alliance" end
+    local own = ns.Call(UnitFactionGroup, "player")
+    if not OTHER[own or ""] then return nil end
+    local enemy = ns.Opponent and ns.Opponent(key)
+    if enemy == nil then return nil end
+    return enemy and OTHER[own] or own
+end
+
+-- The flag a player marked by hand carries: that of the other side; ours when nothing is known of them
+function FlagOf(key)
+    local side = SideOf(key)
+    return side and OTHER[side] or ns.Call(UnitFactionGroup, "player") or "Horde"
+end
+
+local function InGulch()
+    if not (ns.InBattleground() and ns.MapID) then return false end
+    local _, _, _, _, _, _, _, id = GetInstanceInfo()
+    return id == ns.MapID("Warsong Gulch")
+end
+
+local function Named(lower, word)
+    return type(word) == "string" and word ~= "" and lower:find(word:lower(), 1, true) ~= nil
+end
+
 local function FlagNews(text)
-    text = ns.Plain(text)
-    if carrier and type(text) == "string" and text:lower():find(carrier, 1, true) then SetCarrier(nil) end
+    if not db then return end
+    local plain = ns.Plain(text)
+    local read = type(plain) == "string"
+    local news = db.meter.flags or {}
+    db.meter.flags = news
+    local line = { at = time(), text = read and plain or false }
+    table.insert(news, line)
+    while #news > FLAG_NEWS do table.remove(news, 1) end
+    if not (read and db.enabled and InGulch()) then return end
+    NewMatch()
+    local lower = plain:lower()
+    -- The longest name of the match that stands in the news
+    local who
+    for key in pairs(ns.Roster and ns.Roster() or {}) do
+        if (not who or #key > #who) and lower:find(key, 1, true) then who = key end
+    end
+    for key in pairs(carriers) do
+        if (not who or #key > #who) and lower:find(key, 1, true) then who = key end
+    end
+    if not who then line.did = "nobody known is named" return end
+    if carriers[who] then
+        line.did = who .. ": carries no more"
+        return SetCarrier(who, nil)
+    end
+    local side = SideOf(who)
+    if not side then line.did = who .. ": side not known" return end
+    local own, other = Named(lower, _G["FACTION_" .. side:upper()]), Named(lower, _G["FACTION_" .. OTHER[side]:upper()])
+    if lower:find("returned", 1, true) or (own and not other) then
+        -- Their own flag is home again: whoever was thought to carry it does not
+        line.did = who .. ": brought their flag back"
+        for key, flag in pairs(carriers) do
+            if flag == side then SetCarrier(key, nil) end
+        end
+        return
+    end
+    line.did = who .. ": took the flag of the " .. OTHER[side]
+    SetCarrier(who, OTHER[side])
 end
 
 -- The button on the team line: the player targeted carries the flag, or does no more
@@ -198,10 +272,25 @@ function ns.MarkCarrier()
     local unit = ns.Call(UnitIsPlayer, "target") == true and "target" or "mouseover"
     local key = ns.Call(UnitIsPlayer, unit) == true and ns.UnitKey(unit) or nil
     if not key then return ns.Say("target a player, or point at one, and try again") end
-    local on = carrier ~= key
-    SetCarrier(on and key or nil)
+    local on = not carriers[key]
+    SetCarrier(key, on and FlagOf(key) or nil)
     local told = Send((on and "F1 " or "F0 ") .. key)
     ns.Say("%s: %s%s", key, on and "marked as the flag carrier" or "no flag carrier", told and ", the team was told" or "")
+end
+
+-- /bgwr flag: who carries, and what the battleground said lately
+function ns.Flag()
+    local count = 0
+    for key, flag in pairs(carriers) do
+        count = count + 1
+        ns.Say("flag: %s carries the flag of the %s", key, flag)
+    end
+    if count == 0 then ns.Say("flag: nobody is known to carry one") end
+    local news = db.meter.flags or {}
+    if #news == 0 then return ns.Say("flag: the battleground has said nothing yet") end
+    for _, line in ipairs(news) do
+        ns.Say("  %s  %s  |cff9a928a%s|r", date("%H:%M:%S", line.at), line.text or "kept secret by the game", line.did or "")
+    end
 end
 
 -- The healers of the other team that we know of and the team was not told about yet
