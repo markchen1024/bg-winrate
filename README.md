@@ -54,11 +54,13 @@ Overview of the players the addon knows and of your own battlegrounds:
 
 ![Overview page](.github/screenshots/overview.png)
 
-Players with class, talents, role, faction and guild, and filters:
+Players with class, talents, role and faction, the win rate in each battleground, and filters:
 
 ![Players list](.github/screenshots/players.png)
 
-Also there: the matches played, with how often the team with the higher win rate and the team with more healers won.
+The matches you played, with the win rate and the healers of both teams, and how often the team with the higher win rate and the team with more healers won:
+
+![Matches page](.github/screenshots/matches.png)
 
 ## Commands
 
