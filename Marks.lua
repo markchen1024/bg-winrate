@@ -523,6 +523,8 @@ local TOLD_FROM = 10000        -- healing and damage together, under which nothi
 local HEALS_FROM = 5000        -- healing a healer has at the least
 local FRESH_MATCH = 120        -- seconds: a match older than this was not begun just now
 local ranking, rankedAt = false, 0
+-- For the page that tells how a healer is found
+ns.HEAL_RULES = { HEALS_FROM, TOLD_FROM, RANK_EVERY }
 
 -- true: heals in this match. false: does not. nil: not told.
 function ns.RankHealer(key) return byRank[key] end

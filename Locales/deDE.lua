@@ -153,7 +153,7 @@ ns.AddLocale({ "deDE" }, {
     "Symbolgröße",
     "Symbol 20 Sekunden lang zeigen",
     "Mein Ziel markieren",
-    "Ein Heiler wird an den Talenten erkannt, an der Heilung in der Punktetafel, an den gewirkten Zaubern oder weil du oder ein Mitspieler es gesagt hat. /bgwr heal markiert dein Ziel und nimmt die Markierung wieder weg.",
+    "So wird ein Heiler erkannt. Die erste Regel, die etwas sagt, gilt:\n1. Du oder ein Mitspieler hat ihn markiert: der Knopf neben der Teamzeile oder /bgwr heal.\n2. In diesem Spiel hat er mehr geheilt als Schaden gemacht: mindestens %d Heilung, und erst wenn Heilung und Schaden zusammen %d erreichen. Geprüft alle %d Sekunden, außerhalb des Kampfes.\n3. Seine Talente. Sie lassen sich nur bei der eigenen Fraktion lesen: die andere kann niemand betrachten.\n4. In einem früheren Spiel hat er mehr geheilt als Schaden gemacht.\n5. Nichts davon, aber die Klasse kann heilen: das kleinere, blassere Symbol.",
     "Dein Ziel ist ein Heiler, oder doch keiner",
     "Spiele",
     "Deine Schlachtfelder und wie sie ausgingen.",

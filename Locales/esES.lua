@@ -153,7 +153,7 @@ ns.AddLocale({ "esES", "esMX" }, {
     "Tamaño del icono",
     "Mostrar el icono 20 segundos",
     "Marcar mi objetivo",
-    "Un sanador se reconoce por sus talentos, por la sanación del marcador, por los hechizos que lanza, o porque tú o un compañero lo habéis dicho. /bgwr heal marca a tu objetivo y vuelve a quitar la marca.",
+    "Cómo se reconoce a un sanador. Vale la primera regla que diga algo:\n1. Lo marcaste tú o un compañero: el botón junto a la línea de equipos, o /bgwr heal.\n2. En esta partida ha sanado más de lo que ha golpeado: al menos %d de sanación, y solo cuando sanación y daño suman %d. Se comprueba cada %d segundos, fuera de combate.\n3. Sus talentos. Solo se leen los de tu propia facción: el juego no deja inspeccionar a la otra.\n4. En una partida anterior sanó más de lo que golpeó.\n5. Nada de esto, y la clase puede sanar: el icono más pequeño y tenue.",
     "Tu objetivo es un sanador, o al final no",
     "Partidas",
     "Los campos de batalla que has jugado y cómo acabaron.",

@@ -153,7 +153,7 @@ ns.AddLocale({ "frFR" }, {
     "Taille de l'icône",
     "Afficher l'icône pendant 20 secondes",
     "Marquer ma cible",
-    "Un soigneur est reconnu à ses talents, aux soins du tableau des scores, aux sorts lancés, ou parce que vous ou un coéquipier l'avez dit. /bgwr heal marque votre cible, et retire la marque.",
+    "Comment un soigneur est reconnu. La première règle qui répond l'emporte :\n1. Vous l'avez marqué, ou un coéquipier : le bouton à côté de la ligne des équipes, ou /bgwr heal.\n2. Dans ce match il a soigné plus qu'il n'a frappé : au moins %d de soins, et seulement quand soins et dégâts atteignent %d ensemble. Vérifié toutes les %d secondes, hors combat.\n3. Ses talents. Ils ne se lisent que pour votre faction : le jeu ne laisse pas inspecter l'autre.\n4. Dans un match précédent il a soigné plus qu'il n'a frappé.\n5. Rien de tout cela, et la classe peut soigner : l'icône plus petite et plus pâle.",
     "Votre cible est un soigneur, ou finalement non",
     "Matchs",
     "Les champs de bataille que vous avez joués, et leur issue.",

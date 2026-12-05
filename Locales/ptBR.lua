@@ -153,7 +153,7 @@ ns.AddLocale({ "ptBR", "ptPT" }, {
     "Tamanho do ícone",
     "Mostrar o ícone por 20 segundos",
     "Marcar meu alvo",
-    "Um curandeiro é reconhecido pelos talentos, pela cura no placar, pelos feitiços lançados, ou porque você ou um colega disse. /bgwr heal marca o seu alvo e tira a marca de novo.",
+    "Como um curandeiro é reconhecido. Vale a primeira regra que disser algo:\n1. Você ou um companheiro o marcou: o botão ao lado da linha das equipes, ou /bgwr heal.\n2. Nesta partida ele curou mais do que bateu: pelo menos %d de cura, e só quando cura e dano somam %d. Verificado a cada %d segundos, fora de combate.\n3. Os talentos dele. Só são lidos os da sua facção: o jogo não deixa inspecionar a outra.\n4. Numa partida anterior ele curou mais do que bateu.\n5. Nada disso, e a classe pode curar: o ícone menor e mais apagado.",
     "Seu alvo é um curandeiro, ou afinal não",
     "Partidas",
     "Os campos de batalha que você jogou e como terminaram.",

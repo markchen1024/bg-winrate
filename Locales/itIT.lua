@@ -153,7 +153,7 @@ ns.AddLocale({ "itIT" }, {
     "Dimensione dell'icona",
     "Mostra l'icona per 20 secondi",
     "Segna il mio bersaglio",
-    "Un guaritore si riconosce dai talenti, dalle cure nel tabellone, dagli incantesimi lanciati, o perché tu o un compagno l'avete detto. /bgwr heal segna il tuo bersaglio e toglie di nuovo il segno.",
+    "Come si riconosce un guaritore. Vale la prima regola che dice qualcosa:\n1. L'hai segnato tu o un compagno: il pulsante accanto alla riga delle squadre, o /bgwr heal.\n2. In questa partita ha curato più di quanto ha colpito: almeno %d di cure, e solo quando cure e danni insieme arrivano a %d. Controllato ogni %d secondi, fuori dal combattimento.\n3. I suoi talenti. Si leggono solo per la tua fazione: il gioco non lascia ispezionare l'altra.\n4. In una partita precedente ha curato più di quanto ha colpito.\n5. Niente di tutto questo, e la classe può curare: l'icona più piccola e tenue.",
     "Il tuo bersaglio è un guaritore, oppure no",
     "Partite",
     "I campi di battaglia che hai giocato e come sono finiti.",

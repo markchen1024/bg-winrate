@@ -163,7 +163,7 @@ local KEYS = {
     "Icon size",
     "Show the icon for 20 seconds",
     "Mark my target",
-    "A healer is known by talents, by the healing on the scoreboard, by the spells cast, or because you or a teammate said so. /bgwr heal marks the player you target, and takes the mark off again.",
+    "How a healer is found. The first of these that tells, wins:\n1. You marked them, or a teammate did: the button beside the team line, or /bgwr heal.\n2. In this match they healed more than they hit: at least %d healing, and told once healing and damage reach %d together. Looked at every %d seconds, out of a fight.\n3. Their talents. These are read of your own faction only: the game lets nobody inspect the other.\n4. In a match before they healed more than they hit.\n5. None of these, and the class can heal: the smaller, fainter icon.",
     "The player you target is a healer, or is none after all",
     "Matches",
     "The battlegrounds you played, and how they ended.",

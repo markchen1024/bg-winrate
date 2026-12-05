@@ -1079,7 +1079,8 @@ local function BuildHealers(page, kit)
     about:SetPoint("TOPLEFT", 0, y - 44)
     about:SetWidth(kit.width)
     about:SetJustifyH("LEFT")
-    about:SetText(L["A healer is known by talents, by the healing on the scoreboard, by the spells cast, or because you or a teammate said so. /bgwr heal marks the player you target, and takes the mark off again."])
+    about:SetSpacing(3)
+    about:SetText((L["How a healer is found. The first of these that tells, wins:\n1. You marked them, or a teammate did: the button beside the team line, or /bgwr heal.\n2. In this match they healed more than they hit: at least %d healing, and told once healing and damage reach %d together. Looked at every %d seconds, out of a fight.\n3. Their talents. These are read of your own faction only: the game lets nobody inspect the other.\n4. In a match before they healed more than they hit.\n5. None of these, and the class can heal: the smaller, fainter icon."]):format(ns.HEAL_RULES[1], ns.HEAL_RULES[2], ns.HEAL_RULES[3]))
 end
 
 local function BuildData(page, kit)
