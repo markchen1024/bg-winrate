@@ -172,4 +172,7 @@ ns.AddLocale({ "itIT" }, {
     "Pagina %d di %d",
     "Nessuna partita corrisponde ai filtri.",
     "Con una stella: di tutti i campi di battaglia, troppo poche partite in questo.",
+    "Guaritore: marca il bersaglio",
+    "Portabandiera: marca il bersaglio",
+    "Seleziona un giocatore, poi clicca. Clicca di nuovo per togliere il segno.",
 })

@@ -415,7 +415,7 @@ local function Wanted(info)
 end
 
 local MARK_MAYBE = 0.5         -- the icon over one who only may be a healer, against opt.markSize
-local marks = {}               -- [plate] = { icon }, plates are reused
+local marks = {}               -- [plate] = { icon, flag }, plates are reused
 local holders = {}             -- [plate] = the frame our pieces of it are on
 local tryMarkUntil = 0          -- /bgwr mark: until then every nameplate has the icon
 
@@ -470,24 +470,46 @@ local function Mark(info)
         sure, maybe = Heals(info)
         maybe = maybe and opt.healerMaybe
     end
-    if not (sure or maybe) then
-        if mark then mark.icon:Hide() end
+    -- Whom one of us marked as carrying the flag has a banner as well
+    local carries = db.enabled and info.key ~= nil and ns.CarrierKey ~= nil and ns.CarrierKey() == info.key and InBattleground()
+    if not (sure or maybe or carries) then
+        if mark then mark.icon:Hide() mark.flag:Hide() end
         return
     end
     if not mark then
         local holder = holders[plate]
         -- The icon alone: it is painted with a dark edge of its own
-        mark = { icon = holder:CreateTexture(nil, "OVERLAY", nil, 2) }
+        mark = { icon = holder:CreateTexture(nil, "OVERLAY", nil, 2), flag = holder:CreateTexture(nil, "OVERLAY", nil, 2) }
         mark.icon:SetTexture(MEDIA .. "RoleHeal")
+        mark.flag:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         marks[plate] = mark
     end
-    -- One icon for both: who only may be a healer has it smaller and fainter
-    local size = sure and opt.markSize or math.floor(opt.markSize * MARK_MAYBE)
-    mark.icon:SetAlpha(sure and 1 or 0.55)
-    mark.icon:SetSize(size, size)
-    mark.icon:ClearAllPoints()
-    mark.icon:SetPoint("BOTTOM", plate, "TOP", 0, 14)
-    mark.icon:Show()
+    if sure or maybe then
+        -- One icon for both: who only may be a healer has it smaller and fainter
+        local size = sure and opt.markSize or math.floor(opt.markSize * MARK_MAYBE)
+        mark.icon:SetAlpha(sure and 1 or 0.55)
+        mark.icon:SetSize(size, size)
+        mark.icon:ClearAllPoints()
+        mark.icon:SetPoint("BOTTOM", plate, "TOP", 0, 14)
+        mark.icon:Show()
+    else
+        mark.icon:Hide()
+    end
+    if carries then
+        -- The flag they carry is ours
+        mark.flag:SetTexture(Call(UnitFactionGroup, "player") == "Horde" and "Interface\\Icons\\INV_BannerPVP_01" or "Interface\\Icons\\INV_BannerPVP_02")
+        local size = math.floor(opt.markSize * 0.7)
+        mark.flag:SetSize(size, size)
+        mark.flag:ClearAllPoints()
+        if sure or maybe then
+            mark.flag:SetPoint("BOTTOMLEFT", mark.icon, "BOTTOMRIGHT", 4, 0)
+        else
+            mark.flag:SetPoint("BOTTOM", plate, "TOP", 0, 14)
+        end
+        mark.flag:Show()
+    else
+        mark.flag:Hide()
+    end
 end
 
 local function Refresh(unit)
@@ -558,7 +580,7 @@ local function Forget(unit)
     local info = visible[unit]
     if info and info.text then HideText(info.text) end
     local mark = info and info.plate and marks[info.plate]
-    if mark then mark.icon:Hide() end
+    if mark then mark.icon:Hide() mark.flag:Hide() end
     visible[unit] = nil
 end
 

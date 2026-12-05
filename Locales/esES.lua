@@ -172,4 +172,7 @@ ns.AddLocale({ "esES", "esMX" }, {
     "Página %d de %d",
     "Ninguna partida coincide con los filtros.",
     "Con estrella: de todos los campos de batalla, muy pocas partidas en este.",
+    "Sanador: marca tu objetivo",
+    "Portador de la bandera: marca tu objetivo",
+    "Selecciona a un jugador y haz clic. Otro clic quita la marca.",
 })

@@ -172,4 +172,7 @@ ns.AddLocale({ "ptBR", "ptPT" }, {
     "Página %d de %d",
     "Nenhuma partida corresponde aos filtros.",
     "Com estrela: de todos os campos de batalha, poucas partidas neste.",
+    "Curandeiro: marcar o alvo",
+    "Portador da bandeira: marcar o alvo",
+    "Selecione um jogador e clique. Clique de novo para tirar a marca.",
 })

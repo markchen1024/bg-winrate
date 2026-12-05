@@ -50,6 +50,8 @@ local given = {}               -- [key] = the game's marker this player has
 local used = {}                -- [marker] = key
 local waitCombat = false       -- the game does not let markers be set in combat
 local off = false              -- nor at all
+local carrier                  -- key of the enemy marked as carrying our flag, in this match
+local SetCarrier               -- defined with the rest about the carrier, used on receiving too
 
 -- true/false and whether the mark is our own; nil without a mark
 function ns.MarkOf(key)
@@ -84,6 +86,14 @@ end
 local function Receive(prefix, text, _, sender)
     prefix, text, sender = ns.Plain(prefix), ns.Plain(text), ns.Plain(sender)
     if prefix ~= PREFIX or type(text) ~= "string" or not (db and opt.shareMarks) then return end
+    -- "F1 ada stone": this one carries the flag. "F0 ada stone": no more.
+    local flag, who = text:match("^F([01]) (.+)$")
+    if flag then
+        who = who:lower()
+        if #who > 60 then return end
+        if flag == "1" then SetCarrier(who) elseif carrier == who then SetCarrier(nil) end
+        return
+    end
     local heal, names = text:match("^H([01]) (.+)$")
     if not heal then return end
     sender = type(sender) == "string" and sender ~= "" and sender or "?"
@@ -158,6 +168,37 @@ local function NewMatch()
     match = id
     wipe(sent) wipe(given) wipe(used)
     waitCombat = false
+    carrier = nil
+end
+
+--------------------------------------------------------------------------------------
+-- The flag carrier: one enemy at a time, marked by hand and told to the team
+--------------------------------------------------------------------------------------
+
+function ns.CarrierKey() return carrier end
+
+function SetCarrier(key)
+    if carrier == key then return end
+    carrier = key
+    if ns.RefreshAll then ns.RefreshAll() end
+end
+
+-- The battleground's own news name who took, dropped or brought home a flag: when the
+-- carrier we marked is named again, the mark has had its day
+local function FlagNews(text)
+    text = ns.Plain(text)
+    if carrier and type(text) == "string" and text:lower():find(carrier, 1, true) then SetCarrier(nil) end
+end
+
+-- The button on the team line: the player targeted carries the flag, or does no more
+function ns.MarkCarrier()
+    local unit = ns.Call(UnitIsPlayer, "target") == true and "target" or "mouseover"
+    local key = ns.Call(UnitIsPlayer, unit) == true and ns.UnitKey(unit) or nil
+    if not key then return ns.Say("target a player, or point at one, and try again") end
+    local on = carrier ~= key
+    SetCarrier(on and key or nil)
+    local told = Send((on and "F1 " or "F0 ") .. key)
+    ns.Say("%s: %s%s", key, on and "marked as the flag carrier" or "no flag carrier", told and ", the team was told" or "")
 end
 
 -- The healers of the other team that we know of and the team was not told about yet
@@ -485,11 +526,14 @@ function ns.InitMarks(database, options)
     frame:RegisterEvent("PLAYER_REGEN_ENABLED")
     -- An event this client does not know raises
     pcall(frame.RegisterEvent, frame, "UNIT_SPELLCAST_SUCCEEDED")
+    for _, side in ipairs({ "ALLIANCE", "HORDE", "NEUTRAL" }) do pcall(frame.RegisterEvent, frame, "CHAT_MSG_BG_SYSTEM_" .. side) end
     frame:SetScript("OnEvent", function(_, event, ...)
         if event == "CHAT_MSG_ADDON" then
             Receive(...)
         elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
             Cast(...)
+        elseif event ~= "PLAYER_REGEN_ENABLED" then
+            FlagNews(...)
         elseif db.meter.on and ns.InBattleground() then
             -- Out of the fight: a moment later, when the game has let go of its numbers
             C_Timer.After(1, function() if not InCombatLockdown() then MeterShot("fight over") end end)

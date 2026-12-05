@@ -182,6 +182,9 @@ local KEYS = {
     "Page %d of %d",
     "No match fits the filters.",
     "With a star: of all battlegrounds, too few games in this one.",
+    "Healer: mark your target",
+    "Flag carrier: mark your target",
+    "Target a player, then click. Click again to take the mark off.",
 }
 ns.LOCALE_KEYS = KEYS
 

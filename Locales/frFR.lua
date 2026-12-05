@@ -172,4 +172,7 @@ ns.AddLocale({ "frFR" }, {
     "Page %d sur %d",
     "Aucun match ne correspond aux filtres.",
     "Avec une étoile : tous les champs de bataille, trop peu de parties dans celui-ci.",
+    "Soigneur : marquer la cible",
+    "Porteur du drapeau : marquer la cible",
+    "Ciblez un joueur, puis cliquez. Cliquez à nouveau pour retirer la marque.",
 })

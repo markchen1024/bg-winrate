@@ -658,8 +658,37 @@ function ns.ResetTeams()
     if hud then PlaceHUD() end
 end
 
+-- A square button beside the team line: the player targeted gets a mark, or loses it
+local function MarkButton(place, texture, crop, title, onClick)
+    local T = ns.Theme
+    local button = T.Panel(hud, nil, 34, 34)
+    button:SetPoint("TOPLEFT", hud, "TOPRIGHT", 4, -(place - 1) * 38)
+    button:EnableMouse(true)
+    local icon = button:CreateTexture(nil, "ARTWORK")
+    icon:SetTexture(texture)
+    icon:SetSize(22, 22)
+    icon:SetPoint("CENTER")
+    icon:SetAlpha(0.8)
+    if crop then icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+    button:SetScript("OnEnter", function(self)
+        icon:SetAlpha(1)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(title, 1, 1, 1)
+        GameTooltip:AddLine(L["Target a player, then click. Click again to take the mark off."], 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function()
+        icon:SetAlpha(0.8)
+        GameTooltip:Hide()
+    end)
+    button:SetScript("OnMouseUp", function(_, mouse) if mouse == "LeftButton" then onClick() end end)
+    return button
+end
+
 local function BuildHUD()
     hud = ns.Theme.TeamLine("BGWinRateTeams", UIParent)
+    hud.healButton = MarkButton(1, MEDIA .. "RoleHeal", false, L["Healer: mark your target"], function() ns.MarkUnit() end)
+    hud.flagButton = MarkButton(2, "Interface\\Icons\\INV_BannerPVP_02", true, L["Flag carrier: mark your target"], function() ns.MarkCarrier() end)
     hud:SetFrameStrata("MEDIUM")
     hud:SetClampedToScreen(true)
     hud:SetMovable(true)
@@ -710,6 +739,8 @@ function ns.UpdateTeams()
         data[side].roles, data[side].premade = TeamRoles(side), group and #group.names or nil
     end
     hud.Show2(first, data)
+    -- A flag is carried in Warsong Gulch only
+    hud.flagButton:SetShown(ns.Plain((select(8, GetInstanceInfo()))) == ns.MapID("Warsong Gulch"))
     hud:Show()
 end
 

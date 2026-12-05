@@ -172,4 +172,7 @@ ns.AddLocale({ "deDE" }, {
     "Seite %d von %d",
     "Kein Spiel passt zu den Filtern.",
     "Mit Stern: aus allen Schlachtfeldern, zu wenige Spiele in diesem.",
+    "Heiler: Ziel markieren",
+    "Flaggenträger: Ziel markieren",
+    "Spieler anvisieren, dann klicken. Erneut klicken entfernt die Markierung.",
 })

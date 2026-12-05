@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Two buttons beside the team line: mark the player you target as a healer, or, in Warsong Gulch, as the flag carrier. The carrier gets a banner over the nameplate; both marks are shared with teammates who use the addon
 - Healers are learned from the game's own damage meter when a battleground is left: who healed more than they hit is a healer, and is marked as one from the start the next time you meet
 - Players of one guild: you are counted with your own guild's group
 - A team's average counts players from ten games on, not five: the same number under which a rate is grey, so that grey means not counted
