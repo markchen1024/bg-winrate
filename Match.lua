@@ -366,14 +366,24 @@ end
 -- Team comparison
 --------------------------------------------------------------------------------------
 
--- The average win rate of a team over all battlegrounds, every counted player the same
+-- The games of a player that the team line counts, { played, won }: as on the nameplates,
+-- in a battleground those of this battleground, unless the setting says all of them
+local function GamesOf(key, row)
+    local map = ns.MapHere()
+    if key == ownKey then return ns.Own(map) end
+    if not row then return nil end
+    if map then return row.maps and row.maps[map] or nil end
+    return row.total
+end
+
+-- The average win rate of a team, every counted player the same
 local function TeamRate(side)
     local sum, counted, players = 0, 0, 0
     for key, player in pairs(roster) do
         if player.side == side then
             players = players + 1
             local row = db.players[key]
-            local pair = key == ownKey and ns.Own() or row and row.total
+            local pair = GamesOf(key, row)
             -- A player whose level was never seen is counted
             local level = key == ownKey and ns.Call(UnitLevel, "player") or row and row.level
             local low = type(level) == "number" and level < opt.minLevel
@@ -529,7 +539,7 @@ local function TeamList(side)
     for key, player in pairs(roster) do
         if player.side == side then
             local row = db.players[key]
-            local pair = key == ownKey and ns.Own() or row and row.total
+            local pair = GamesOf(key, row)
             local level = key == ownKey and ns.Call(UnitLevel, "player") or row and row.level
             local low = type(level) == "number" and level < opt.minLevel
             local entry = { key = key, name = player.name, class = player.class or row and row.class }

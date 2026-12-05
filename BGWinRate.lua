@@ -881,12 +881,19 @@ function ns.Counts()
     return known, games, shown
 end
 
--- The player's own games, as another player's are stored: { played, won }
-function ns.Own()
+-- The player's own games, as another player's are stored: { played, won }. Of one
+-- battleground when it is named, else of all of them.
+function ns.Own(map)
     if not FindStats() then return nil end
-    local played = Number((Call(GetStatistic, statIDs.total.played)))
-    return played and { played, Number((Call(GetStatistic, statIDs.total.won))) or 0 }
+    local ids = statIDs.total
+    if map then ids = statIDs.maps[map] end
+    if not ids then return nil end
+    local played = Number((Call(GetStatistic, ids.played)))
+    return played and { played, Number((Call(GetStatistic, ids.won))) or 0 }
 end
+
+-- The battleground whose games count where we are, as on the nameplates; nil for all of them
+function ns.MapHere() return opt.thisMap and CurrentMap() or nil end
 
 -- A battleground's name in the client's language
 function ns.MapName(map)

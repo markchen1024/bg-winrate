@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The team line and its list of players count the games of the battleground you are in, as the nameplates do, not those of all battlegrounds (setting: This battleground only)
 - The healer icon has no black shape behind it any more; who only may be a healer gets the same green icon, smaller and fainter, in place of the yellow one
 - `/bgwr meter` looks at what the game's damage meter tells of healers
 
