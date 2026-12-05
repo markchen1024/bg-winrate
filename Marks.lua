@@ -223,7 +223,7 @@ end
 -- are kept in db.meter.shots, each field as its value or "secret".
 
 local SHOTS = 30               -- kept
-local SOURCES = 40             -- of one list
+local SOURCES = 80             -- of one list
 local SOURCE_FIELDS = { "name", "classFilename", "specIconID", "totalAmount", "amountPerSecond", "isLocalPlayer",
     "sourceDisplayType", "factionGroup", "classification" }
 
@@ -393,6 +393,67 @@ local function LearnTick()
         learnTries = learnTries + 1
         if Learn() or learnTries >= 12 then learnDue = false end
     end
+end
+
+--------------------------------------------------------------------------------------
+-- /bgwr board: does the scoreboard, put in order, tell who heals?
+--------------------------------------------------------------------------------------
+-- While a match runs the scoreboard keeps healing and damage secret, but not the names,
+-- and the game itself can put it in order by either. If an addon may ask for that, the
+-- order tells who heals the most, by name. This asks, and keeps the names in each order
+-- beside what the meter tells of the other team, to be compared.
+
+local function BoardNames()
+    local count = ns.Call(GetNumBattlefieldScores)
+    local list = {}
+    for i = 1, type(count) == "number" and count or 0 do
+        local row = ns.Call(C_PvP.GetScoreInfo, i)
+        if type(row) == "table" then
+            local name, class, faction = Peek(row, "name"), Peek(row, "classToken"), Peek(row, "faction")
+            list[#list + 1] = { name = Told(name) and name or type(name), class = Told(class) and class or type(class),
+                faction = Told(faction) and faction or type(faction), healing = type(Peek(row, "healingDone")) }
+        end
+    end
+    return list
+end
+
+-- The same players in the same places?
+local function SameOrder(a, b)
+    if #a ~= #b then return false end
+    for i = 1, #a do
+        if a[i].name ~= b[i].name then return false end
+    end
+    return true
+end
+
+function ns.Board()
+    if not (C_PvP and C_PvP.GetScoreInfo and ns.InBattleground()) then return ns.Say("board: in a battleground only") end
+    local shot = { at = time(), sort = type(SortBattlefieldScoreData), before = BoardNames(), steps = {} }
+    db.meter.board = shot
+    local kinds = Enum and Enum.DamageMeterType or {}
+    local sessions = Enum and Enum.DamageMeterSessionType or {}
+    shot.meterHealing = MeterList(sessions.Overall or 0, kinds.HealingDone or 2)
+    shot.meterDamage = MeterList(sessions.Overall or 0, kinds.DamageDone or 0)
+    if type(SortBattlefieldScoreData) ~= "function" then return ns.Say("board: the game has no way to put it in order") end
+    -- One after the other, each read a moment after it was asked for
+    local orders = { "healing", "healing", "damage", "damage", "name" }
+    local function Step(i)
+        local order = orders[i]
+        if not order then
+            ns.Say("board: %d players; kept, /reload writes it to the saved variables", #shot.before)
+            return
+        end
+        local ok, why = pcall(SortBattlefieldScoreData, order)
+        if RequestBattlefieldScoreData then pcall(RequestBattlefieldScoreData) end
+        C_Timer.After(1, function()
+            local names = BoardNames()
+            local last = shot.steps[#shot.steps]
+            shot.steps[i] = { order = order, ok = ok, why = not ok and tostring(why) or nil, names = names }
+            ns.Say("  by %s: %s, %s", order, ok and "asked" or "refused", SameOrder(names, last and last.names or shot.before) and "the order stayed" or "the order changed")
+            Step(i + 1)
+        end)
+    end
+    Step(1)
 end
 
 function ns.Meter()

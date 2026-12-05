@@ -19,6 +19,7 @@
 -- /bgwr heal     the player targeted is a healer, or is none after all (see Marks.lua)
 -- /bgwr mark     the icon of enemy healers on every nameplate for a while, to look at it
 -- /bgwr meter    what the game's damage meter tells of healers, kept to look at (see Marks.lua)
+-- /bgwr board    whether the scoreboard put in order tells who heals, kept to look at
 
 local _, ns = ...
 local L = ns.L
@@ -1007,6 +1008,8 @@ SlashCmdList.BGWINRATE = function(msg)
         return Say("the healer icon is on every nameplate for 20 seconds")
     elseif msg == "meter" then
         return ns.Meter()
+    elseif msg == "board" then
+        return ns.Board()
     elseif msg == "clear" then
         ns.Clear()
         return Say("cleared")
