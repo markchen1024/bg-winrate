@@ -1,6 +1,6 @@
 # BG WinRate
 
-## Unreleased
+## 0.11.0
 
 - Settings, Battleground page: the sample team line shows the healers who may be and the two mark buttons, a line explains what is on it, and the buttons can be switched off
 - Warsong Gulch: who carries a flag is read from the battleground's own news and marked with a banner, on both sides, and the banner goes when the flag is dropped, brought home or brought back. /bgwr flag tells who carries and what was read
