@@ -163,7 +163,12 @@ local function Groups(kind)
     for key, player in pairs(roster) do
         local row = db.players[key]
         local guild = row and row.guild
-        if key ~= ownKey and guild and own ~= nil and (player.side == own) == (kind == "with") then
+        -- Our own guild the game tells at once; we are asked about by nobody
+        if key == ownKey then
+            local mine = ns.Call(GetGuildInfo, "player")
+            guild = type(mine) == "string" and mine ~= "" and mine or nil
+        end
+        if guild and own ~= nil and (player.side == own) == (kind == "with") then
             if not guilds[guild] then
                 guilds[guild] = {}
                 order[#order + 1] = guild

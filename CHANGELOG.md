@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Players of one guild: you are counted with your own guild's group
 - A team's average counts players from ten games on, not five: the same number under which a rate is grey, so that grey means not counted
 - The team line and its list of players count the games of the battleground you are in, as the nameplates do, not those of all battlegrounds (setting: This battleground only). Who has fewer than ten games there is counted by all battlegrounds and carries a star, in the list and on the nameplate
 - Matches: "higher win rate won" counts only matches whose rates were counted the way they are now
