@@ -10,7 +10,7 @@ local _, ns = ...
 local L = ns.L
 
 local MIN_COUNTED = 5           -- players a team needs for a match to be logged
-local MIN_GAMES = 5            -- players with fewer games are left out of a team's rate
+local MIN_GAMES = ns.MIN_GAMES           -- players with fewer games are left out of a team's rate
 local KEEP_MET = 365 * 86400
 local READ_EVERY, ASK_EVERY = 2, 10   -- seconds
 local ANNOUNCE_AFTER = 20      -- seconds in the battleground
@@ -366,21 +366,8 @@ end
 -- Team comparison
 --------------------------------------------------------------------------------------
 
--- The games of a player that the team line counts, { played, won }: as on the nameplates,
--- in a battleground those of this battleground, unless the setting says all of them.
--- Who has too few games here is counted by all battlegrounds: then true comes second.
-local function GamesOf(key, row)
-    local map = ns.MapHere()
-    local total
-    if key == ownKey then total = ns.Own() else total = row and row.total end
-    if not map then return total, false end
-    local here
-    if key == ownKey then here = ns.Own(map) else here = row and row.maps and row.maps[map] end
-    if here and here[1] >= MIN_GAMES then return here, false end
-    if total and total[1] >= MIN_GAMES then return total, true end
-    if here and here[1] > 0 then return here, false end
-    return total, total ~= nil
-end
+-- The games of a player that the team line counts: the same as on the nameplates
+local function GamesOf(key, row) return ns.GamesOf(row, key == ownKey) end
 
 -- The average win rate of a team, every counted player the same
 local function TeamRate(side)

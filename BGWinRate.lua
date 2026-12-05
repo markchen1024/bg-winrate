@@ -7,7 +7,7 @@
 --
 --   74% 57      win rate (the colour is its tier) and games: in a battleground of this
 --               battleground, elsewhere of all of them
---   68%* 105    of all of them, in a battleground this player has no games of
+--   68%* 105    of all of them, in a battleground this player has under five games of
 --   ...         waiting     ?  the game did not answer     -  answered, no games
 --
 -- Names the game draws without a nameplate cannot carry text, so friendly player
@@ -215,14 +215,32 @@ local function Colored(pair, mark)
     return games ~= "" and ("%s |cffa8a29a%s|r"):format(text, games) or text
 end
 
+local MIN_GAMES = 5            -- fewer games tell little of a player
+
+-- The games of a player that count, { played, won }, on the nameplate and in the team
+-- line alike. In a battleground those of this battleground, unless the setting says all
+-- of them; who has too few here is told by all battlegrounds, and then true comes second.
+-- own: the player at the keyboard, whose games the game tells at once.
+local function GamesOf(row, own)
+    local map = opt.thisMap and CurrentMap() or nil
+    local total
+    if own then total = ns.Own() else total = row and row.total end
+    if not map then return total, false end
+    local here
+    if own then here = ns.Own(map) else here = row and row.maps and row.maps[map] end
+    if here and here[1] >= MIN_GAMES then return here, false end
+    if total and total[1] >= MIN_GAMES then return total, true end
+    if here and here[1] > 0 then return here, false end
+    return total, total ~= nil
+end
+ns.GamesOf, ns.MIN_GAMES = GamesOf, MIN_GAMES
+
 -- What stands on a player's nameplate: rate, games and colour, or a grey text and "" for no rate
 local function TextFor(key)
     local row = db.players[key]
     if row then
-        -- In a battleground only that battleground's games count, however few they are
-        local map = opt.thisMap and CurrentMap() or nil
-        local pair = map and row.maps[map] or not map and row.total
-        if pair and pair[1] > 0 then return Split(pair, "") end
+        local pair, all = GamesOf(row)
+        if pair and pair[1] > 0 then return Split(pair, all and "*" or "") end
         return opt.noGames and "|cff808080-|r" or "", ""
     end
     if not opt.waiting then return "", "" end
