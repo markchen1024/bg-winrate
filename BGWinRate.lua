@@ -7,7 +7,7 @@
 --
 --   74% 57      win rate (the colour is its tier) and games: in a battleground of this
 --               battleground, elsewhere of all of them
---   68%* 105    of all of them, in a battleground this player has under five games of
+--   68%* 105    of all of them, in a battleground this player has under ten games of
 --   ...         waiting     ?  the game did not answer     -  answered, no games
 --
 -- Names the game draws without a nameplate cannot carry text, so friendly player
@@ -216,7 +216,8 @@ local function Colored(pair, mark, gap)
     return games ~= "" and ("%s |cffa8a29a%s|r"):format(text, games) or text
 end
 
-local MIN_GAMES = 5            -- fewer games tell little of a player
+-- One number for both: a rate in grey is a rate that is not counted
+local MIN_GAMES = LOW_GAMES    -- fewer games tell little of a player
 
 -- The games of a player that count, { played, won }, on the nameplate and in the team
 -- line alike. In a battleground those of this battleground, unless the setting says all
