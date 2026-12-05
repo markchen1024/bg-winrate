@@ -181,6 +181,7 @@ local KEYS = {
     "No finished matches yet. They are listed here as you play.",
     "Page %d of %d",
     "No match fits the filters.",
+    "With a star: of all battlegrounds, too few games in this one.",
 }
 ns.LOCALE_KEYS = KEYS
 

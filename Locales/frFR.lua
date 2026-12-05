@@ -171,4 +171,5 @@ ns.AddLocale({ "frFR" }, {
     "Aucun match terminé pour l'instant. Ils s'affichent ici au fil de vos parties.",
     "Page %d sur %d",
     "Aucun match ne correspond aux filtres.",
+    "Avec une étoile : tous les champs de bataille, trop peu de parties dans celui-ci.",
 })

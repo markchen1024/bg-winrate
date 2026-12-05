@@ -367,13 +367,19 @@ end
 --------------------------------------------------------------------------------------
 
 -- The games of a player that the team line counts, { played, won }: as on the nameplates,
--- in a battleground those of this battleground, unless the setting says all of them
+-- in a battleground those of this battleground, unless the setting says all of them.
+-- Who has too few games here is counted by all battlegrounds: then true comes second.
 local function GamesOf(key, row)
     local map = ns.MapHere()
-    if key == ownKey then return ns.Own(map) end
-    if not row then return nil end
-    if map then return row.maps and row.maps[map] or nil end
-    return row.total
+    local total
+    if key == ownKey then total = ns.Own() else total = row and row.total end
+    if not map then return total, false end
+    local here
+    if key == ownKey then here = ns.Own(map) else here = row and row.maps and row.maps[map] end
+    if here and here[1] >= MIN_GAMES then return here, false end
+    if total and total[1] >= MIN_GAMES then return total, true end
+    if here and here[1] > 0 then return here, false end
+    return total, total ~= nil
 end
 
 -- The average win rate of a team, every counted player the same
@@ -419,7 +425,8 @@ end
 -- Every finished match is kept: when, where, how it ended, what the team line said, the
 -- healers of both teams and the largest group of one guild among the enemies.
 -- db.log[i] = { at, map, name, won, len, own, other, heal = { ours, theirs }, premade }
--- own and other, the average win rates, are kept only of teams with enough players counted.
+-- own and other, the average win rates, are kept only of teams with enough players counted;
+-- here = true when they were of that battleground's games, not of all battlegrounds.
 function ns.LogMatch(won)
     local seen = {}
     for _, player in pairs(roster) do seen[player.side] = true end
@@ -430,7 +437,7 @@ function ns.LogMatch(won)
     local group = Groups("vs").list[1]
     local name = ns.Plain((GetInstanceInfo()))
     local entry = { at = time(), map = db.match.map, name = type(name) == "string" and name or nil, won = won,
-        len = time() - db.match.at, own = own, other = other, heal = ns.HealerCount(), premade = group and #group.names or nil }
+        len = time() - db.match.at, own = own, other = other, here = ns.MapHere() and true or nil, heal = ns.HealerCount(), premade = group and #group.names or nil }
     db.log = db.log or {}
     table.insert(db.log, entry)
     while #db.log > 300 do table.remove(db.log, 1) end
@@ -440,11 +447,13 @@ end
 function ns.Log() return db.log or {} end
 
 -- In how many of the logged matches, or of those given, the team with the higher rate
--- won, and of how many
+-- won, and of how many. Only matches whose rates were counted as they are now: of one
+-- battleground or of all of them.
 function ns.Accuracy(list)
     local right, all = 0, 0
+    local here = opt.thisMap and true or false
     for _, match in ipairs(list or db.log or {}) do
-        if match.own and match.other and match.own ~= match.other then
+        if (match.here or false) == here and match.own and match.other and match.own ~= match.other then
             all = all + 1
             if (match.own > match.other) == match.won then right = right + 1 end
         end
@@ -539,7 +548,8 @@ local function TeamList(side)
     for key, player in pairs(roster) do
         if player.side == side then
             local row = db.players[key]
-            local pair = GamesOf(key, row)
+            local pair, all = GamesOf(key, row)
+            local star = all and "*" or ""
             local level = key == ownKey and ns.Call(UnitLevel, "player") or row and row.level
             local low = type(level) == "number" and level < opt.minLevel
             local entry = { key = key, name = player.name, class = player.class or row and row.class }
@@ -551,10 +561,10 @@ local function TeamList(side)
                 entry.order, entry.text = 2, "|cff808080-|r"                    -- no games
             elseif pair[1] < MIN_GAMES or low then
                 entry.order = 2                                                 -- left out
-                entry.text = ("|cff808080%d%% %d|r"):format(math.floor(pair[2] / pair[1] * 100 + 0.5), pair[1])
+                entry.text = ("|cff808080%d%%%s %d|r"):format(math.floor(pair[2] / pair[1] * 100 + 0.5), star, pair[1])
             else
                 entry.order, entry.rate = 1, pair[2] / pair[1]
-                entry.text = ns.Colored(pair, "")
+                entry.text = ns.Colored(pair, star)
             end
             list[#list + 1] = entry
         end
@@ -600,6 +610,7 @@ local function TeamTip(self)
     end
     GameTooltip:AddLine((L["Counted are the players known, with %d games or more."])
         :format(MIN_GAMES), 0.6, 0.6, 0.6, true)
+    if ns.MapHere() then GameTooltip:AddLine(L["With a star: of all battlegrounds, too few games in this one."], 0.6, 0.6, 0.6, true) end
     GameTooltip:AddLine(L["Drag to move"], 0.6, 0.6, 0.6)
     GameTooltip:Show()
     return side

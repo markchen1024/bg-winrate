@@ -171,4 +171,5 @@ ns.AddLocale({ "esES", "esMX" }, {
     "Aún no hay partidas terminadas. Aparecerán aquí según juegues.",
     "Página %d de %d",
     "Ninguna partida coincide con los filtros.",
+    "Con estrella: de todos los campos de batalla, muy pocas partidas en este.",
 })

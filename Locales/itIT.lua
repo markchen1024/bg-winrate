@@ -171,4 +171,5 @@ ns.AddLocale({ "itIT" }, {
     "Nessuna partita conclusa finora. Compariranno qui mentre giochi.",
     "Pagina %d di %d",
     "Nessuna partita corrisponde ai filtri.",
+    "Con una stella: di tutti i campi di battaglia, troppo poche partite in questo.",
 })

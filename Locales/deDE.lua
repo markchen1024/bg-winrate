@@ -171,4 +171,5 @@ ns.AddLocale({ "deDE" }, {
     "Noch keine beendeten Spiele. Sie werden hier aufgelistet, während du spielst.",
     "Seite %d von %d",
     "Kein Spiel passt zu den Filtern.",
+    "Mit Stern: aus allen Schlachtfeldern, zu wenige Spiele in diesem.",
 })
