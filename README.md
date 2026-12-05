@@ -27,7 +27,13 @@ The tiers, their colours and the look of the tag are set in the window, with a p
 
 ## In a battleground
 
-**The team line.** A panel at the top of the screen with the average win rate of both teams, how many players were counted, and the roles on each side. Healers stand as `1+2`: one for sure and two who may be, the same players the nameplates mark. Pointing at it lists the players of a team. A dot marks a group of one guild.
+**The team line.** A panel at the top of the screen with the average win rate of both teams, how many players were counted, and the roles on each side. Healers stand as `1+2`: one for sure and two who may be, the same players the nameplates mark. `?5` are five players whose role is not known. A dot marks a group of one guild. The two buttons mark the player you target, as a healer or as the flag carrier.
+
+![The team line with its two mark buttons](.github/screenshots/team-line.png)
+
+Pointing at a side lists its players, with role, talents, win rate and games:
+
+![The players of a team](.github/screenshots/team-list.png)
 
 **Enemy healers.** A large icon over the nameplate of a healer, a smaller and fainter one over a player whose class can heal and of whom nothing else is known. A healer is found by the first of these that tells:
 
