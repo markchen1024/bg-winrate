@@ -729,5 +729,36 @@ test("a key given to a second button is taken from the first", function()
     eq(opt.calloutKey2, "F5")
 end)
 
+--------------------------------------------------------------------------------------
+-- After an update while the game runs: a new file is not found until the game starts again
+--------------------------------------------------------------------------------------
+
+-- The addon as it is then: everything but Callouts.lua
+local function WithoutCallouts()
+    local bare = {}
+    for _, name in ipairs({ "ROLES", "Plain", "Call", "Say", "UnitKey", "InBattleground", "MapID", "MapName", "IsEnabled",
+        "Roster", "BoardInfo", "Opponent", "IsHealer", "FlagCarriers", "TeamLine" }) do
+        bare[name] = ns[name]
+    end
+    function bare.UpdateTeams() end
+    function bare.RefreshAll() end
+    for _, file in ipairs({ "Locales/Locales.lua", "Theme.lua", "Pages.lua", "Options.lua" }) do
+        assert(loadfile(file))("BGWinRate", bare)
+    end
+    return bare
+end
+
+test("without the callouts' file the settings have no page for them", function()
+    local bare = WithoutCallouts()
+    eq(#bare.Pages > 0, true)
+    for _, page in ipairs(bare.Pages) do eq(page.name ~= "Callouts", true) end
+end)
+
+test("without the callouts' file the settings are brought up to date all the same", function()
+    local bare = WithoutCallouts()
+    bare.InitOptions({ minimap = false })
+    bare.SyncOptions()
+end)
+
 print(("%d tests, %d failed"):format(ran, failed))
 if failed > 0 then os.exit(1) end

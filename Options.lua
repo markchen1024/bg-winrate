@@ -326,7 +326,7 @@ end
 function ns.SyncOptions()
     UpdateButton()
     ns.UpdateTeams()
-    ns.UpdateCallouts()
+    if ns.UpdateCallouts then ns.UpdateCallouts() end
     for _, widget in ipairs(widgets) do widget.Sync() end
 end
 

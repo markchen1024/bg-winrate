@@ -872,7 +872,12 @@ local function Init()
     if ns.InitMatch then ns.InitMatch(db, opt) end
     if ns.InitTalents then ns.InitTalents() end
     if ns.InitMarks then ns.InitMarks(db, opt) end
-    if ns.InitCallouts then ns.InitCallouts(opt) end
+    if ns.InitCallouts then
+        ns.InitCallouts(opt)
+    else
+        -- Callouts.lua came with an update while the game ran, and /reload does not find a new file
+        Say("this version brought new files: quit the game and start it again for the quick callouts")
+    end
     -- The scoreboard, a match's end and teammates tell of healers at any time
     C_Timer.NewTicker(1, function() for _, info in pairs(visible) do Mark(info) end end)
     if ns.InitOptions then ns.InitOptions(opt) end
@@ -1056,6 +1061,7 @@ SlashCmdList.BGWINRATE = function(msg)
     elseif msg == "flag" then
         return ns.Flag()
     elseif msg == "say" then
+        if not ns.CalloutStatus then return Say("the callouts are not loaded: quit the game and start it again") end
         return ns.CalloutStatus()
     elseif msg == "clear" then
         ns.Clear()

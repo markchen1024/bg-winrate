@@ -1182,5 +1182,9 @@ for _, p in ipairs({
     { L["SETTINGS"], L["Callouts"], "IconSay", L["Callouts"], L["One key tells the team where the flag carriers are."], BuildCallouts },
     { L["SETTINGS"], L["Data"], "IconData", L["Data"], L["What is stored on this computer."], BuildData },
 }) do
-    Pages[#Pages + 1] = { group = p[1], name = p[2], icon = p[3], title = p[4], about = p[5], Build = p[6] }
+    -- A file new in this version is not found until the game starts again: after an
+    -- update while it runs there are no callouts yet, and no page for them
+    if p[6] ~= BuildCallouts or ns.CalloutPad then
+        Pages[#Pages + 1] = { group = p[1], name = p[2], icon = p[3], title = p[4], about = p[5], Build = p[6] }
+    end
 end
