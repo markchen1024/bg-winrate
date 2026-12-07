@@ -1121,7 +1121,7 @@ local function BuildCallouts(page, kit)
     legend:SetPoint("TOPLEFT", 0, -20 - STAGE - 8)
     legend:SetWidth(kit.width)
     legend:SetJustifyH("LEFT")
-    legend:SetText(L["The banner is the base the places are of: click it, or press its key, for the other. Tap the key of a place: their flag carrier is there. Hold it: ours goes there. Click a box and press a key to set it, right-click to clear."])
+    legend:SetText(L["The banner is the base the places are of: click it, or press its key, for the other. The key of a place: their flag carrier is there. With Shift: ours goes there. Click a box and press a key to set it, right-click to clear."])
 
     -- In the order of the pad: the switch between the bases, the places, the phrases
     local order = { ns.CALLOUT_SWITCH }

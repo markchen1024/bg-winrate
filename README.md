@@ -44,9 +44,11 @@ Pointing at a side lists its players, with role, talents, win rate and games:
 
 **Flag carriers.** In Warsong Gulch a banner marks who carries a flag, on both sides, read from the battleground's own news. It goes when the flag is dropped, brought home or brought back. A second button beside the team line marks the target by hand.
 
-**Quick callouts.** In Warsong Gulch a pad under the team line has a button for each of six places: tunnel, ramp, graveyard, roof, flag room, middle. A click tells the battleground chat that the enemy flag carrier is there, a right click that ours goes there. Both bases have a tunnel, a ramp, a graveyard, a roof and a flag room, so beside the buttons the pad has a banner, of the faction whose base the places are of: red for the Horde, blue for the Alliance, your own first. A click on it goes to the other base and back; the places wear the colour of the base chosen, and the words say whose it is. Who carries is named when the addon knows, the enemy with their class: `EFC Tunnelrat (Druid): our ramp`. Four more buttons say a whole sentence: the enemy healers by name, our carrier needs help, kill their carrier so that we can capture, defend the flag room.
+**Quick callouts.** In Warsong Gulch a pad under the team line has a button for each of six places: tunnel, ramp, graveyard, roof, flag room, middle. A click tells the battleground chat that the enemy flag carrier is there, a right click that ours goes there. Both bases have a tunnel, a ramp, a graveyard, a roof and a flag room, so beside the buttons the pad has a banner, of the faction whose base the places are of: red for the Horde, blue for the Alliance, your own first. A click on it goes to the other base and back; the places wear the colour of the base chosen, and the words say whose it is. Who carries is named when the addon knows, the enemy with their class: `EFC Tunnelrat (Druid): our ramp`. In a fight the names are left out, `EFC: our ramp`: the game lets the buttons be changed only out of one, and the carrier may be another before it ends. Four more buttons say a whole sentence: the enemy healers by name, our carrier needs help, kill their carrier so that we can capture, defend the flag room.
 
-Each button can have a key, set on the Callouts page of the window: tap it for the enemy carrier, hold it for ours. One more key, the first on the Callouts page, goes from one base to the other as a click on the banner does. The keys are taken only while you are in Warsong Gulch, and do what they always did everywhere else. Nothing is said by itself: one press, one message, and the same message not twice within five seconds.
+Each button can have a key, set on the Callouts page of the window: the key for the enemy carrier, the same key with Shift for ours. One more key, the first on the Callouts page, goes from one base to the other as a click on the banner does. The keys are taken only while you are in Warsong Gulch, and do what they always did everywhere else. Nothing is said by itself: one press, one message.
+
+From the start of a match to its end the game takes no chat message from an addon. So the buttons of the pad are of the game's own kind, each running a macro that writes the words to the battleground, as a macro of yours would. For the same reason the pad is not moved, shown or hidden during a fight: a change of its setting, or the team line dragged elsewhere, shows on it when the fight is over.
 
 To try the pad without a match, the button beside its picture on the Callouts page, or `/bgwr say test`, puts it on the screen wherever you are, with its keys and with the names of a sample match. Nothing is sent then: the pad shows what would be said. The test ends by the same button, by the one beside the pad, or at the next loading screen.
 
@@ -78,7 +80,7 @@ The matches you played, with the win rate and the healers of both teams, and how
 | `/bgwr heal` | the player you target is a healer, or is none after all |
 | `/bgwr mark` | the healer icon on every nameplate for 20 seconds, to see it |
 | `/bgwr flag` | who carries a flag, and what the battleground said lately |
-| `/bgwr say` | what the callouts find: the keys set, who carries, whether chat is open |
+| `/bgwr say` | what the callouts find: the keys set, what the game sends for a button, who carries |
 | `/bgwr say test` | the callout pad on the screen wherever you are, to try it; again to take it off |
 | `/bgwr plates` | friendly nameplates on, or back to how they were |
 | `/bgwr clear` | clear the stored win rates |

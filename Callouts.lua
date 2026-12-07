@@ -1,23 +1,35 @@
 -- Quick callouts in Warsong Gulch: one key tells the team where a flag carrier is.
 --
 -- A pad under the team line has a button for each of six places, and each can have a
--- key. A tap of the key, or a click, tells where their carrier is; the key held and let
--- go, or a right click, tells where ours goes. Four more buttons say a whole phrase.
--- Who carries is known from Marks.lua, so the words name them.
+-- key. A click, or the key, tells where their carrier is; a right click, or the key with
+-- Shift, tells where ours goes. Four more buttons say a whole phrase. Who carries is
+-- known from Marks.lua, so the words name them.
 --
 -- Both bases have a tunnel, a ramp, a graveyard, a roof and a flag room. Beside the
 -- places the pad has the banner of the faction whose base they are of: a click on it, or
 -- its key, goes to the other base. The places wear that colour, and the words say whose
 -- the place is.
 --
+-- From the start of a match to its end the game takes no chat message from an addon. So
+-- the addon sends none. Every button of the pad is one of the game's own kind that runs
+-- a macro, "/i" and the words, and the game sends them as it does for a macro of the
+-- player's; a key clicks its button. What such a button does can be changed only out of
+-- a fight. So the words are laid on the buttons beforehand, for both bases, and the
+-- banner goes from one to the other by a snippet the game runs itself. Out of a fight
+-- they are laid on again every second, with the names of who carries. As a fight begins
+-- the names are taken off: the carrier may be another before it ends.
+--
+-- For the same reason nothing of the pad is made, moved, shown or hidden in a fight: it
+-- waits for the end. And the pad is tied to the screen, not to the team line, which
+-- could not be moved in a fight either if the pad hung on it.
+--
 -- The keys are set in the settings and are bound while we are in Warsong Gulch only,
--- over whatever they do elsewhere. Bindings.xml offers the same commands to the game's
--- own key bindings. Every message is sent from the key or the click itself, never
--- from a timer: the game may ask for that.
+-- over whatever they do elsewhere.
 --
 -- Outside a battleground the pad can be tried: a button on the Callouts page of the
 -- settings, or /bgwr say test, puts it on the screen with its keys and with the names
--- of a sample match. Nothing is sent then; the pad shows what would be.
+-- of a sample match. Nothing is sent then; the pad shows what would be. The sample on
+-- the settings page is of the addon's own buttons and never sends.
 --
 -- /bgwr say        what the callouts find here, to look at
 -- /bgwr say test   the pad on the screen wherever we are, or off it again
@@ -27,11 +39,9 @@ local L = ns.L
 local T = ns.Theme
 local C = T.color
 
-local HOLD = 0.35              -- seconds a key is held to speak of our own carrier
-local STUCK = 3                -- seconds after which a key is taken to be up, whatever the game told
-local SAME = 5                 -- seconds in which the same words are not said twice
 local SHOWN = 3                -- seconds the pad shows what was said
-local LINE = 255               -- bytes the game takes in one message
+local LINE = 255               -- bytes the game takes in one line of a macro
+local SLASH = SLASH_INSTANCE_CHAT1 or "/i"     -- how a macro writes to the battleground
 
 local PLACES = { L["Tunnel"], L["Ramp"], L["GY"], L["Roof"], L["FR"], L["Mid"] }
 local WHERE = { L["tunnel"], L["ramp"], L["GY"], L["roof"], L["FR"], L["mid"] }     -- as they stand in a sentence
@@ -44,15 +54,16 @@ ns.CALLOUT_SLOTS, ns.CALLOUT_SWITCH = SLOTS, SWITCH
 
 local opt
 local pads = {}                -- the pad on the screen and the one in the settings
-local pad                      -- of them, the one on the screen
+local pad                      -- of them, the one on the screen: its buttons are the game's
+local broken = false           -- the game did not let that pad be made: said once
 local trying = false           -- the settings show the keys: they work there, to be tried
 local testing = false          -- the pad is tried on the screen, wherever we are
 local side = "ours"            -- the base the places are of now: "ours" or "theirs"
-local seen = { down = 0, up = 0 }      -- keys of ours the game told of, for /bgwr say
-local doing                    -- what the game was asked for last: "say" or "keys"
+local seen = 0                 -- clicks and keys on the pad the game told of, for /bgwr say
+local doing                    -- what the game was asked for last: "pad" or "keys"
 local binder = CreateFrame("Frame")
 local boundAs = ""             -- the keys bound now, as one text; nil when not known
-local refused = false          -- the game lets this addon set no keys: said once
+local refused = false          -- the game lets this addon set nothing of the pad: said once
 
 -- Who carries and who heals while the pad is tried, for words as long as those of a match
 local SAMPLE = {
@@ -99,7 +110,7 @@ local function Who(key, withClass)
     return class and ("%s (%s)"):format(name, class) or name
 end
 
--- As many of them as one message takes
+-- As many of them as one line of a macro takes
 local function Healers()
     local names = {}
     if Sample() then
@@ -112,7 +123,7 @@ local function Healers()
     if #names == 0 then return nil, L["No enemy healer is known yet"] end
     table.sort(names)
     local text = L["Enemy healers: {list}"]
-    local room = LINE - #Fill(text, { list = "" })
+    local room = LINE - #SLASH - 1 - #Fill(text, { list = "" })
     local list = names[1]
     for i = 2, #names do
         if #list + 2 + #names[i] > room then break end
@@ -122,18 +133,25 @@ local function Healers()
 end
 
 -- A place as it stands in a sentence: with the base it is of, but for the middle
-local function Where(slot)
+local function Where(slot, base)
     if slot == MID then return WHERE[slot] end
-    return Fill(side == "theirs" and L["their {place}"] or L["our {place}"], { place = WHERE[slot] })
+    return Fill((base or side) == "theirs" and L["their {place}"] or L["our {place}"], { place = WHERE[slot] })
 end
 
--- What a button says now. Of a place: where their carrier is, or with `own` where ours
--- goes. Else its phrase. nil and the reason when there is nothing to say.
-function ns.CalloutText(slot, own)
+-- What a button says. Of a place: where their carrier is, or with `own` where ours goes.
+-- Else its phrase. `plain`: nobody who carries is named. `base`: of that base, not of the
+-- one chosen. nil and the reason when there is nothing to say.
+function ns.CalloutText(slot, own, plain, base)
     local theirs, ours
-    if Sample() then theirs, ours = SAMPLE.theirs, SAMPLE.ours else theirs, ours = ns.FlagCarriers() end
+    if plain then
+        theirs, ours = nil, nil
+    elseif Sample() then
+        theirs, ours = SAMPLE.theirs, SAMPLE.ours
+    else
+        theirs, ours = ns.FlagCarriers()
+    end
     local me = ours ~= nil and ours == ns.UnitKey("player")
-    local place = PLACES[slot] and Where(slot)
+    local place = PLACES[slot] and Where(slot, base)
     if place and own then
         if me then return Fill(L["I have the flag, going {place} - escort me"], { place = place }) end
         if ours then return Fill(L["FC {who} going {place} - escort"], { who = Who(ours), place = place }) end
@@ -156,26 +174,8 @@ function ns.CalloutText(slot, own)
 end
 
 --------------------------------------------------------------------------------------
--- Saying it
+-- What the pads show of it
 --------------------------------------------------------------------------------------
-
-local lastText, lastAt
-
--- true: sent. nil: only shown, there is no battleground to tell. false and why: not said.
-local function Speak(text)
-    local now = GetTime()
-    if text == lastText and now - lastAt < SAME then return false, L["Said a moment ago"] end
-    if not Live() or ns.Call(IsInGroup, LE_PARTY_CATEGORY_INSTANCE or 2) ~= true then return nil end
-    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and ns.Call(C_ChatInfo.InChatMessagingLockdown) == true then
-        return false, L["The game holds chat back right now"]
-    end
-    local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
-    -- Should the game forbid it, it says so at once: OnBlocked in BGWinRate.lua looks here
-    doing, ns.callingAt = "say", now
-    if not pcall(send, text, "INSTANCE_CHAT") then return false, L["The game did not take the message"] end
-    lastText, lastAt = text, now
-    return true
-end
 
 local function Tell(text, kind, slot)
     local shown = false
@@ -187,37 +187,76 @@ local function Tell(text, kind, slot)
     if kind == "no" and not shown then ns.Say("%s", text) end
 end
 
--- A button or its key: says the words, or shows why not
+-- A button where nothing is sent, as on the sample of the settings: the words are shown
 function ns.Callout(slot, own)
     local text, why = ns.CalloutText(slot, own)
     if not text then return Tell(why, "no") end
-    local said, note = Speak(text)
-    if said then
-        Tell(text, own and "own" or "their", slot)
-    elseif said == nil then
-        Tell((L["Not sent here: %s"]):format(text), "shown", slot)
-    else
-        Tell(note, "no")
+    Tell((L["Not sent here: %s"]):format(text), "shown", slot)
+end
+
+-- The game told our addon off right after the pad or its keys were set
+function ns.CalloutBlocked(what)
+    -- A fight began under our hands: all of it is set again after
+    if InCombatLockdown() then
+        boundAs = nil
+        return
+    end
+    -- Refused outside of one: said once
+    if not refused then
+        refused = true
+        ns.Say("the game lets this addon set no callout buttons or keys (%s)", tostring(what))
     end
 end
 
--- The game told our addon off right after a callout, or after its keys were set
-function ns.CalloutBlocked(what)
-    if doing ~= "keys" then
-        lastText = nil
-        return Tell(L["The game did not take the message"], "no")
+--------------------------------------------------------------------------------------
+-- The words on the buttons of the pad, for the game to send
+--------------------------------------------------------------------------------------
+
+-- Written only when it changes: the game is asked for as little as can be
+local function Set(frame, name, value)
+    if frame:GetAttribute(name) == value then return end
+    doing, ns.callingAt = "pad", GetTime()
+    frame:SetAttribute(name, value)
+end
+
+-- Every place gets its words for both bases, and of them those of the base chosen are
+-- what a click sends: 1 for the left button, 2 for the right. A phrase has one line.
+-- `plain` as a fight begins: nobody who carries is named then.
+local function Bake(plain)
+    if not pad or InCombatLockdown() then return end
+    local armed = Live() and ns.Call(IsInGroup, LE_PARTY_CATEGORY_INSTANCE or 2) == true
+    local function Line(slot, own, base)
+        local text = armed and ns.CalloutText(slot, own, plain, base)
+        return text and SLASH .. " " .. text or nil
     end
-    -- A fight began under our hands: the keys are set after it
-    if InCombatLockdown() then
-        boundAs = nil
-        return binder:RegisterEvent("PLAYER_REGEN_ENABLED")
-    end
-    -- Refused outside of one, they are left alone until other keys are wanted
-    if not refused then
-        refused = true
-        ns.Say("the game lets this addon set no keys (%s). Its own key bindings have them too, under BG WinRate.", tostring(what))
+    Set(pad.switch, "side", side)
+    for slot = 1, BUTTONS do
+        local button = pad.slots[slot]
+        if slot > #PLACES then
+            Set(button, "macrotext", Line(slot))
+        else
+            for _, base in ipairs({ "ours", "theirs" }) do
+                Set(button, base .. "1", Line(slot, false, base))
+                Set(button, base .. "2", Line(slot, true, base))
+            end
+            Set(button, "macrotext1", button:GetAttribute(side .. "1"))
+            Set(button, "macrotext2", button:GetAttribute(side .. "2"))
+        end
     end
 end
+
+-- Run by the game itself at a click on the banner of the pad, or at its key, in a fight
+-- too: the places take the words of the other base
+local SWAP = ([[
+    if down then return end
+    local side = self:GetAttribute("side") == "theirs" and "ours" or "theirs"
+    self:SetAttribute("side", side)
+    for slot = 1, %d do
+        local place = self:GetFrameRef("place" .. slot)
+        place:SetAttribute("macrotext1", place:GetAttribute(side .. "1"))
+        place:SetAttribute("macrotext2", place:GetAttribute(side .. "2"))
+    end
+]]):format(MID - 1)
 
 --------------------------------------------------------------------------------------
 -- The base the places are of
@@ -225,64 +264,62 @@ end
 
 function ns.CalloutSide() return side end
 
-function ns.SetCalloutSide(which)
+-- Every pad shows it
+local function Sided(which)
     side = which == "theirs" and "theirs" or "ours"
     for _, each in ipairs(pads) do each.Side() end
+end
+
+-- From the addon: the banner of the settings' sample, or a match that begins. In a fight
+-- only the banner of the pad itself changes the base, and its key: the game's own doing.
+function ns.SetCalloutSide(which)
+    if pad and InCombatLockdown() then return end
+    Sided(which)
+    Bake()
 end
 
 --------------------------------------------------------------------------------------
 -- The keys
 --------------------------------------------------------------------------------------
 
-local held = {}                -- [slot] = when its key went down
-
--- Bindings.xml: every key of ours comes here, going down and coming up. A place is told
--- as its key comes up: of their carrier after a tap, of ours when it was held.
-function BGWinRate_Callout(slot, keystate)
-    local down = keystate == "down"
-    seen[down and "down" or "up"] = seen[down and "down" or "up"] + 1
-    if not (Live() or trying or testing) or not ns.CalloutName(slot) then return end
-    if slot == SWITCH then
-        if down then ns.SetCalloutSide(side == "ours" and "theirs" or "ours") end
-        return
-    end
-    if slot > #PLACES then
-        if down then ns.Callout(slot) end
-        return
-    end
-    for _, each in ipairs(pads) do each.Press(slot, down) end
-    if down then
-        held[slot] = GetTime()
-    elseif held[slot] then
-        local own = GetTime() - held[slot] >= HOLD
-        held[slot] = nil
-        ns.Callout(slot, own)
-    end
+-- The same key with Shift, as the game writes it: after Alt and Ctrl. None for a key that
+-- has Shift in it already.
+local function Shifted(key)
+    if key:find("SHIFT-", 1, true) then return nil end
+    local held, last = key:match("^(.-)([^%-]+)$")
+    if not last then held, last = key:match("^(.-)(%-)$") end
+    return last and held .. "SHIFT-" .. last or nil
 end
 
-for slot = 1, SLOTS do
-    _G["BINDING_NAME_BGWINRATE_CALLOUT" .. slot] = ("%s: %s"):format(ns.MapName("Warsong Gulch"), ns.CalloutName(slot))
-end
-
--- Our keys over the game's, while the callouts are of use; the game's own again after
+-- Our keys over the game's, while the callouts are of use; the game's own again after.
+-- A key clicks its button of the pad: with the left button, and for a place with Shift
+-- held with the right one.
 local function Bind()
     local want = {}
-    if Live() or trying or testing then
+    if pad and (Live() or trying or testing) then
         for slot = 1, SLOTS do
             if Key(slot) ~= "" then want[#want + 1] = slot .. "=" .. Key(slot) end
         end
     end
     want = table.concat(want, " ")
-    if want == boundAs then return end
     -- The game lets nobody touch the keys in a fight
-    if InCombatLockdown() then return binder:RegisterEvent("PLAYER_REGEN_ENABLED") end
+    if want == boundAs or InCombatLockdown() then return end
     -- Written down first: should the game refuse, CalloutBlocked takes it back
     boundAs = want
     doing, ns.callingAt = "keys", GetTime()
     ClearOverrideBindings(binder)
     if want == "" then return end
+    local set = {}
+    for slot = 1, SLOTS do set[Key(slot)] = true end
     for slot = 1, SLOTS do
-        if Key(slot) ~= "" then SetOverrideBinding(binder, true, Key(slot), "BGWINRATE_CALLOUT" .. slot) end
+        local key = Key(slot)
+        if key ~= "" then
+            local name = slot == SWITCH and "BGWinRateCalloutSwitch" or "BGWinRateCallout" .. slot
+            SetOverrideBindingClick(binder, true, key, name, "LeftButton")
+            -- Not a key the player set for another button
+            local shifted = slot <= #PLACES and Shifted(key)
+            if shifted and not set[shifted] then SetOverrideBindingClick(binder, true, shifted, name, "RightButton") end
+        end
     end
 end
 
@@ -334,11 +371,20 @@ local function Short(key)
     return key
 end
 
-local function PadButton(parent, slot, width, height)
+-- `secure`: a button of the game's own kind, which sends what Bake laid on it. Else one of
+-- the addon's, which shows the words.
+local function PadButton(parent, slot, width, height, secure)
     local place = slot <= #PLACES
-    local button = CreateFrame("Button", nil, parent)
+    local button = CreateFrame("Button", secure and "BGWinRateCallout" .. slot or nil, parent, secure and "SecureActionButtonTemplate" or nil)
     button:SetSize(width, height)
-    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    if secure then
+        -- As the key or the mouse button comes up, whatever the player chose for the action bars
+        button:RegisterForClicks("AnyUp")
+        button:SetAttribute("useOnKeyDown", false)
+        button:SetAttribute("type", "macro")
+    else
+        button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    end
     T.Gradient(button, "BACKGROUND", 1, "VERTICAL", C.card, 1, C.lift, 1):SetAllPoints(button)
     -- A place of a base wears its colour: a breath of it all over, a line along the head
     local wash, stripe
@@ -366,36 +412,10 @@ local function PadButton(parent, slot, width, height)
     -- Its key, small: over the name of a place, in the corner of a phrase
     button.key = T.Text(button, 9, C.faint, false, place and "CENTER" or "RIGHT")
     button.key:SetPoint(place and "TOP" or "TOPRIGHT", place and 0 or -3, place and -5 or -3)
-    -- Along the foot of a place, while its key is held: full, and it speaks of our carrier
-    local bar = T.Solid(button, C.gold, "ARTWORK")
-    bar:SetHeight(2)
-    bar:SetPoint("BOTTOMLEFT", 1, 1)
-    bar:Hide()
 
-    local over, pressed = false, false
+    local over = false
     local function Edge()
-        border.Color(pressed and C.gold or over and C.dim or C.raised)
-    end
-    function button.Press(on)
-        pressed = on
-        Edge()
-        bar:SetShown(on)
-        if not on then
-            lit:Hide()
-            return button:SetScript("OnUpdate", nil)
-        end
-        local since = 0
-        bar:SetWidth(1)
-        button:SetScript("OnUpdate", function(_, elapsed)
-            since = since + elapsed
-            if since >= STUCK then return button.Press(false) end
-            bar:SetWidth(math.max(1, (width - 2) * math.min(1, since / HOLD)))
-            if since >= HOLD and not lit:IsShown() then
-                local _, ours = Colours()
-                lit:SetColorTexture(ours[1], ours[2], ours[3], 0.3)
-                lit:Show()
-            end
-        end)
+        border.Color(over and C.dim or C.raised)
     end
     -- Lit for a moment in the colour of the team that was spoken of
     local flashes = 0
@@ -405,11 +425,16 @@ local function PadButton(parent, slot, width, height)
         lit:SetColorTexture(color[1], color[2], color[3], 0.4)
         lit:Show()
         C_Timer.After(0.4, function()
-            if flashes == mine and not pressed then lit:Hide() end
+            if flashes == mine then lit:Hide() end
         end)
     end
+    -- What the game sends for a click on it now, if it sends at all
+    local function Sends(own)
+        local line = secure and button:GetAttribute(place and (own and "macrotext2" or "macrotext1") or "macrotext")
+        return type(line) == "string" and line:sub(#SLASH + 2) or nil
+    end
 
-    button:SetScript("OnEnter", function(self)
+    button:SetScript("OnEnter", function()
         over = true
         Edge()
         local theirs, ours = Colours()
@@ -417,13 +442,13 @@ local function PadButton(parent, slot, width, height)
         GameTooltip:SetOwner(parent, "ANCHOR_BOTTOM", 0, -2)
         GameTooltip:SetText(ns.CalloutName(slot), 1, 1, 1)
         if place then
-            GameTooltip:AddLine(L["Click, or tap the key"], 0.6, 0.6, 0.6)
-            GameTooltip:AddLine(ns.CalloutText(slot), theirs[1], theirs[2], theirs[3])
-            GameTooltip:AddLine(L["Right-click, or hold the key"], 0.6, 0.6, 0.6)
-            GameTooltip:AddLine(ns.CalloutText(slot, true), ours[1], ours[2], ours[3])
+            GameTooltip:AddLine(L["Click, or the key"], 0.6, 0.6, 0.6)
+            GameTooltip:AddLine(Sends(false) or ns.CalloutText(slot), theirs[1], theirs[2], theirs[3])
+            GameTooltip:AddLine(L["Right-click, or Shift and the key"], 0.6, 0.6, 0.6)
+            GameTooltip:AddLine(Sends(true) or ns.CalloutText(slot, true), ours[1], ours[2], ours[3])
         else
             local text, why = ns.CalloutText(slot)
-            GameTooltip:AddLine(text or why, 1, 0.82, 0, true)
+            GameTooltip:AddLine(Sends() or text or why, 1, 0.82, 0, true)
         end
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(Key(slot) ~= "" and (L["Key: %s"]):format(Key(slot)) or L["No key yet. /bgwr options, Callouts"], 0.6, 0.6, 0.6)
@@ -434,18 +459,39 @@ local function PadButton(parent, slot, width, height)
         Edge()
         GameTooltip:Hide()
     end)
-    button:SetScript("OnClick", function(_, which)
-        ns.Callout(slot, place and which == "RightButton")
-    end)
+    if secure then
+        -- The click itself is the game's. After it: what was sent, or what would have been.
+        button:SetScript("PostClick", function(_, which, down)
+            if down then return end
+            -- A place has words for the left button and for the right, and for no other
+            if place and which ~= "LeftButton" and which ~= "RightButton" then return end
+            seen = seen + 1
+            local own = place and which == "RightButton"
+            local text = Sends(own)
+            if not text then return ns.Callout(slot, own) end
+            Tell(text, own and "own" or "their", slot)
+        end)
+    else
+        button:SetScript("OnClick", function(_, which)
+            ns.Callout(slot, place and which == "RightButton")
+        end)
+    end
     return button
 end
 
 -- Beside the places: the banner of the faction whose base they are of now, red for the
 -- Horde and blue for the Alliance. A click goes to the other base, as its key does.
-local function SwitchButton(parent, height)
-    local button = CreateFrame("Button", nil, parent)
+-- `secure`: the banner of the pad, where the game itself changes the buttons with it.
+local function SwitchButton(parent, height, secure)
+    local button = CreateFrame("Button", secure and "BGWinRateCalloutSwitch" or nil, parent,
+        secure and "SecureActionButtonTemplate,SecureHandlerBaseTemplate" or nil)
     button:SetSize(SWITCH_WIDTH, height)
-    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    if secure then
+        button:RegisterForClicks("AnyUp")
+        button:SetAttribute("useOnKeyDown", false)
+    else
+        button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    end
     T.Gradient(button, "BACKGROUND", 1, "VERTICAL", C.card, 1, C.lift, 1):SetAllPoints(button)
     local wash = T.Solid(button, C.gold, "BACKGROUND", 2, 0.25)
     wash:SetAllPoints(button)
@@ -492,14 +538,24 @@ local function SwitchButton(parent, height)
         Edge()
         GameTooltip:Hide()
     end)
-    button:SetScript("OnClick", function()
-        ns.SetCalloutSide(side == "ours" and "theirs" or "ours")
-    end)
+    if secure then
+        -- The game runs SWAP before the click, which of itself does nothing, and tells of
+        -- the base it wrote on the banner
+        SecureHandlerWrapScript(button, "OnClick", button, SWAP)
+        button:HookScript("OnAttributeChanged", function(_, name, value)
+            if name == "side" and value ~= side then Sided(value) end
+        end)
+    else
+        button:SetScript("OnClick", function()
+            ns.SetCalloutSide(side == "ours" and "theirs" or "ours")
+        end)
+    end
     return button
 end
 
--- A pad of its own each time: the one on the screen, and a sample for the settings
-function ns.CalloutPad(parent, name)
+-- A pad of its own each time: the one on the screen, of the game's buttons (`secure`), and
+-- a sample for the settings
+function ns.CalloutPad(parent, name, secure)
     local new = T.Panel(parent, name, WIDTH, HEIGHT)
     new.slots = {}
     local left = EDGE + SWITCH_WIDTH + GAP         -- the buttons begin after the banner
@@ -507,7 +563,7 @@ function ns.CalloutPad(parent, name)
         local count = last - first + 1
         local width = (WIDTH - EDGE - left - (count - 1) * GAP) / count
         for slot = first, last do
-            local button = PadButton(new, slot, width, height)
+            local button = PadButton(new, slot, width, height, secure)
             button:SetPoint("TOPLEFT", left + (slot - first) * (width + GAP), y)
             new.slots[slot] = button
         end
@@ -515,8 +571,12 @@ function ns.CalloutPad(parent, name)
     Row(1, #PLACES, -EDGE, PLACE_HEIGHT)
     Row(#PLACES + 1, BUTTONS, -EDGE - PLACE_HEIGHT - GAP, PHRASE_HEIGHT)
 
-    new.switch = SwitchButton(new, PLACE_HEIGHT + GAP + PHRASE_HEIGHT)
+    new.switch = SwitchButton(new, PLACE_HEIGHT + GAP + PHRASE_HEIGHT, secure)
     new.switch:SetPoint("TOPLEFT", EDGE, -EDGE)
+    if secure then
+        -- The places that are of a base, for SWAP to find
+        for slot = 1, MID - 1 do new.switch:SetFrameRef("place" .. slot, new.slots[slot]) end
+    end
     -- The banner is of the base chosen, and the places wear its colour
     function new.Side()
         local theirs, ours = Colours()
@@ -535,7 +595,7 @@ function ns.CalloutPad(parent, name)
     -- Of the mouse, until a place has a key: then of the key
     local function Hint()
         for slot = 1, #PLACES do
-            if Key(slot) ~= "" then return L["Tap: their carrier is there. Hold: ours goes there."] end
+            if Key(slot) ~= "" then return L["Key: their carrier is there. Shift and the key: ours goes there."] end
         end
         return L["Click: their carrier is there. Right-click: ours goes there."]
     end
@@ -559,9 +619,6 @@ function ns.CalloutPad(parent, name)
             strip:SetTextColor(unpack(C.dim))
         end)
     end
-    function new.Press(slot, on)
-        new.slots[slot].Press(on)
-    end
     function new.Sync()
         for slot, button in ipairs(new.slots) do button.key:SetText(Short(Key(slot))) end
         new.switch.key:SetText(Short(Key(SWITCH)))
@@ -573,25 +630,46 @@ function ns.CalloutPad(parent, name)
     return new
 end
 
--- Under the team line, or in its place while that is not shown
+local placed                   -- where the pad stands, as one text
+
+-- Under the team line, or in its place while that is not shown: worked out from where the
+-- line is on the screen, and the pad tied to the screen there
 local function Place()
     local line = ns.TeamLine and ns.TeamLine()
+    local x, y
+    if line then
+        local whole = UIParent:GetEffectiveScale()
+        local ratio = (line:GetEffectiveScale() or 1) / (whole and whole > 0 and whole or 1)
+        local centre, top, bottom = line:GetCenter(), line:GetTop(), line:GetBottom()
+        if centre and top and bottom then
+            x, y = centre * ratio, line:IsShown() and bottom * ratio - 4 or top * ratio
+        end
+    end
+    local at = x and ("%.1f %.1f"):format(x, y) or "its own"
+    if at == placed then return end
+    placed = at
+    doing, ns.callingAt = "pad", GetTime()
     pad:ClearAllPoints()
-    if not line then
-        pad:SetPoint("TOP", UIParent, "TOP", 0, -186)
-    elseif line:IsShown() then
-        pad:SetPoint("TOP", line, "BOTTOM", 0, -4)
+    if x then
+        pad:SetPoint("TOP", UIParent, "BOTTOMLEFT", x, y)
     else
-        pad:SetPoint("TOP", line, "TOP")
+        pad:SetPoint("TOP", UIParent, "TOP", 0, -186)
     end
 end
 
 function ns.UpdateCallouts()
     if not opt then return end
-    Bind()
-    local show = Live() and opt.calloutPad or testing
-    if show and not pad then
-        pad = ns.CalloutPad(UIParent, "BGWinRateCallouts")
+    local live, fight = Live(), InCombatLockdown()
+    local show = (live and opt.calloutPad or testing) and true or false
+    -- Its buttons are what the keys press: the pad is made as soon as either is wanted
+    if not pad and not broken and not fight and (live or testing or trying) then
+        local ok, made = pcall(ns.CalloutPad, UIParent, "BGWinRateCallouts", true)
+        if not ok then
+            broken = true
+            return ns.Say("the callout pad could not be made: %s", tostring(made))
+        end
+        pad = made
+        pad:Hide()
         pad:SetFrameStrata("MEDIUM")
         pad:SetClampedToScreen(true)
         -- Beside it while it is tried: ends the test
@@ -599,12 +677,20 @@ function ns.UpdateCallouts()
         pad.close:SetPoint("TOPLEFT", pad, "TOPRIGHT", 4, 0)
     end
     if not pad then return end
+    -- Its texts and colours are the addon's own
+    pad.Sync()
+    -- All else of it waits for the end of a fight
+    if fight then return end
+    Bake()
+    Bind()
     if show then
         Place()
-        pad.Sync()
         pad.close:SetShown(Sample())
     end
-    pad:SetShown(show)
+    if show ~= pad:IsShown() then
+        doing, ns.callingAt = "pad", GetTime()
+        pad:SetShown(show)
+    end
 end
 
 --------------------------------------------------------------------------------------
@@ -644,13 +730,16 @@ function ns.CalloutStatus()
     local theirs, ours = ns.FlagCarriers()
     -- The game's own word on whether addons may write to chat now, asked two ways
     local chat = Enum and Enum.AddOnRestrictionType and Enum.AddOnRestrictionType.Chat
-    ns.Say("callouts %s, in Warsong Gulch %s, group of the battleground %s, chat held back %s, restriction %s",
+    ns.Say("callouts %s, in Warsong Gulch %s, group of the battleground %s, in a fight %s, chat of addons held back %s, restriction %s",
         opt.callouts and "on" or "off", tostring(InGulch()), tostring(Read(IsInGroup, LE_PARTY_CATEGORY_INSTANCE or 2)),
-        tostring(Read(C_ChatInfo and C_ChatInfo.InChatMessagingLockdown)),
+        tostring(Read(InCombatLockdown)), tostring(Read(C_ChatInfo and C_ChatInfo.InChatMessagingLockdown)),
         tostring(Read(C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState, chat)))
-    ns.Say("  keys: %s; bound now: %s; seen going down %d, coming up %d%s",
-        #keys > 0 and table.concat(keys, ", ") or "none set", boundAs ~= "" and boundAs or "none", seen.down, seen.up,
+    ns.Say("  keys: %s; bound now: %s; clicks and keys on the pad %d%s",
+        #keys > 0 and table.concat(keys, ", ") or "none set", boundAs ~= "" and tostring(boundAs) or "none", seen,
         testing and "; the pad is being tried" or "")
+    -- What the game runs for one button, as a sample of them all
+    ns.Say("  pad %s; %s sends: %s", pad and "made" or broken and "could not be made" or "not made yet", ns.CalloutName(2),
+        tostring(pad and pad.slots[2]:GetAttribute("macrotext1") or "nothing"))
     ns.Say("  carriers: theirs %s, ours %s", tostring(theirs), tostring(ours))
     -- For the battlegrounds to come: can the place we stand in be read?
     local map = Read(C_Map and C_Map.GetBestMapForUnit, "player")
@@ -659,8 +748,12 @@ function ns.CalloutStatus()
 end
 
 binder:RegisterEvent("PLAYER_ENTERING_WORLD")
-binder:SetScript("OnEvent", function(self, event)
-    if event == "PLAYER_REGEN_ENABLED" then self:UnregisterEvent(event) end
+binder:RegisterEvent("PLAYER_REGEN_DISABLED")
+binder:RegisterEvent("PLAYER_REGEN_ENABLED")
+binder:SetScript("OnEvent", function(_, event)
+    -- A fight begins, and the game tells of it before it closes the buttons: the last
+    -- moment to change them. The words lose their names until the fight is over.
+    if event == "PLAYER_REGEN_DISABLED" then return Bake(true) end
     -- A test of the pad ends with the place it was begun in, and a match begins at home
     if event == "PLAYER_ENTERING_WORLD" then
         testing = false
@@ -671,8 +764,8 @@ end)
 
 function ns.InitCallouts(options)
     opt = options
-    -- The team line comes and goes, and with it the place of the pad. And keys of ours
-    -- still bound are looked at until they are given back, whatever the game told.
+    -- Who carries changes, the team line comes and goes, and with it the place of the pad.
+    -- And keys of ours still bound are looked at until they are given back.
     C_Timer.NewTicker(1, function()
         if ns.InBattleground() or pad and pad:IsShown() or boundAs ~= "" then ns.UpdateCallouts() end
     end)

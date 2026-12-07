@@ -2,12 +2,13 @@
 
 ## 0.12.0
 
-- Quick callouts in Warsong Gulch: a pad under the team line with a button for each of six places (tunnel, ramp, graveyard, roof, flag room, middle). A click tells the battleground chat where the enemy flag carrier is, a right click where ours goes; the carrier is named when known, the enemy with their class. Both bases have these places: beside the buttons the pad has the banner of the faction whose base they are of, red for the Horde and blue for the Alliance. A click on it goes to the other base, the places wear its colour, and the words say whose it is ("EFC: our ramp", "EFC: their roof"). Four more buttons say a sentence: the enemy healers by name, our carrier needs help, kill their carrier, defend the flag room
-- Each button can have a key, set on the new Callouts page of the settings: tap for the enemy carrier, hold for ours, and one more key, the first on the Callouts page, to go from one base to the other. The keys are taken in Warsong Gulch only. The game's own key bindings have them too, under BG WinRate
-- The same message is not sent twice within five seconds, and nothing is sent outside Warsong Gulch: there the pad of the settings page shows what would be said
+- Quick callouts in Warsong Gulch: a pad under the team line with a button for each of six places (tunnel, ramp, graveyard, roof, flag room, middle). A click tells the battleground chat where the enemy flag carrier is, a right click where ours goes; the carrier is named when known, the enemy with their class, but not during a fight. Both bases have these places: beside the buttons the pad has the banner of the faction whose base they are of, red for the Horde and blue for the Alliance. A click on it goes to the other base, the places wear its colour, and the words say whose it is ("EFC: our ramp", "EFC: their roof"). Four more buttons say a sentence: the enemy healers by name, our carrier needs help, kill their carrier, defend the flag room
+- Each button can have a key, set on the new Callouts page of the settings: the key for the enemy carrier, the same key with Shift for ours, and one more key, the first on the Callouts page, to go from one base to the other. The keys are taken in Warsong Gulch only
+- In a match the game takes no chat message from an addon, so the buttons of the pad are of the game's own kind and run a macro, as one of yours would. The game lets such buttons be changed only out of a fight: the words are laid on them beforehand, and the pad is not moved, shown or hidden until a fight is over
+- Nothing is sent outside Warsong Gulch: there the pad shows what would be said, as the sample on the settings page always does
 - The pad can be tried without a match: a button on the Callouts page, or `/bgwr say test`, puts it on the screen wherever you are, with its keys and the names of a sample match. Nothing is sent then
 - The callouts speak English, 简体中文 and 繁體中文; the other languages get the English words for now
-- `/bgwr say` tells what the callouts find: the keys set, who carries, whether the game lets chat through
+- `/bgwr say` tells what the callouts find: the keys set, what the game sends for a button, who carries
 
 ## 0.11.0
 

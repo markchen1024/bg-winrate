@@ -8,33 +8,56 @@
 local now = 1000
 local timers = {}
 local tickers = {}
-local sent = {}                -- { text, channel } of every message
-local bound = {}               -- [key] = command
+local sent = {}                -- { text, channel } of every message the game sent for a macro
+local direct = 0               -- messages the addon tried to send by itself
+local bound = {}               -- [key] = "the button it clicks:with which button of the mouse"
 local frames = {}
+local blocked = {}             -- what the game would have forbidden, named as it was asked
 local world, match, opt
 local keysDown = {}            -- modifiers held: alt, ctrl, shift
+local secure = false           -- the game's own code runs, as at a click on a button of its kind
 
 -- Stands for a frame, a texture or a text: takes any call
 local Widget
 do
     local methods = {}
+    -- In a fight the game lets no addon touch a frame of its protected kind
+    local function Touch(self, what)
+        if rawget(self, "protected") and world and world.combat and not secure then blocked[#blocked + 1] = what end
+    end
     function methods.SetScript(self, name, fn) self.scripts[name] = fn end
     function methods.GetScript(self, name) return self.scripts[name] end
+    function methods.HookScript(self, name, fn)
+        self.hooks[name] = self.hooks[name] or {}
+        table.insert(self.hooks[name], fn)
+    end
     function methods.RegisterEvent(self, event) self.events[event] = true end
     function methods.UnregisterEvent(self, event) self.events[event] = nil end
     function methods.SetText(self, text) self.text = text end
     function methods.GetText(self) return self.text end
-    function methods.Show(self) self.shown = true end
-    function methods.Hide(self) self.shown = false end
-    function methods.SetShown(self, on) self.shown = on and true or false end
+    function methods.Show(self) Touch(self, "Show") self.shown = true end
+    function methods.Hide(self) Touch(self, "Hide") self.shown = false end
+    function methods.SetShown(self, on) Touch(self, "SetShown") self.shown = on and true or false end
     function methods.IsShown(self) return self.shown end
     function methods.IsVisible(self) return self.shown end
     function methods.SetFont() return true end
     function methods.SetTexture(self, file) self.texture = file return true end
-    function methods.GetCenter() return 100, 100 end
+    function methods.GetCenter(self) return rawget(self, "x") or 100, 100 end
+    function methods.GetTop(self) return rawget(self, "top") or 100 end
+    function methods.GetBottom(self) return rawget(self, "bottom") or 100 end
     function methods.EnableKeyboard(self, on) self.keyboard = on and true or false end
-    function methods.SetPoint(self, ...) self.point = { ... } end
-    function methods.ClearAllPoints(self) self.point = nil end
+    function methods.SetSize(self) Touch(self, "SetSize") end
+    function methods.SetPoint(self, ...) Touch(self, "SetPoint") self.point = { ... } end
+    function methods.ClearAllPoints(self) Touch(self, "ClearAllPoints") self.point = nil end
+    -- What a button of the game's kind does at a click is written on it
+    function methods.SetAttribute(self, name, value)
+        Touch(self, "SetAttribute")
+        self.attributes[name] = value
+        for _, fn in ipairs(self.hooks.OnAttributeChanged or {}) do fn(self, name, value) end
+    end
+    function methods.GetAttribute(self, name) return self.attributes[name] end
+    function methods.SetFrameRef(self, name, frame) self.refs[name] = frame end
+    function methods.GetFrameRef(self, name) return self.refs[name] end
     for _, name in ipairs({ "CreateTexture", "CreateFontString", "CreateMaskTexture", "GetThumbTexture" }) do
         methods[name] = function() return Widget() end
     end
@@ -44,21 +67,46 @@ do
     local function Nothing() end
     local meta = { __index = function(_, key) return methods[key] or Nothing end }
     function Widget()
-        return setmetatable({ scripts = {}, events = {}, shown = true }, meta)
+        return setmetatable({ scripts = {}, events = {}, shown = true, attributes = {}, hooks = {}, refs = {} }, meta)
     end
 end
 
-function CreateFrame(_, name)
+-- A frame made from one of the game's secure templates is protected, and so is all it stands in
+function CreateFrame(_, name, parent, template)
+    local protected = type(template) == "string" and template:find("Secure") ~= nil
+    if protected and world and world.noSecure then error("no such template: " .. template) end
     local frame = Widget()
-    frame.name = name
+    frame.name, frame.parent, frame.template = name, parent, template
+    if protected then
+        if world and world.combat then blocked[#blocked + 1] = "CreateFrame" end
+        local up = frame
+        while type(up) == "table" do
+            up.protected = true
+            up = rawget(up, "parent")
+        end
+    end
     frames[#frames + 1] = frame
     return frame
+end
+
+-- What the game is to run itself before a click on a frame does its own
+function SecureHandlerWrapScript(frame, script, _, body)
+    frame.wrapped = rawget(frame, "wrapped") or {}
+    frame.wrapped[script] = body
 end
 
 local function Named(name)
     for _, frame in ipairs(frames) do
         if frame.name == name then return frame end
     end
+end
+
+local function Count(name)
+    local count = 0
+    for _, frame in ipairs(frames) do
+        if frame.name == name then count = count + 1 end
+    end
+    return count
 end
 
 local function Fire(event, ...)
@@ -85,6 +133,7 @@ end
 
 UIParent, GameTooltip = Widget(), Widget()
 STANDARD_TEXT_FONT = "font"
+SLASH_INSTANCE_CHAT1 = "/i"
 LOCALIZED_CLASS_NAMES_MALE = { DRUID = "Druid", PRIEST = "Priest", SHAMAN = "Shaman" }
 function GetLocale() return "enUS" end
 function GetTime() return now end
@@ -106,22 +155,32 @@ function UnitFactionGroup() return world.faction or "Horde" end
 function IsAltKeyDown() return keysDown.alt or false end
 function IsControlKeyDown() return keysDown.ctrl or false end
 function IsShiftKeyDown() return keysDown.shift or false end
+-- From the start of a match to its end the game takes no message from an addon
+function SendChatMessage() direct = direct + 1 end
 C_ChatInfo = {
-    SendChatMessage = function(text, channel) sent[#sent + 1] = { text, channel } end,
+    SendChatMessage = SendChatMessage,
     InChatMessagingLockdown = function() return world.locked end,
 }
 local refuse                   -- the game takes no key: called in place of setting one
 local asked = 0                -- times the game was asked to set a key
-function SetOverrideBinding(_, _, key, command)
+function SetOverrideBindingClick(_, _, key, button, mouse)
     asked = asked + 1
     if refuse then return refuse() end
-    bound[key] = command
+    if world.combat then blocked[#blocked + 1] = "SetOverrideBindingClick" end
+    bound[key] = button .. ":" .. mouse
 end
-function ClearOverrideBindings() for key in pairs(bound) do bound[key] = nil end end
+function ClearOverrideBindings()
+    if world.combat then blocked[#blocked + 1] = "ClearOverrideBindings" end
+    for key in pairs(bound) do bound[key] = nil end
+end
 
 --------------------------------------------------------------------------------------
 -- The addon: its own files, and in place of the others what they tell
 --------------------------------------------------------------------------------------
+
+-- What the callouts ask of the addon's other files
+local OTHERS = { "ROLES", "Plain", "Call", "Say", "UnitKey", "InBattleground", "MapID", "MapName", "IsEnabled",
+    "Roster", "BoardInfo", "Opponent", "IsHealer", "FlagCarriers", "TeamLine" }
 
 local ns = {}
 local function Load(file) assert(loadfile(file))("BGWinRate", ns) end
@@ -152,35 +211,77 @@ Load("Pages.lua")
 
 local SLOTS = 11
 
--- A match of Warsong Gulch just begun, with nothing known and no key set
+-- A match of Warsong Gulch just begun, with nothing known, no key set and no fight
 local function Reset()
     Pass(60)
-    world = { instance = "pvp", map = 489, group = true, combat = false, locked = false, enabled = true }
+    world = { instance = "pvp", map = 489, group = true, combat = false, locked = true, enabled = true }
     match = { board = {}, healers = {} }
     keysDown = {}
     refuse = nil
+    direct = 0
     for i = #sent, 1, -1 do sent[i] = nil end
+    for i = #blocked, 1, -1 do blocked[i] = nil end
     for key in pairs(opt) do opt[key] = nil end
     opt.callouts, opt.calloutPad = true, true
     for slot = 1, SLOTS do opt["calloutKey" .. slot] = "" end
-    if ns.TestCallouts then ns.TestCallouts(false) end
-    if ns.SetCalloutSide then ns.SetCalloutSide("ours") end
+    function ns.TeamLine() return nil end
+    ns.TestCallouts(false)
+    ns.TryCallouts(false)
+    ns.SetCalloutSide("ours")
     ns.UpdateCallouts()
 end
 
 opt = {}
-world = { instance = "pvp", map = 489, group = true, combat = false, locked = false, enabled = true }
+world = { instance = "pvp", map = 489, group = true, combat = false, locked = true, enabled = true }
 match = { board = {}, healers = {} }
 ns.InitCallouts(opt)
 
-local function Tap(slot)
-    BGWinRate_Callout(slot, "down")
-    Pass(0.1)
-    BGWinRate_Callout(slot, "up")
+-- The pad on the screen, brought up to date
+local function Screen()
+    ns.UpdateCallouts()
+    return Named("BGWinRateCallouts")
 end
 
+-- A click on a button of the addon's own making
 local function Click(button, which)
     button.scripts.OnClick(button, which or "LeftButton")
+end
+
+-- A click on a button of the game's kind, by the mouse or by a key bound to it. The game
+-- runs what was laid on the button, in a fight too, and tells the addon after.
+local NUMBER = { LeftButton = "1", RightButton = "2", MiddleButton = "3" }
+local function Press(button, which)
+    which = which or "LeftButton"
+    local attributes, go = button.attributes, true
+    secure = true
+    local body = rawget(button, "wrapped") and button.wrapped.OnClick
+    if body then
+        go = assert(loadstring("local self, button, down = ...\n" .. body))(button, which, false) ~= false
+    end
+    local line = attributes["macrotext" .. NUMBER[which]] or attributes.macrotext
+    if go and (attributes["type" .. NUMBER[which]] or attributes.type) == "macro" and line then
+        local slash, text = line:match("^(%S+) (.+)$")
+        sent[#sent + 1] = { text, slash == "/i" and "INSTANCE_CHAT" or slash }
+    end
+    secure = false
+    if button.scripts.PostClick then button.scripts.PostClick(button, which, false) end
+end
+
+-- A key pressed and let go: the game clicks the button the key is bound to
+local function Key(key)
+    local name, mouse = (bound[key] or ""):match("^(.-):(.+)$")
+    if name then Press(Named(name), mouse) end
+end
+
+-- A fight begins: the game tells of it first, and from then on lets nothing protected be touched
+local function Fight()
+    Fire("PLAYER_REGEN_DISABLED")
+    world.combat = true
+end
+
+local function Peace()
+    world.combat = false
+    Fire("PLAYER_REGEN_ENABLED")
 end
 
 local failed, ran = 0, 0
@@ -245,14 +346,14 @@ test("with no healer known of the other team there is nothing to say", function(
     eq(why, "No enemy healer is known yet")
 end)
 
-test("a long list of healers ends where one message does", function()
+test("a long list of healers ends where one line of a macro does", function()
     for i = 1, 30 do
         local key = ("healer%02dwithalongname"):format(i)
         match.board[key] = { name = key, class = "PRIEST", side = 1 }
         match.healers[key] = true
     end
     local text = ns.CalloutText(7)
-    eq(#text <= 255, true)
+    eq(#("/i " .. text) <= 255, true)
     eq(text:sub(-8), "(Priest)")
 end)
 
@@ -281,6 +382,20 @@ end)
 
 test("the flag room needs defenders", function()
     eq(ns.CalloutText(10), "Need defense in our flag room")
+end)
+
+test("asked for without names, the words name nobody who carries", function()
+    match.theirs, match.board.tunnelrat = "tunnelrat", { name = "Tunnelrat", class = "DRUID", side = 1 }
+    match.ours = "mark"
+    eq(ns.CalloutText(2, false, true), "EFC: our ramp")
+    eq(ns.CalloutText(2, true, true), "Our FC going our ramp - escort")
+    eq(ns.CalloutText(8, false, true), "Our FC needs help!")
+    eq(ns.CalloutText(9, false, true), "We can cap - kill the EFC!")
+end)
+
+test("the healers keep their names whenever they are listed: who heals does not change", function()
+    match.board.aaa, match.healers.aaa = { name = "Aaa", class = "PRIEST", side = 1 }, true
+    eq(ns.CalloutText(7, false, true), "Enemy healers: Aaa (Priest)")
 end)
 
 --------------------------------------------------------------------------------------
@@ -315,27 +430,46 @@ test("the phrases do not change with the base", function()
     eq(ns.CalloutText(10), "Need defense in our flag room")
 end)
 
-test("a click on the switch makes the places of the other base, a second click of ours again", function()
-    local pad = ns.CalloutPad(UIParent)
-    Click(pad.switch)
-    Click(pad.slots[4])
+test("the words of a place can be asked for either base, whichever is chosen", function()
+    eq(ns.CalloutText(4, false, false, "theirs"), "EFC: their roof")
+    eq(ns.CalloutText(4, false, false, "ours"), "EFC: our roof")
+end)
+
+test("a click on the banner makes the places of the other base, a second click of ours again", function()
+    local pad = Screen()
+    Press(pad.switch)
+    Press(pad.slots[4])
     eq(sent[1][1], "EFC: their roof")
-    Click(pad.switch)
-    Click(pad.slots[4])
+    Press(pad.switch)
+    Press(pad.slots[4])
     eq(sent[2][1], "EFC: our roof")
 end)
 
-test("every pad shows the base chosen on any of them", function()
-    local one, other = ns.CalloutPad(UIParent), ns.CalloutPad(UIParent)
-    Click(one.switch)
-    eq(other.switch.label.text, "Theirs")
+test("a click on the banner sends nothing", function()
+    Press(Screen().switch)
+    eq(#sent, 0)
 end)
 
-test("the switch shows the banner of the faction whose base is chosen: for the Horde its own red one first", function()
-    local pad = ns.CalloutPad(UIParent)
+test("every pad shows the base chosen on any of them", function()
+    local pad, sample = Screen(), ns.CalloutPad(UIParent)
+    Press(pad.switch)
+    eq(sample.switch.label.text, "Theirs")
+    Click(sample.switch)
+    eq(pad.switch.label.text, "Ours")
+end)
+
+test("the base chosen on the sample of the settings is the one the pad sends for", function()
+    local pad, sample = Screen(), ns.CalloutPad(UIParent)
+    Click(sample.switch)
+    Press(pad.slots[4])
+    eq(sent[1][1], "EFC: their roof")
+end)
+
+test("the banner is of the faction whose base is chosen: for the Horde its own red one first", function()
+    local pad = Screen()
     eq(pad.switch.icon.texture, "Interface\\Icons\\INV_BannerPVP_01")
     eq(pad.switch.label.text, "Ours")
-    Click(pad.switch)
+    Press(pad.switch)
     eq(pad.switch.icon.texture, "Interface\\Icons\\INV_BannerPVP_02")
     eq(pad.switch.label.text, "Theirs")
 end)
@@ -349,36 +483,35 @@ test("for a player of the Alliance the banners are the other way round", functio
 end)
 
 test("the key of the switch changes the banner as a click does", function()
-    local pad = ns.CalloutPad(UIParent)
-    BGWinRate_Callout(11, "down")
+    opt.calloutKey11 = "F9"
+    local pad = Screen()
+    Key("F9")
     eq(pad.switch.icon.texture, "Interface\\Icons\\INV_BannerPVP_02")
     eq(pad.switch.label.text, "Theirs")
 end)
 
-test("the key of the switch goes to the other base, each time it goes down", function()
-    BGWinRate_Callout(11, "down")
+test("the key of the switch goes to the other base each time it is pressed, and sends nothing", function()
+    opt.calloutKey11 = "F9"
+    ns.UpdateCallouts()
+    Key("F9")
     eq(ns.CalloutSide(), "theirs")
-    BGWinRate_Callout(11, "up")
-    eq(ns.CalloutSide(), "theirs")
-    BGWinRate_Callout(11, "down")
-    BGWinRate_Callout(11, "up")
+    Key("F9")
     eq(ns.CalloutSide(), "ours")
     eq(#sent, 0)
 end)
 
-test("the key of the switch can be set and is bound like the others", function()
+test("the key of the switch clicks the banner of the pad, and is shown on it", function()
     opt.calloutKey11 = "F9"
-    ns.UpdateCallouts()
-    eq(bound["F9"], "BGWINRATE_CALLOUT11")
-    local pad = ns.CalloutPad(UIParent)
-    pad.Sync()
+    local pad = Screen()
+    eq(bound["F9"], "BGWinRateCalloutSwitch:LeftButton")
     eq(pad.switch.key.text, "F9")
 end)
 
 test("after a switch by key the places are of the other base", function()
-    BGWinRate_Callout(11, "down")
-    BGWinRate_Callout(11, "up")
-    Tap(2)
+    opt.calloutKey11, opt.calloutKey2 = "F9", "F2"
+    ns.UpdateCallouts()
+    Key("F9")
+    Key("F2")
     eq(sent[1][1], "EFC: their ramp")
 end)
 
@@ -388,108 +521,259 @@ test("a match begins with our own base chosen", function()
     eq(ns.CalloutSide(), "ours")
 end)
 
-test("the switch has a name, for the settings and the game's key bindings", function()
+test("the switch has a name, for the settings", function()
     eq(ns.CalloutName(11), "Switch base")
-    eq(_G.BINDING_NAME_BGWINRATE_CALLOUT11, "Warsong Gulch: Switch base")
 end)
 
 --------------------------------------------------------------------------------------
--- The keys: a tap for their carrier, held for ours
+-- The game sends: in a match it takes no message from an addon, but runs a macro
 --------------------------------------------------------------------------------------
 
-test("a tap tells the battleground where their carrier is", function()
-    Tap(2)
-    Pass(2)
+test("a click on a place tells the battleground where their carrier is, a right click where ours goes", function()
+    local pad = Screen()
+    Press(pad.slots[2])
+    Press(pad.slots[2], "RightButton")
+    eq(#sent, 2)
+    eq(sent[1][1], "EFC: our ramp")
+    eq(sent[1][2], "INSTANCE_CHAT")
+    eq(sent[2][1], "Our FC going our ramp - escort")
+end)
+
+test("a click on a phrase says it, with either button of the mouse", function()
+    local pad = Screen()
+    Press(pad.slots[10])
+    Press(pad.slots[10], "RightButton")
+    eq(#sent, 2)
+    eq(sent[2][1], "Need defense in our flag room")
+end)
+
+test("another button of the mouse on a place says nothing, and the pad claims nothing", function()
+    local pad = Screen()
+    local hint = pad.strip.text
+    Press(pad.slots[2], "MiddleButton")
+    eq(#sent, 0)
+    eq(pad.strip.text, hint)
+end)
+
+test("the addon sends nothing by itself, though the game holds its chat back all match long", function()
+    opt.calloutKey2 = "F2"
+    local pad = Screen()
+    Press(pad.slots[2])
+    Press(pad.slots[10])
+    Key("F2")
+    eq(#sent, 3)
+    eq(direct, 0)
+end)
+
+test("the same words can be said again at once: the game sees to how often", function()
+    local pad = Screen()
+    Press(pad.slots[2])
+    Press(pad.slots[2])
+    eq(#sent, 2)
+end)
+
+test("while there is no fight the words name who carries", function()
+    match.theirs, match.board.tunnelrat = "tunnelrat", { name = "Tunnelrat", class = "DRUID", side = 1 }
+    Press(Screen().slots[2])
+    eq(sent[1][1], "EFC Tunnelrat (Druid): our ramp")
+end)
+
+test("who carries is looked at again every second", function()
+    local pad = Screen()
+    match.theirs = "ada stone"
+    Tick()
+    Press(pad.slots[2])
+    eq(sent[1][1], "EFC Ada Stone: our ramp")
+end)
+
+test("as a fight begins the words lose their names: who carries may be another before it ends", function()
+    match.theirs, match.board.tunnelrat = "tunnelrat", { name = "Tunnelrat", class = "DRUID", side = 1 }
+    match.ours = "mark"
+    local pad = Screen()
+    Fight()
+    Press(pad.slots[2])
+    Press(pad.slots[2], "RightButton")
+    Press(pad.slots[9])
+    eq(sent[1][1], "EFC: our ramp")
+    eq(sent[2][1], "Our FC going our ramp - escort")
+    eq(sent[3][1], "We can cap - kill the EFC!")
+    eq(#blocked, 0)
+end)
+
+test("after the fight the names are back", function()
+    match.theirs = "ada stone"
+    local pad = Screen()
+    Fight()
+    Peace()
+    Press(pad.slots[2])
+    eq(sent[1][1], "EFC Ada Stone: our ramp")
+end)
+
+test("in a fight the banner still goes to the other base, and the places with it", function()
+    local pad = Screen()
+    Fight()
+    Press(pad.switch)
+    Press(pad.slots[4])
+    Press(pad.slots[4], "RightButton")
+    eq(sent[1][1], "EFC: their roof")
+    eq(sent[2][1], "Our FC going their roof - escort")
+    eq(pad.switch.label.text, "Theirs")
+    eq(ns.CalloutSide(), "theirs")
+    eq(#blocked, 0)
+end)
+
+test("the base chosen in a fight stays chosen after it", function()
+    local pad = Screen()
+    Fight()
+    Press(pad.switch)
+    Peace()
+    Press(pad.slots[4])
+    eq(sent[1][1], "EFC: their roof")
+end)
+
+test("in a fight the banner of the settings' sample changes nothing: the game would not let the buttons follow", function()
+    Screen()
+    local sample = ns.CalloutPad(UIParent)
+    Fight()
+    Click(sample.switch)
+    eq(ns.CalloutSide(), "ours")
+    eq(#blocked, 0)
+end)
+
+test("in a fight nothing of the pad is touched: it waits for the end", function()
+    opt.calloutKey2 = "F2"
+    local pad = Screen()
+    Fight()
+    match.theirs = "ada stone"
+    opt.calloutPad, opt.calloutKey2 = false, "F3"
+    ns.UpdateCallouts()
+    Tick()
+    ns.TestCallouts(true)
+    ns.TestCallouts(false)
+    eq(#blocked, 0)
+    eq(pad.shown, true)
+    eq(bound["F2"], "BGWinRateCallout2:LeftButton")
+    Peace()
+    eq(pad.shown, false)
+    eq(bound["F2"], nil)
+    eq(bound["F3"], "BGWinRateCallout2:LeftButton")
+end)
+
+test("with no healer known the button sends nothing, and the pad says why", function()
+    local pad = Screen()
+    Press(pad.slots[7])
+    eq(#sent, 0)
+    eq(pad.strip.text, "No enemy healer is known yet")
+end)
+
+test("the healers are sent with their names, in a fight too", function()
+    match.board.aaa, match.healers.aaa = { name = "Aaa", class = "PRIEST", side = 1 }, true
+    local pad = Screen()
+    Fight()
+    Press(pad.slots[7])
+    eq(sent[1][1], "Enemy healers: Aaa (Priest)")
+end)
+
+test("in another battleground nothing is sent", function()
+    local pad = Screen()
+    world.map = 529
+    ns.UpdateCallouts()
+    Press(pad.slots[2])
+    eq(#sent, 0)
+end)
+
+test("outside a battleground nothing is sent, in a group or not", function()
+    local pad = Screen()
+    world.instance, world.map = nil, 0
+    ns.UpdateCallouts()
+    Press(pad.slots[2])
+    eq(#sent, 0)
+end)
+
+test("with the callouts switched off nothing is sent", function()
+    local pad = Screen()
+    opt.callouts = false
+    ns.UpdateCallouts()
+    Press(pad.slots[2])
+    eq(#sent, 0)
+end)
+
+test("with the addon switched off nothing is sent", function()
+    local pad = Screen()
+    world.enabled = false
+    ns.UpdateCallouts()
+    Press(pad.slots[2])
+    eq(#sent, 0)
+end)
+
+test("outside the group of the battleground nothing is sent, and the pad shows the words", function()
+    world.group = false
+    local pad = Screen()
+    Press(pad.slots[2])
+    eq(#sent, 0)
+    eq(pad.strip.text, "Not sent here: EFC: our ramp")
+end)
+
+--------------------------------------------------------------------------------------
+-- The keys: one for their carrier, the same with Shift for ours
+--------------------------------------------------------------------------------------
+
+test("the key of a place tells the battleground where their carrier is", function()
+    opt.calloutKey2 = "F2"
+    ns.UpdateCallouts()
+    Key("F2")
     eq(#sent, 1)
     eq(sent[1][1], "EFC: our ramp")
     eq(sent[1][2], "INSTANCE_CHAT")
 end)
 
-test("a key held tells where ours goes, as it is let go", function()
-    BGWinRate_Callout(2, "down")
-    Pass(0.5)
-    eq(#sent, 0)
-    BGWinRate_Callout(2, "up")
-    Pass(2)
-    eq(#sent, 1)
+test("the same key with Shift tells where ours goes", function()
+    opt.calloutKey2 = "F2"
+    ns.UpdateCallouts()
+    eq(bound["SHIFT-F2"], "BGWinRateCallout2:RightButton")
+    Key("SHIFT-F2")
     eq(sent[1][1], "Our FC going our ramp - escort")
 end)
 
-test("a key let go just short of a hold still tells of their carrier", function()
-    BGWinRate_Callout(2, "down")
-    Pass(0.3)
-    BGWinRate_Callout(2, "up")
-    eq(sent[1][1], "EFC: our ramp")
+test("Shift stands where the game writes it, after what else is held", function()
+    opt.calloutKey1, opt.calloutKey2, opt.calloutKey3 = "ALT-1", "ALT-CTRL-F", "CTRL--"
+    ns.UpdateCallouts()
+    eq(bound["ALT-SHIFT-1"], "BGWinRateCallout1:RightButton")
+    eq(bound["ALT-CTRL-SHIFT-F"], "BGWinRateCallout2:RightButton")
+    eq(bound["CTRL-SHIFT--"], "BGWinRateCallout3:RightButton")
 end)
 
-test("the same words are not said twice within five seconds", function()
-    Tap(2)
-    Pass(1)
-    Tap(2)
-    eq(#sent, 1)
-    Pass(5)
-    Tap(2)
-    eq(#sent, 2)
+test("a key that has Shift in it has no second one", function()
+    opt.calloutKey2 = "SHIFT-2"
+    ns.UpdateCallouts()
+    local count = 0
+    for _ in pairs(bound) do count = count + 1 end
+    eq(bound["SHIFT-2"], "BGWinRateCallout2:LeftButton")
+    eq(count, 1)
+end)
+
+test("a key set for another button is not taken from it for Shift", function()
+    opt.calloutKey2, opt.calloutKey3 = "F2", "SHIFT-F2"
+    ns.UpdateCallouts()
+    eq(bound["SHIFT-F2"], "BGWinRateCallout3:LeftButton")
+end)
+
+test("a phrase is said by its key, and has none with Shift", function()
+    opt.calloutKey10 = "F5"
+    ns.UpdateCallouts()
+    eq(bound["F5"], "BGWinRateCallout10:LeftButton")
+    eq(bound["SHIFT-F5"], nil)
+    Key("F5")
+    eq(sent[1][1], "Need defense in our flag room")
 end)
 
 test("other words are said at once", function()
-    Tap(2)
-    Tap(3)
+    opt.calloutKey2, opt.calloutKey3 = "F2", "F3"
+    ns.UpdateCallouts()
+    Key("F2")
+    Key("F3")
     eq(#sent, 2)
     eq(sent[2][1], "EFC: our GY")
-end)
-
-test("a key let go that was not seen going down says nothing", function()
-    BGWinRate_Callout(2, "up")
-    eq(#sent, 0)
-end)
-
-test("a phrase is said as its key goes down, and once", function()
-    BGWinRate_Callout(10, "down")
-    eq(#sent, 1)
-    eq(sent[1][1], "Need defense in our flag room")
-    Pass(1)
-    BGWinRate_Callout(10, "up")
-    Pass(1)
-    eq(#sent, 1)
-end)
-
-test("in another battleground nothing is sent", function()
-    world.map = 529
-    Tap(2)
-    eq(#sent, 0)
-end)
-
-test("outside a battleground nothing is sent, in a group or not", function()
-    world.instance, world.map = nil, 0
-    Tap(2)
-    eq(#sent, 0)
-end)
-
-test("with the callouts switched off a key does nothing", function()
-    opt.callouts = false
-    Tap(2)
-    eq(#sent, 0)
-end)
-
-test("with the addon switched off a key does nothing", function()
-    world.enabled = false
-    Tap(2)
-    eq(#sent, 0)
-end)
-
-test("while the game holds chat back nothing is sent", function()
-    world.locked = true
-    Tap(2)
-    eq(#sent, 0)
-end)
-
-test("what the game held back can be said as soon as it lets go", function()
-    world.locked = true
-    Tap(2)
-    world.locked = false
-    Tap(2)
-    eq(#sent, 1)
 end)
 
 --------------------------------------------------------------------------------------
@@ -499,8 +783,8 @@ end)
 test("the keys set are bound in Warsong Gulch", function()
     opt.calloutKey2, opt.calloutKey7 = "ALT-2", "F5"
     ns.UpdateCallouts()
-    eq(bound["ALT-2"], "BGWINRATE_CALLOUT2")
-    eq(bound["F5"], "BGWINRATE_CALLOUT7")
+    eq(bound["ALT-2"], "BGWinRateCallout2:LeftButton")
+    eq(bound["F5"], "BGWinRateCallout7:LeftButton")
 end)
 
 test("the keys are given back on leaving", function()
@@ -509,12 +793,13 @@ test("the keys are given back on leaving", function()
     world.instance, world.map = nil, 0
     Fire("PLAYER_ENTERING_WORLD")
     eq(bound["ALT-2"], nil)
+    eq(bound["ALT-SHIFT-2"], nil)
 end)
 
 test("keys still bound after leaving are given back at the next look, whatever the game told", function()
     opt.calloutKey2, opt.calloutPad = "ALT-2", false
     ns.UpdateCallouts()
-    eq(bound["ALT-2"], "BGWINRATE_CALLOUT2")
+    eq(bound["ALT-2"], "BGWinRateCallout2:LeftButton")
     world.instance, world.map = nil, 0
     Tick()
     eq(bound["ALT-2"], nil)
@@ -534,26 +819,29 @@ test("a key changed takes the place of the old one", function()
     opt.calloutKey2 = "F6"
     ns.UpdateCallouts()
     eq(bound["ALT-2"], nil)
-    eq(bound["F6"], "BGWINRATE_CALLOUT2")
+    eq(bound["ALT-SHIFT-2"], nil)
+    eq(bound["F6"], "BGWinRateCallout2:LeftButton")
 end)
 
-test("in combat the keys wait for its end", function()
+test("in a fight the keys wait for its end", function()
     world.combat = true
     opt.calloutKey1 = "F5"
     ns.UpdateCallouts()
     eq(bound["F5"], nil)
-    world.combat = false
-    Fire("PLAYER_REGEN_ENABLED")
-    eq(bound["F5"], "BGWINRATE_CALLOUT1")
+    eq(#blocked, 0)
+    Peace()
+    eq(bound["F5"], "BGWinRateCallout1:LeftButton")
 end)
 
 test("while the settings show the keys they work anywhere, and nothing is sent", function()
     world.instance, world.map = nil, 0
     opt.calloutKey2 = "ALT-2"
+    local sample = ns.CalloutPad(UIParent)
     ns.TryCallouts(true)
-    eq(bound["ALT-2"], "BGWINRATE_CALLOUT2")
-    Tap(2)
+    eq(bound["ALT-2"], "BGWinRateCallout2:LeftButton")
+    Key("ALT-2")
     eq(#sent, 0)
+    eq(sample.strip.text, "Not sent here: EFC: our ramp")
     ns.TryCallouts(false)
     eq(bound["ALT-2"], nil)
 end)
@@ -562,18 +850,18 @@ test("keys the game refused as a fight began are set after it", function()
     opt.calloutKey1 = "F5"
     refuse = function()
         world.combat = true
-        ns.CalloutBlocked("SetOverrideBinding()")
+        ns.CalloutBlocked("SetOverrideBindingClick()")
     end
     ns.UpdateCallouts()
     eq(bound["F5"], nil)
-    refuse, world.combat = nil, false
-    Fire("PLAYER_REGEN_ENABLED")
-    eq(bound["F5"], "BGWINRATE_CALLOUT1")
+    refuse = nil
+    Peace()
+    eq(bound["F5"], "BGWinRateCallout1:LeftButton")
 end)
 
 test("keys the game refuses outside a fight are not asked for again", function()
     opt.calloutKey1 = "F5"
-    refuse = function() ns.CalloutBlocked("SetOverrideBinding()") end
+    refuse = function() ns.CalloutBlocked("SetOverrideBindingClick()") end
     ns.UpdateCallouts()
     local before = asked
     ns.UpdateCallouts()
@@ -584,60 +872,42 @@ end)
 -- The pad
 --------------------------------------------------------------------------------------
 
-test("a click on a place tells of their carrier, a right click of ours", function()
-    local pad = ns.CalloutPad(UIParent)
-    Click(pad.slots[2])
-    Click(pad.slots[2], "RightButton")
-    eq(#sent, 2)
-    eq(sent[1][1], "EFC: our ramp")
-    eq(sent[2][1], "Our FC going our ramp - escort")
-end)
-
-test("a click on a phrase says it", function()
-    local pad = ns.CalloutPad(UIParent)
-    Click(pad.slots[10])
-    eq(sent[1][1], "Need defense in our flag room")
-end)
-
 test("the pad shows what was said, and then its hint again", function()
-    local pad = ns.CalloutPad(UIParent)
+    local pad = Screen()
     local hint = pad.strip.text
-    Click(pad.slots[2])
+    Press(pad.slots[2])
     eq(pad.strip.text, "EFC: our ramp")
     Pass(4)
     eq(pad.strip.text, hint)
 end)
 
-test("the pad shows why nothing was said", function()
-    local pad = ns.CalloutPad(UIParent)
-    Click(pad.slots[7])
-    eq(pad.strip.text, "No enemy healer is known yet")
+test("the pad shows what the game sent, not what the addon would say now", function()
+    match.theirs = "ada stone"
+    local pad = Screen()
+    Fight()
+    Press(pad.slots[2])
+    eq(pad.strip.text, "EFC: our ramp")
 end)
 
-test("outside Warsong Gulch the pad shows what would be said", function()
-    world.instance, world.map = nil, 0
-    local pad = ns.CalloutPad(UIParent)
-    Click(pad.slots[2])
+test("the sample of the settings sends nothing, in a match either: it shows the words", function()
+    local sample = ns.CalloutPad(UIParent)
+    Click(sample.slots[2])
+    Click(sample.slots[2], "RightButton")
     eq(#sent, 0)
-    eq(pad.strip.text, "Not sent here: EFC: our ramp")
+    eq(sample.strip.text, "Not sent here: Our FC going our ramp - escort")
 end)
 
-test("a message the game forbade is told of on the pad, and can be said again at once", function()
-    local pad = ns.CalloutPad(UIParent)
-    Tap(2)
-    ns.CalloutBlocked("SendChatMessage()")
-    eq(pad.strip.text, "The game did not take the message")
-    Tap(2)
-    eq(#sent, 2)
+test("the sample of the settings shows why a button says nothing", function()
+    local sample = ns.CalloutPad(UIParent)
+    Click(sample.slots[7])
+    eq(sample.strip.text, "No enemy healer is known yet")
 end)
 
-test("a key the game never told of letting go does not stay lit", function()
-    local pad = ns.CalloutPad(UIParent)
-    local button = pad.slots[2]
-    BGWinRate_Callout(2, "down")
-    eq(type(button.scripts.OnUpdate), "function")
-    button.scripts.OnUpdate(button, 5)
-    eq(button.scripts.OnUpdate, nil)
+test("the sample of the settings is of the addon's own making: the settings open and close in a fight", function()
+    local sample = ns.CalloutPad(UIParent)
+    eq(rawget(sample, "protected"), nil)
+    eq(rawget(sample.slots[2], "protected"), nil)
+    eq(rawget(sample.switch, "protected"), nil)
 end)
 
 test("the pad tells how it is clicked; with a key set for a place, how the key is pressed", function()
@@ -649,12 +919,12 @@ test("the pad tells how it is clicked; with a key set for a place, how the key i
     eq(pad.strip.text, "Click: their carrier is there. Right-click: ours goes there.")
     opt.calloutKey2 = "F5"
     pad.Sync()
-    eq(pad.strip.text, "Tap: their carrier is there. Hold: ours goes there.")
+    eq(pad.strip.text, "Key: their carrier is there. Shift and the key: ours goes there.")
 end)
 
 test("what was just said stays on the pad when the keys are looked at again", function()
-    local pad = ns.CalloutPad(UIParent)
-    Click(pad.slots[2])
+    local pad = Screen()
+    Press(pad.slots[2])
     pad.Sync()
     eq(pad.strip.text, "EFC: our ramp")
 end)
@@ -682,7 +952,18 @@ test("pointing at a place shows both things its button says", function()
     match.theirs, match.board.tunnelrat = "tunnelrat", { name = "Tunnelrat", class = "DRUID", side = 1 }
     local pad = ns.CalloutPad(UIParent)
     local lines = Pointed(pad.slots[2])
+    eq(lines[1], "Click, or the key")
     eq(lines[2], "EFC Tunnelrat (Druid): our ramp")
+    eq(lines[3], "Right-click, or Shift and the key")
+    eq(lines[4], "Our FC going our ramp - escort")
+end)
+
+test("pointing at a place of the pad in a fight shows the words as the game will send them", function()
+    match.theirs, match.board.tunnelrat = "tunnelrat", { name = "Tunnelrat", class = "DRUID", side = 1 }
+    local pad = Screen()
+    Fight()
+    local lines = Pointed(pad.slots[2])
+    eq(lines[2], "EFC: our ramp")
     eq(lines[4], "Our FC going our ramp - escort")
 end)
 
@@ -711,8 +992,7 @@ test("pointing at a button tells its key, or where one is set", function()
 end)
 
 test("the pad on the screen is shown in Warsong Gulch, unless switched off", function()
-    ns.UpdateCallouts()
-    local pad = Named("BGWinRateCallouts")
+    local pad = Screen()
     eq(pad.shown, true)
     opt.calloutPad = false
     ns.UpdateCallouts()
@@ -725,23 +1005,56 @@ test("the pad on the screen is shown in Warsong Gulch, unless switched off", fun
     eq(pad.shown, false)
 end)
 
+test("with the pad switched off the keys still say their words", function()
+    opt.calloutPad, opt.calloutKey2 = false, "F2"
+    local pad = Screen()
+    eq(pad.shown, false)
+    Key("F2")
+    eq(sent[1][1], "EFC: our ramp")
+end)
+
 test("the pad stands under the team line, and in its place while that is hidden", function()
     local line = Widget()
-    ns.TeamLine = function() return line end
-    ns.UpdateCallouts()
-    local pad = Named("BGWinRateCallouts")
-    local point = pad.point
-    ns.TeamLine = function() return nil end
-    eq(point[1], "TOP")
-    eq(point[2], line)
-    eq(point[3], "BOTTOM")
+    line.x, line.top, line.bottom = 400, 300, 250
+    function ns.TeamLine() return line end
+    local pad = Screen()
+    local under = pad.point
     line.shown = false
-    ns.TeamLine = function() return line end
     ns.UpdateCallouts()
-    point = pad.point
-    ns.TeamLine = function() return nil end
-    eq(point[2], line)
+    local inPlace = pad.point
+    eq(under[1], "TOP")
+    eq(under[3], "BOTTOMLEFT")
+    eq(under[4], 400)
+    eq(under[5], 246)
+    eq(inPlace[4], 400)
+    eq(inPlace[5], 300)
+end)
+
+test("the pad is tied to the screen, never to the team line: that could then not be moved in a fight", function()
+    local line = Widget()
+    function ns.TeamLine() return line end
+    eq(Screen().point[2], UIParent)
+end)
+
+test("with no team line the pad has a place of its own", function()
+    local point = Screen().point
+    eq(point[1], "TOP")
+    eq(point[2], UIParent)
     eq(point[3], "TOP")
+end)
+
+test("a team line moved in a fight is followed after it", function()
+    local line = Widget()
+    line.x, line.top, line.bottom = 400, 300, 250
+    function ns.TeamLine() return line end
+    local pad = Screen()
+    Fight()
+    line.x = 500
+    Tick()
+    eq(pad.point[4], 400)
+    eq(#blocked, 0)
+    Peace()
+    eq(pad.point[4], 500)
 end)
 
 test("the pad on the screen shows the keys as they are set", function()
@@ -750,7 +1063,7 @@ test("the pad on the screen shows the keys as they are set", function()
     eq(Named("BGWinRateCallouts").slots[2].key.text, "A-2")
 end)
 
-test("/bgwr say tells of the keys and of who carries", function()
+test("/bgwr say tells of the keys, of what the game sends for a button, and of who carries", function()
     opt.calloutKey2 = "ALT-2"
     ns.UpdateCallouts()
     match.theirs = "tunnelrat"
@@ -763,6 +1076,7 @@ test("/bgwr say tells of the keys and of who carries", function()
     local all = table.concat(lines, "\n")
     eq(all:find("Ramp ALT-2", 1, true) ~= nil, true)
     eq(all:find("bound now: 2=ALT-2", 1, true) ~= nil, true)
+    eq(all:find("Ramp sends: /i EFC: our ramp", 1, true) ~= nil, true)
     eq(all:find("theirs tunnelrat, ours nil", 1, true) ~= nil, true)
 end)
 
@@ -856,7 +1170,7 @@ test("on the settings page the key of the switch stands first, as the switch doe
     kit.Live = kit.Add
     local ok, why = pcall(CalloutsPage().Build, Widget(), kit)
     theme.Words = Words
-    eq(ok, true, why)
+    if not ok then error(why, 0) end
     eq(words[1], "Switch base")
     eq(words[2], "Tunnel")
     eq(#words, 11)
@@ -893,33 +1207,30 @@ test("tried outside, a click sends nothing and shows the words, with the names o
     Outside()
     ns.TestCallouts(true)
     local pad = Named("BGWinRateCallouts")
-    Click(pad.slots[2])
+    Press(pad.slots[2])
     eq(pad.strip.text, "Not sent here: EFC Tunnelrat (Druid): our ramp")
-    Click(pad.slots[2], "RightButton")
+    Press(pad.slots[2], "RightButton")
     eq(pad.strip.text, "Not sent here: FC Bannerman going our ramp - escort")
-    Click(pad.slots[7])
+    Press(pad.slots[7])
     eq(pad.strip.text, "Not sent here: Enemy healers: Holybolt (Priest), Tidecaller (Shaman)")
     eq(#sent, 0)
 end)
 
-test("tried outside, the same words can be tried again at once", function()
+test("tried outside, the banner goes to the other base as in a match", function()
     Outside()
     ns.TestCallouts(true)
     local pad = Named("BGWinRateCallouts")
-    Click(pad.slots[2])
-    Click(pad.slots[3])
-    Click(pad.slots[2])
-    eq(pad.strip.text, "Not sent here: EFC Tunnelrat (Druid): our ramp")
+    Press(pad.switch)
+    Press(pad.slots[4])
+    eq(pad.strip.text, "Not sent here: EFC Tunnelrat (Druid): their roof")
 end)
 
 test("tried outside, the keys are ours, and given back when the test ends", function()
     Outside()
     opt.calloutKey2 = "ALT-2"
     ns.TestCallouts(true)
-    eq(bound["ALT-2"], "BGWINRATE_CALLOUT2")
-    BGWinRate_Callout(2, "down")
-    Pass(0.5)
-    BGWinRate_Callout(2, "up")
+    eq(bound["ALT-2"], "BGWinRateCallout2:LeftButton")
+    Key("ALT-SHIFT-2")
     eq(Named("BGWinRateCallouts").strip.text, "Not sent here: FC Bannerman going our ramp - escort")
     ns.TestCallouts(false)
     eq(bound["ALT-2"], nil)
@@ -953,7 +1264,7 @@ end)
 test("in Warsong Gulch a test changes nothing: the words are sent, with the names of the match", function()
     ns.TestCallouts(true)
     local pad = Named("BGWinRateCallouts")
-    Click(pad.slots[2])
+    Press(pad.slots[2])
     eq(#sent, 1)
     eq(sent[1][1], "EFC: our ramp")
     eq(pad.close.shown, false)
@@ -980,10 +1291,7 @@ end)
 -- The addon as it is then: everything but Callouts.lua
 local function WithoutCallouts()
     local bare = {}
-    for _, name in ipairs({ "ROLES", "Plain", "Call", "Say", "UnitKey", "InBattleground", "MapID", "MapName", "IsEnabled",
-        "Roster", "BoardInfo", "Opponent", "IsHealer", "FlagCarriers", "TeamLine" }) do
-        bare[name] = ns[name]
-    end
+    for _, name in ipairs(OTHERS) do bare[name] = ns[name] end
     function bare.UpdateTeams() end
     function bare.RefreshAll() end
     for _, file in ipairs({ "Locales/Locales.lua", "Theme.lua", "Pages.lua", "Options.lua" }) do
@@ -1002,6 +1310,56 @@ test("without the callouts' file the settings are brought up to date all the sam
     local bare = WithoutCallouts()
     bare.InitOptions({ minimap = false })
     bare.SyncOptions()
+end)
+
+--------------------------------------------------------------------------------------
+-- The pad is made of the game's own buttons: when the game lets it be
+--------------------------------------------------------------------------------------
+
+-- Another copy of the addon, as after the game was started: it has made no pad yet.
+-- The second value takes it out of the game again.
+local function Fresh()
+    local copy = {}
+    for _, name in ipairs(OTHERS) do copy[name] = ns[name] end
+    local firstFrame, firstTicker = #frames + 1, #tickers + 1
+    for _, file in ipairs({ "Locales/Locales.lua", "Theme.lua", "Callouts.lua" }) do
+        assert(loadfile(file))("BGWinRate", copy)
+    end
+    return copy, function()
+        for i = #frames, firstFrame, -1 do frames[i].events = {} end
+        for i = #tickers, firstTicker, -1 do tickers[i] = nil end
+    end
+end
+
+test("a pad first wanted in a fight is made after it", function()
+    local copy, Gone = Fresh()
+    local before = Count("BGWinRateCallouts")
+    world.combat = true
+    copy.InitCallouts(opt)
+    local during, forbidden = Count("BGWinRateCallouts"), #blocked
+    Peace()
+    local after = Count("BGWinRateCallouts")
+    Gone()
+    eq(during, before)
+    eq(forbidden, 0)
+    eq(after, before + 1)
+end)
+
+test("a pad the game does not let be made is told of once, and nothing else breaks", function()
+    local copy, Gone = Fresh()
+    local said = {}
+    function copy.Say(text, ...) said[#said + 1] = text:format(...) end
+    world.noSecure = true
+    local ok, why = pcall(function()
+        copy.InitCallouts(opt)
+        copy.UpdateCallouts()
+        copy.SetCalloutSide("theirs")
+        copy.TestCallouts(true)
+    end)
+    world.noSecure = nil
+    Gone()
+    if not ok then error(why, 0) end
+    eq(#said, 1)
 end)
 
 print(("%d tests, %d failed"):format(ran, failed))
