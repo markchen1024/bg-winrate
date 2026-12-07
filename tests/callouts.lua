@@ -30,7 +30,7 @@ do
     function methods.IsShown(self) return self.shown end
     function methods.IsVisible(self) return self.shown end
     function methods.SetFont() return true end
-    function methods.SetTexture() return true end
+    function methods.SetTexture(self, file) self.texture = file return true end
     function methods.GetCenter() return 100, 100 end
     function methods.EnableKeyboard(self, on) self.keyboard = on and true or false end
     function methods.SetPoint(self, ...) self.point = { ... } end
@@ -102,7 +102,7 @@ function IsInInstance() return world.instance ~= nil, world.instance end
 function GetInstanceInfo() return "A battleground", world.instance, 0, "", 10, 0, false, world.map end
 function IsInGroup() return world.group end
 function InCombatLockdown() return world.combat end
-function UnitFactionGroup() return "Horde" end
+function UnitFactionGroup() return world.faction or "Horde" end
 function IsAltKeyDown() return keysDown.alt or false end
 function IsControlKeyDown() return keysDown.ctrl or false end
 function IsShiftKeyDown() return keysDown.shift or false end
@@ -315,21 +315,44 @@ test("the phrases do not change with the base", function()
     eq(ns.CalloutText(10), "Need defense in our flag room")
 end)
 
-test("a click on a base on the pad makes the places below of that base", function()
+test("a click on the switch makes the places of the other base, a second click of ours again", function()
     local pad = ns.CalloutPad(UIParent)
-    Click(pad.tabs.theirs)
+    Click(pad.switch)
     Click(pad.slots[4])
     eq(sent[1][1], "EFC: their roof")
-    Click(pad.tabs.ours)
+    Click(pad.switch)
     Click(pad.slots[4])
     eq(sent[2][1], "EFC: our roof")
 end)
 
 test("every pad shows the base chosen on any of them", function()
     local one, other = ns.CalloutPad(UIParent), ns.CalloutPad(UIParent)
-    Click(one.tabs.theirs)
-    eq(other.tabs.theirs.chosen, true)
-    eq(other.tabs.ours.chosen, false)
+    Click(one.switch)
+    eq(other.switch.label.text, "Theirs")
+end)
+
+test("the switch shows the banner of the faction whose base is chosen: for the Horde its own red one first", function()
+    local pad = ns.CalloutPad(UIParent)
+    eq(pad.switch.icon.texture, "Interface\\Icons\\INV_BannerPVP_01")
+    eq(pad.switch.label.text, "Ours")
+    Click(pad.switch)
+    eq(pad.switch.icon.texture, "Interface\\Icons\\INV_BannerPVP_02")
+    eq(pad.switch.label.text, "Theirs")
+end)
+
+test("for a player of the Alliance the banners are the other way round", function()
+    world.faction = "Alliance"
+    local pad = ns.CalloutPad(UIParent)
+    eq(pad.switch.icon.texture, "Interface\\Icons\\INV_BannerPVP_02")
+    Click(pad.switch)
+    eq(pad.switch.icon.texture, "Interface\\Icons\\INV_BannerPVP_01")
+end)
+
+test("the key of the switch changes the banner as a click does", function()
+    local pad = ns.CalloutPad(UIParent)
+    BGWinRate_Callout(11, "down")
+    eq(pad.switch.icon.texture, "Interface\\Icons\\INV_BannerPVP_02")
+    eq(pad.switch.label.text, "Theirs")
 end)
 
 test("the key of the switch goes to the other base, each time it goes down", function()
@@ -349,7 +372,7 @@ test("the key of the switch can be set and is bound like the others", function()
     eq(bound["F9"], "BGWINRATE_CALLOUT11")
     local pad = ns.CalloutPad(UIParent)
     pad.Sync()
-    eq(pad.tabs.key.text, "F9")
+    eq(pad.switch.key.text, "F9")
 end)
 
 test("after a switch by key the places are of the other base", function()
@@ -669,6 +692,16 @@ test("pointing at a phrase shows what it would say, or why it says nothing", fun
     eq(Pointed(pad.slots[10])[1], "Need defense in our flag room")
 end)
 
+test("pointing at the switch tells what it does, and its key or where one is set", function()
+    local pad = ns.CalloutPad(UIParent)
+    local lines = Pointed(pad.switch)
+    eq(lines[1], "The places are of this base. Click for the other.")
+    eq(lines[#lines], "No key yet. /bgwr options, Callouts")
+    opt.calloutKey11 = "F9"
+    lines = Pointed(pad.switch)
+    eq(lines[#lines], "Key: F9")
+end)
+
 test("pointing at a button tells its key, or where one is set", function()
     opt.calloutKey2 = "ALT-2"
     local pad = ns.CalloutPad(UIParent)
@@ -809,6 +842,24 @@ test("the settings have a page for the callouts, and it can be built", function(
     kit.Live = kit.Add
     page.Build(Widget(), kit)
     for _, widget in ipairs(widgets) do widget.Sync() end
+end)
+
+test("on the settings page the key of the switch stands first, as the switch does on the pad", function()
+    local theme, words = ns.Theme, {}
+    local Words = theme.Words
+    theme.Words = function(row, label, ...)
+        words[#words + 1] = label
+        return Words(row, label, ...)
+    end
+    local kit = { width = 720, opt = opt, Changed = function() end }
+    function kit.Add(widget) return widget end
+    kit.Live = kit.Add
+    local ok, why = pcall(CalloutsPage().Build, Widget(), kit)
+    theme.Words = Words
+    eq(ok, true, why)
+    eq(words[1], "Switch base")
+    eq(words[2], "Tunnel")
+    eq(#words, 11)
 end)
 
 test("a key given to a second button is taken from the first", function()

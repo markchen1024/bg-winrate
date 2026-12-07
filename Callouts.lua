@@ -5,9 +5,10 @@
 -- go, or a right click, tells where ours goes. Four more buttons say a whole phrase.
 -- Who carries is known from Marks.lua, so the words name them.
 --
--- Both bases have a tunnel, a ramp, a graveyard, a roof and a flag room. Over the places
--- the pad has the two bases to choose from, and a key goes from one to the other: the
--- places are of the base chosen, in its colour, and the words say whose it is.
+-- Both bases have a tunnel, a ramp, a graveyard, a roof and a flag room. Beside the
+-- places the pad has the banner of the faction whose base they are of: a click on it, or
+-- its key, goes to the other base. The places wear that colour, and the words say whose
+-- the place is.
 --
 -- The keys are set in the settings and are bound while we are in Warsong Gulch only,
 -- over whatever they do elsewhere. Bindings.xml offers the same commands to the game's
@@ -39,7 +40,7 @@ local PHRASES = { L["Healers"], L["FC help"], L["Kill EFC"], L["Need D"] }
 local BUTTONS = #PLACES + #PHRASES        -- a button and a key each: the places, then the phrases
 local SWITCH = BUTTONS + 1                -- and a key that goes from one base to the other
 local SLOTS = SWITCH
-ns.CALLOUT_SLOTS = SLOTS
+ns.CALLOUT_SLOTS, ns.CALLOUT_SWITCH = SLOTS, SWITCH
 
 local opt
 local pads = {}                -- the pad on the screen and the one in the settings
@@ -314,9 +315,11 @@ function ns.TestingCallouts() return testing end
 --------------------------------------------------------------------------------------
 
 local WIDTH, EDGE, GAP = 380, 6, 4
-local TAB_HEIGHT, PLACE_HEIGHT, PHRASE_HEIGHT, STRIP = 18, 34, 24, 20
-local HEIGHT = EDGE + TAB_HEIGHT + GAP + PLACE_HEIGHT + GAP + PHRASE_HEIGHT + STRIP + 2
+local PLACE_HEIGHT, PHRASE_HEIGHT, STRIP = 34, 24, 20
+local HEIGHT = EDGE + PLACE_HEIGHT + GAP + PHRASE_HEIGHT + STRIP + 2
+local SWITCH_WIDTH = 44        -- of the banner beside the buttons
 local SIDE = { Horde = C.red, Alliance = C.blue }
+local BANNER = { [C.red] = "Interface\\Icons\\INV_BannerPVP_01", [C.blue] = "Interface\\Icons\\INV_BannerPVP_02" }
 
 -- The colours of the other team and of ours
 local function Colours()
@@ -437,62 +440,89 @@ local function PadButton(parent, slot, width, height)
     return button
 end
 
+-- Beside the places: the banner of the faction whose base they are of now, red for the
+-- Horde and blue for the Alliance. A click goes to the other base, as its key does.
+local function SwitchButton(parent, height)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(SWITCH_WIDTH, height)
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    T.Gradient(button, "BACKGROUND", 1, "VERTICAL", C.card, 1, C.lift, 1):SetAllPoints(button)
+    local wash = T.Solid(button, C.gold, "BACKGROUND", 2, 0.25)
+    wash:SetAllPoints(button)
+    local border = T.Border(button, C.raised)
+    T.Sheen(button, 0.10)
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    button.icon:SetSize(30, 30)
+    button.icon:SetPoint("TOP", 0, -5)
+    button.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    button.label = T.Text(button, 11, C.text, true, "CENTER")
+    button.label:SetPoint("TOP", button.icon, "BOTTOM", 0, -3)
+    button.key = T.Text(button, 9, C.faint, false, "CENTER")
+    button.key:SetPoint("BOTTOM", 0, 3)
+
+    local over, shade = false, C.raised
+    local function Edge()
+        border.Color(over and C.text or shade)
+    end
+    local function Tip()
+        -- Under the pad, as that of the other buttons
+        GameTooltip:SetOwner(parent, "ANCHOR_BOTTOM", 0, -2)
+        GameTooltip:SetText(side == "theirs" and L["Their base"] or L["Our base"], shade[1], shade[2], shade[3])
+        GameTooltip:AddLine(L["The places are of this base. Click for the other."], 1, 0.82, 0, true)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(Key(SWITCH) ~= "" and (L["Key: %s"]):format(Key(SWITCH)) or L["No key yet. /bgwr options, Callouts"], 0.6, 0.6, 0.6)
+        GameTooltip:Show()
+    end
+    -- The base chosen, and the colour of the faction it is of
+    function button.Side(which, color)
+        shade = color
+        button.icon:SetTexture(BANNER[color])
+        button.label:SetText(which == "theirs" and L["Theirs"] or L["Ours"])
+        wash:SetColorTexture(color[1], color[2], color[3], 0.25)
+        Edge()
+        if over then Tip() end
+    end
+    button:SetScript("OnEnter", function()
+        over = true
+        Edge()
+        Tip()
+    end)
+    button:SetScript("OnLeave", function()
+        over = false
+        Edge()
+        GameTooltip:Hide()
+    end)
+    button:SetScript("OnClick", function()
+        ns.SetCalloutSide(side == "ours" and "theirs" or "ours")
+    end)
+    return button
+end
+
 -- A pad of its own each time: the one on the screen, and a sample for the settings
 function ns.CalloutPad(parent, name)
     local new = T.Panel(parent, name, WIDTH, HEIGHT)
     new.slots = {}
+    local left = EDGE + SWITCH_WIDTH + GAP         -- the buttons begin after the banner
     local function Row(first, last, y, height)
         local count = last - first + 1
-        local width = (WIDTH - 2 * EDGE - (count - 1) * GAP) / count
+        local width = (WIDTH - EDGE - left - (count - 1) * GAP) / count
         for slot = first, last do
             local button = PadButton(new, slot, width, height)
-            button:SetPoint("TOPLEFT", EDGE + (slot - first) * (width + GAP), y)
+            button:SetPoint("TOPLEFT", left + (slot - first) * (width + GAP), y)
             new.slots[slot] = button
         end
     end
-    Row(1, #PLACES, -EDGE - TAB_HEIGHT - GAP, PLACE_HEIGHT)
-    Row(#PLACES + 1, BUTTONS, -EDGE - TAB_HEIGHT - GAP - PLACE_HEIGHT - GAP, PHRASE_HEIGHT)
+    Row(1, #PLACES, -EDGE, PLACE_HEIGHT)
+    Row(#PLACES + 1, BUTTONS, -EDGE - PLACE_HEIGHT - GAP, PHRASE_HEIGHT)
 
-    -- Over the places: the base they are of, ours or theirs, to click
-    new.tabs = {}
-    local tabWidth = (WIDTH - 2 * EDGE - GAP) / 2
-    for i, which in ipairs({ "ours", "theirs" }) do
-        local tab = CreateFrame("Button", nil, new)
-        tab:SetSize(tabWidth, TAB_HEIGHT)
-        tab:SetPoint("TOPLEFT", EDGE + (i - 1) * (tabWidth + GAP), -EDGE)
-        T.Inset(tab)
-        tab.fill = T.Solid(tab, C.gold, "BACKGROUND", 3, 0.45)
-        tab.fill:SetAllPoints(tab)
-        tab.edge = T.Border(tab, C.raised)
-        tab.label = T.Text(tab, 11, C.faint, true, "CENTER")
-        tab.label:SetPoint("CENTER")
-        tab.label:SetText(which == "ours" and L["Our base"] or L["Their base"])
-        tab:SetScript("OnClick", function() ns.SetCalloutSide(which) end)
-        tab:SetScript("OnEnter", function()
-            GameTooltip:SetOwner(new, "ANCHOR_BOTTOM", 0, -2)
-            GameTooltip:SetText(which == "ours" and L["Our base"] or L["Their base"], 1, 1, 1)
-            GameTooltip:AddLine(L["The places below are of this base"], 1, 0.82, 0, true)
-            if Key(SWITCH) ~= "" then GameTooltip:AddLine((L["Key: %s"]):format(Key(SWITCH)), 0.6, 0.6, 0.6) end
-            GameTooltip:Show()
-        end)
-        tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        new.tabs[which] = tab
-    end
-    -- The key that goes from one base to the other, small, at the end of the bar
-    new.tabs.key = T.Text(new.tabs.theirs, 9, C.faint, false, "RIGHT")
-    new.tabs.key:SetPoint("RIGHT", -4, 0)
-    -- The base chosen is lit in its colour, and the places wear it
+    new.switch = SwitchButton(new, PLACE_HEIGHT + GAP + PHRASE_HEIGHT)
+    new.switch:SetPoint("TOPLEFT", EDGE, -EDGE)
+    -- The banner is of the base chosen, and the places wear its colour
     function new.Side()
         local theirs, ours = Colours()
-        for which, color in pairs({ ours = ours, theirs = theirs }) do
-            local tab = new.tabs[which]
-            tab.chosen = which == side
-            tab.fill:SetColorTexture(color[1], color[2], color[3], 0.45)
-            tab.fill:SetShown(tab.chosen)
-            tab.edge.Color(tab.chosen and color or C.raised)
-            tab.label:SetTextColor(unpack(tab.chosen and C.text or C.faint))
-        end
-        for slot = 1, #PLACES do new.slots[slot].Tint(side == "theirs" and theirs or ours) end
+        local color = side == "theirs" and theirs or ours
+        new.switch.Side(side, color)
+        for slot = 1, #PLACES do new.slots[slot].Tint(color) end
     end
 
     -- Under the buttons: how they are used, and for a moment what was just said
@@ -534,7 +564,7 @@ function ns.CalloutPad(parent, name)
     end
     function new.Sync()
         for slot, button in ipairs(new.slots) do button.key:SetText(Short(Key(slot))) end
-        new.tabs.key:SetText(Short(Key(SWITCH)))
+        new.switch.key:SetText(Short(Key(SWITCH)))
         new.Side()
         if quiet then strip:SetText(Hint()) end
     end
