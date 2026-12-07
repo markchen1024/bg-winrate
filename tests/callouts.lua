@@ -163,6 +163,7 @@ local function Reset()
     for key in pairs(opt) do opt[key] = nil end
     opt.callouts, opt.calloutPad = true, true
     for slot = 1, SLOTS do opt["calloutKey" .. slot] = "" end
+    if ns.TestCallouts then ns.TestCallouts(false) end
     ns.UpdateCallouts()
 end
 
@@ -727,6 +728,110 @@ test("a key given to a second button is taken from the first", function()
     ns.SetCalloutKey(2, "F5")
     eq(opt.calloutKey1, "")
     eq(opt.calloutKey2, "F5")
+end)
+
+--------------------------------------------------------------------------------------
+-- The pad tried on the screen, outside a battleground
+--------------------------------------------------------------------------------------
+
+local function Outside()
+    world.instance, world.map = nil, 0
+    ns.UpdateCallouts()
+end
+
+test("the pad can be tried on the screen outside a battleground", function()
+    Outside()
+    ns.TestCallouts(true)
+    local pad = Named("BGWinRateCallouts")
+    eq(pad.shown, true)
+    eq(ns.TestingCallouts(), true)
+    ns.TestCallouts(false)
+    eq(pad.shown, false)
+    eq(ns.TestingCallouts(), false)
+end)
+
+test("tried outside, a click sends nothing and shows the words, with the names of a sample match", function()
+    Outside()
+    ns.TestCallouts(true)
+    local pad = Named("BGWinRateCallouts")
+    Click(pad.slots[2])
+    eq(pad.strip.text, "Not sent here: EFC Tunnelrat (Druid): Ramp")
+    Click(pad.slots[2], "RightButton")
+    eq(pad.strip.text, "Not sent here: FC Bannerman going Ramp - escort")
+    Click(pad.slots[7])
+    eq(pad.strip.text, "Not sent here: Enemy healers: Holybolt (Priest), Tidecaller (Shaman)")
+    eq(#sent, 0)
+end)
+
+test("tried outside, the same words can be tried again at once", function()
+    Outside()
+    ns.TestCallouts(true)
+    local pad = Named("BGWinRateCallouts")
+    Click(pad.slots[2])
+    Click(pad.slots[3])
+    Click(pad.slots[2])
+    eq(pad.strip.text, "Not sent here: EFC Tunnelrat (Druid): Ramp")
+end)
+
+test("tried outside, the keys are ours, and given back when the test ends", function()
+    Outside()
+    opt.calloutKey2 = "ALT-2"
+    ns.TestCallouts(true)
+    eq(bound["ALT-2"], "BGWINRATE_CALLOUT2")
+    BGWinRate_Callout(2, "down")
+    Pass(0.5)
+    BGWinRate_Callout(2, "up")
+    eq(Named("BGWinRateCallouts").strip.text, "Not sent here: FC Bannerman going Ramp - escort")
+    ns.TestCallouts(false)
+    eq(bound["ALT-2"], nil)
+end)
+
+test("the pad is tried even when it is switched off for matches", function()
+    Outside()
+    opt.callouts, opt.calloutPad = false, false
+    ns.TestCallouts(true)
+    eq(Named("BGWinRateCallouts").shown, true)
+end)
+
+test("the pad tried has a button beside it that ends the test", function()
+    Outside()
+    ns.TestCallouts(true)
+    local pad = Named("BGWinRateCallouts")
+    eq(pad.close.shown, true)
+    Click(pad.close)
+    eq(ns.TestingCallouts(), false)
+    eq(pad.shown, false)
+end)
+
+test("the test ends at the next loading screen", function()
+    Outside()
+    ns.TestCallouts(true)
+    Fire("PLAYER_ENTERING_WORLD")
+    eq(ns.TestingCallouts(), false)
+    eq(Named("BGWinRateCallouts").shown, false)
+end)
+
+test("in Warsong Gulch a test changes nothing: the words are sent, with the names of the match", function()
+    ns.TestCallouts(true)
+    local pad = Named("BGWinRateCallouts")
+    Click(pad.slots[2])
+    eq(#sent, 1)
+    eq(sent[1][1], "EFC: Ramp")
+    eq(pad.close.shown, false)
+end)
+
+test("the settings page has a button that puts the pad on the screen, and takes it off again", function()
+    Outside()
+    local page = Widget()
+    local kit = { width = 720, opt = opt, Changed = function() end }
+    function kit.Add(widget) return widget end
+    kit.Live = kit.Add
+    CalloutsPage().Build(page, kit)
+    Click(page.try)
+    eq(ns.TestingCallouts(), true)
+    eq(Named("BGWinRateCallouts").shown, true)
+    Click(page.try)
+    eq(ns.TestingCallouts(), false)
 end)
 
 --------------------------------------------------------------------------------------

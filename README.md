@@ -48,6 +48,8 @@ Pointing at a side lists its players, with role, talents, win rate and games:
 
 Each button can have a key, set on the Callouts page of the window: tap it for the enemy carrier, hold it for ours. The keys are taken only while you are in Warsong Gulch, and do what they always did everywhere else. Nothing is said by itself: one press, one message, and the same message not twice within five seconds.
 
+To try the pad without a match, the button beside its picture on the Callouts page, or `/bgwr say test`, puts it on the screen wherever you are, with its keys and with the names of a sample match. Nothing is sent then: the pad shows what would be said. The test ends by the same button, by the one beside the pad, or at the next loading screen.
+
 **Players met.** Games played with and against a player, in chat once when a match starts and in the tooltip.
 
 ## The window
@@ -77,6 +79,7 @@ The matches you played, with the win rate and the healers of both teams, and how
 | `/bgwr mark` | the healer icon on every nameplate for 20 seconds, to see it |
 | `/bgwr flag` | who carries a flag, and what the battleground said lately |
 | `/bgwr say` | what the callouts find: the keys set, who carries, whether chat is open |
+| `/bgwr say test` | the callout pad on the screen wherever you are, to try it; again to take it off |
 | `/bgwr plates` | friendly nameplates on, or back to how they were |
 | `/bgwr clear` | clear the stored win rates |
 

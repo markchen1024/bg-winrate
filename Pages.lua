@@ -1103,6 +1103,20 @@ local function BuildCallouts(page, kit)
     local sample = ns.CalloutPad(stage)
     sample:SetPoint("CENTER")
     kit.Add(sample)
+    -- Beside it: the pad itself on the screen, here and now, to be tried without a match
+    local try
+    local function Label()
+        try.SetLabel(ns.TestingCallouts() and L["End the test"] or L["Try it on the screen"])
+    end
+    try = T.Button(stage, 150, "", function()
+        ns.TestCallouts(not ns.TestingCallouts())
+        Label()
+    end)
+    try:SetPoint("RIGHT", -10, 0)
+    Label()
+    page.try = try
+    -- The test also ends by the button beside the pad, by /bgwr say test, by a loading screen
+    kit.Live({ Sync = Label })
     local legend = T.Text(page, 12, C.dim)
     legend:SetPoint("TOPLEFT", 0, -20 - STAGE - 8)
     legend:SetWidth(kit.width)

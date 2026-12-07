@@ -1060,9 +1060,12 @@ SlashCmdList.BGWINRATE = function(msg)
         return ns.Board()
     elseif msg == "flag" then
         return ns.Flag()
-    elseif msg == "say" then
+    elseif msg == "say" or msg == "say test" then
         if not ns.CalloutStatus then return Say("the callouts are not loaded: quit the game and start it again") end
-        return ns.CalloutStatus()
+        if msg == "say" then return ns.CalloutStatus() end
+        ns.TestCallouts(not ns.TestingCallouts())
+        return Say(ns.TestingCallouts() and "the callout pad is on the screen to be tried: nothing is sent. /bgwr say test again takes it off"
+            or "the callout pad is off the screen again")
     elseif msg == "clear" then
         ns.Clear()
         return Say("cleared")

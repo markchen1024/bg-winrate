@@ -5,6 +5,7 @@
 - Quick callouts in Warsong Gulch: a pad under the team line with a button for each of six places (tunnel, ramp, graveyard, roof, flag room, middle). A click tells the battleground chat where the enemy flag carrier is, a right click where ours goes; the carrier is named when known, the enemy with their class. Four more buttons say a sentence: the enemy healers by name, our carrier needs help, kill their carrier, defend the flag room
 - Each button can have a key, set on the new Callouts page of the settings: tap for the enemy carrier, hold for ours. The keys are taken in Warsong Gulch only. The game's own key bindings have them too, under BG WinRate
 - The same message is not sent twice within five seconds, and nothing is sent outside Warsong Gulch: there the pad of the settings page shows what would be said
+- The pad can be tried without a match: a button on the Callouts page, or `/bgwr say test`, puts it on the screen wherever you are, with its keys and the names of a sample match. Nothing is sent then
 - The callouts speak English, 简体中文 and 繁體中文; the other languages get the English words for now
 - `/bgwr say` tells what the callouts find: the keys set, who carries, whether the game lets chat through
 

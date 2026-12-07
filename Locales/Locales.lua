@@ -233,6 +233,8 @@ local KEYS = {
     "No key yet. /bgwr options, Callouts",
     "Click: their carrier is there. Right-click: ours goes there.",
     "Tap: their carrier is there. Hold: ours goes there.",
+    "Try it on the screen",
+    "End the test",
 }
 ns.LOCALE_KEYS = KEYS
 

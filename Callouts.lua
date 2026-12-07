@@ -10,7 +10,12 @@
 -- own key bindings. Every message is sent from the key or the click itself, never
 -- from a timer: the game may ask for that.
 --
--- /bgwr say      what the callouts find here, to look at
+-- Outside a battleground the pad can be tried: a button on the Callouts page of the
+-- settings, or /bgwr say test, puts it on the screen with its keys and with the names
+-- of a sample match. Nothing is sent then; the pad shows what would be.
+--
+-- /bgwr say        what the callouts find here, to look at
+-- /bgwr say test   the pad on the screen wherever we are, or off it again
 
 local _, ns = ...
 local L = ns.L
@@ -32,11 +37,18 @@ local opt
 local pads = {}                -- the pad on the screen and the one in the settings
 local pad                      -- of them, the one on the screen
 local trying = false           -- the settings show the keys: they work there, to be tried
+local testing = false          -- the pad is tried on the screen, wherever we are
 local seen = { down = 0, up = 0 }      -- keys of ours the game told of, for /bgwr say
 local doing                    -- what the game was asked for last: "say" or "keys"
 local binder = CreateFrame("Frame")
 local boundAs = ""             -- the keys bound now, as one text; nil when not known
 local refused = false          -- the game lets this addon set no keys: said once
+
+-- Who carries and who heals while the pad is tried, for words as long as those of a match
+local SAMPLE = {
+    theirs = { name = "Tunnelrat", class = "DRUID" }, ours = { name = "Bannerman", class = "WARRIOR" },
+    healers = { { name = "Holybolt", class = "PRIEST" }, { name = "Tidecaller", class = "SHAMAN" } },
+}
 
 function ns.CalloutName(slot)
     return PLACES[slot] or PHRASES[slot - #PLACES]
@@ -44,6 +56,20 @@ end
 
 local function Key(slot)
     return opt["calloutKey" .. slot] or ""
+end
+
+local function InGulch()
+    return ns.InBattleground() and ns.Plain((select(8, GetInstanceInfo()))) == ns.MapID("Warsong Gulch")
+end
+
+-- Are words sent now? Elsewhere they are only shown
+local function Live()
+    return opt ~= nil and opt.callouts and ns.IsEnabled() and InGulch() or false
+end
+
+-- Is the pad tried where there is no match to speak of? Then the sample stands for one
+local function Sample()
+    return testing and not InGulch()
 end
 
 --------------------------------------------------------------------------------------
@@ -54,9 +80,10 @@ local function Fill(text, values)
     return (text:gsub("{(%a+)}", values))
 end
 
--- A player as the scoreboard writes them; with the class, to find one of the other team
+-- A player as the scoreboard writes them; with the class, to find one of the other team.
+-- By their key, or one of the sample as they stand in it.
 local function Who(key, withClass)
-    local info = ns.BoardInfo(key)
+    local info = type(key) == "table" and key or ns.BoardInfo(key)
     local name = info and info.name or (key:gsub("(%S)(%S*)", function(a, b) return a:upper() .. b end))
     local class = withClass and info and info.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[info.class]
     return class and ("%s (%s)"):format(name, class) or name
@@ -65,8 +92,12 @@ end
 -- As many of them as one message takes
 local function Healers()
     local names = {}
-    for key in pairs(ns.Roster()) do
-        if ns.Opponent(key) == true and ns.IsHealer(key) then names[#names + 1] = Who(key, true) end
+    if Sample() then
+        for _, healer in ipairs(SAMPLE.healers) do names[#names + 1] = Who(healer, true) end
+    else
+        for key in pairs(ns.Roster()) do
+            if ns.Opponent(key) == true and ns.IsHealer(key) then names[#names + 1] = Who(key, true) end
+        end
     end
     if #names == 0 then return nil, L["No enemy healer is known yet"] end
     table.sort(names)
@@ -83,7 +114,8 @@ end
 -- What a button says now. Of a place: where their carrier is, or with `own` where ours
 -- goes. Else its phrase. nil and the reason when there is nothing to say.
 function ns.CalloutText(slot, own)
-    local theirs, ours = ns.FlagCarriers()
+    local theirs, ours
+    if Sample() then theirs, ours = SAMPLE.theirs, SAMPLE.ours else theirs, ours = ns.FlagCarriers() end
     local me = ours ~= nil and ours == ns.UnitKey("player")
     local place = PLACES[slot]
     if place and own then
@@ -110,15 +142,6 @@ end
 --------------------------------------------------------------------------------------
 -- Saying it
 --------------------------------------------------------------------------------------
-
-local function InGulch()
-    return ns.InBattleground() and ns.Plain((select(8, GetInstanceInfo()))) == ns.MapID("Warsong Gulch")
-end
-
--- Are words sent now? Elsewhere they are only shown
-local function Live()
-    return opt ~= nil and opt.callouts and ns.IsEnabled() and InGulch() or false
-end
 
 local lastText, lastAt
 
@@ -191,7 +214,7 @@ local held = {}                -- [slot] = when its key went down
 function BGWinRate_Callout(slot, keystate)
     local down = keystate == "down"
     seen[down and "down" or "up"] = seen[down and "down" or "up"] + 1
-    if not (Live() or trying) or not ns.CalloutName(slot) then return end
+    if not (Live() or trying or testing) or not ns.CalloutName(slot) then return end
     if slot > #PLACES then
         if down then ns.Callout(slot) end
         return
@@ -213,7 +236,7 @@ end
 -- Our keys over the game's, while the callouts are of use; the game's own again after
 local function Bind()
     local want = {}
-    if Live() or trying then
+    if Live() or trying or testing then
         for slot = 1, SLOTS do
             if Key(slot) ~= "" then want[#want + 1] = slot .. "=" .. Key(slot) end
         end
@@ -246,6 +269,15 @@ function ns.TryCallouts(on)
     trying = on and true or false
     ns.UpdateCallouts()
 end
+
+-- The pad on the screen wherever we are, with its keys, to be tried: nothing is sent
+-- outside Warsong Gulch, and inside it everything is as it always is
+function ns.TestCallouts(on)
+    testing = on and true or false
+    ns.UpdateCallouts()
+end
+
+function ns.TestingCallouts() return testing end
 
 --------------------------------------------------------------------------------------
 -- The pad
@@ -436,16 +468,20 @@ end
 function ns.UpdateCallouts()
     if not opt then return end
     Bind()
-    local show = Live() and opt.calloutPad
+    local show = Live() and opt.calloutPad or testing
     if show and not pad then
         pad = ns.CalloutPad(UIParent, "BGWinRateCallouts")
         pad:SetFrameStrata("MEDIUM")
         pad:SetClampedToScreen(true)
+        -- Beside it while it is tried: ends the test
+        pad.close = T.IconButton(pad, "Close", 22, function() ns.TestCallouts(false) end)
+        pad.close:SetPoint("TOPLEFT", pad, "TOPRIGHT", 4, 0)
     end
     if not pad then return end
     if show then
         Place()
         pad.Sync()
+        pad.close:SetShown(Sample())
     end
     pad:SetShown(show)
 end
@@ -491,8 +527,9 @@ function ns.CalloutStatus()
         opt.callouts and "on" or "off", tostring(InGulch()), tostring(Read(IsInGroup, LE_PARTY_CATEGORY_INSTANCE or 2)),
         tostring(Read(C_ChatInfo and C_ChatInfo.InChatMessagingLockdown)),
         tostring(Read(C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState, chat)))
-    ns.Say("  keys: %s; bound now: %s; seen going down %d, coming up %d",
-        #keys > 0 and table.concat(keys, ", ") or "none set", boundAs ~= "" and boundAs or "none", seen.down, seen.up)
+    ns.Say("  keys: %s; bound now: %s; seen going down %d, coming up %d%s",
+        #keys > 0 and table.concat(keys, ", ") or "none set", boundAs ~= "" and boundAs or "none", seen.down, seen.up,
+        testing and "; the pad is being tried" or "")
     ns.Say("  carriers: theirs %s, ours %s", tostring(theirs), tostring(ours))
     -- For the battlegrounds to come: can the place we stand in be read?
     local map = Read(C_Map and C_Map.GetBestMapForUnit, "player")
@@ -503,6 +540,8 @@ end
 binder:RegisterEvent("PLAYER_ENTERING_WORLD")
 binder:SetScript("OnEvent", function(self, event)
     if event == "PLAYER_REGEN_ENABLED" then self:UnregisterEvent(event) end
+    -- A test of the pad ends with the place it was begun in
+    if event == "PLAYER_ENTERING_WORLD" then testing = false end
     ns.UpdateCallouts()
 end)
 
