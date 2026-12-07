@@ -150,7 +150,7 @@ Load("Theme.lua")
 Load("Callouts.lua")
 Load("Pages.lua")
 
-local SLOTS = 10
+local SLOTS = 11
 
 -- A match of Warsong Gulch just begun, with nothing known and no key set
 local function Reset()
@@ -164,6 +164,7 @@ local function Reset()
     opt.callouts, opt.calloutPad = true, true
     for slot = 1, SLOTS do opt["calloutKey" .. slot] = "" end
     if ns.TestCallouts then ns.TestCallouts(false) end
+    if ns.SetCalloutSide then ns.SetCalloutSide("ours") end
     ns.UpdateCallouts()
 end
 
@@ -176,6 +177,10 @@ local function Tap(slot)
     BGWinRate_Callout(slot, "down")
     Pass(0.1)
     BGWinRate_Callout(slot, "up")
+end
+
+local function Click(button, which)
+    button.scripts.OnClick(button, which or "LeftButton")
 end
 
 local failed, ran = 0, 0
@@ -199,30 +204,30 @@ end
 
 test("their carrier is named, with the class", function()
     match.theirs, match.board.tunnelrat = "tunnelrat", { name = "Tunnelrat", class = "DRUID", side = 1 }
-    eq(ns.CalloutText(2), "EFC Tunnelrat (Druid): Ramp")
+    eq(ns.CalloutText(2), "EFC Tunnelrat (Druid): our ramp")
 end)
 
 test("their carrier of whom the scoreboard tells nothing is named as the news named them", function()
     match.theirs = "ada stone"
-    eq(ns.CalloutText(1), "EFC Ada Stone: Tunnel")
+    eq(ns.CalloutText(1), "EFC Ada Stone: our tunnel")
 end)
 
 test("their carrier is told of without a name when nobody is known to carry", function()
-    eq(ns.CalloutText(2), "EFC: Ramp")
+    eq(ns.CalloutText(2), "EFC: our ramp")
 end)
 
 test("our carrier is the player", function()
     match.ours = "mark"
-    eq(ns.CalloutText(1, true), "I have the flag, going Tunnel - escort me")
+    eq(ns.CalloutText(1, true), "I have the flag, going our tunnel - escort me")
 end)
 
 test("our carrier is a teammate", function()
     match.ours, match.board.bob = "bob", { name = "Bob", class = "PRIEST", side = 0 }
-    eq(ns.CalloutText(3, true), "FC Bob going GY - escort")
+    eq(ns.CalloutText(3, true), "FC Bob going our GY - escort")
 end)
 
 test("our carrier is told of without a name when nobody is known to carry", function()
-    eq(ns.CalloutText(6, true), "Our FC going Mid - escort")
+    eq(ns.CalloutText(6, true), "Our FC going mid - escort")
 end)
 
 test("the healers of the other team are listed by name, with the class", function()
@@ -279,6 +284,93 @@ test("the flag room needs defenders", function()
 end)
 
 --------------------------------------------------------------------------------------
+-- Whose base a place is of: both have a tunnel, a ramp, a graveyard, a roof, a flag room
+--------------------------------------------------------------------------------------
+
+test("a place is of our base until the pad is switched to theirs", function()
+    eq(ns.CalloutSide(), "ours")
+    eq(ns.CalloutText(4), "EFC: our roof")
+    ns.SetCalloutSide("theirs")
+    eq(ns.CalloutSide(), "theirs")
+    eq(ns.CalloutText(4), "EFC: their roof")
+    eq(ns.CalloutText(5), "EFC: their FR")
+end)
+
+test("where our carrier goes is told with the base as well", function()
+    match.ours, match.board.bob = "bob", { name = "Bob", class = "PRIEST", side = 0 }
+    ns.SetCalloutSide("theirs")
+    eq(ns.CalloutText(1, true), "FC Bob going their tunnel - escort")
+    ns.SetCalloutSide("ours")
+    eq(ns.CalloutText(4, true), "FC Bob going our roof - escort")
+end)
+
+test("the middle is of neither base", function()
+    eq(ns.CalloutText(6), "EFC: mid")
+    ns.SetCalloutSide("theirs")
+    eq(ns.CalloutText(6), "EFC: mid")
+end)
+
+test("the phrases do not change with the base", function()
+    ns.SetCalloutSide("theirs")
+    eq(ns.CalloutText(10), "Need defense in our flag room")
+end)
+
+test("a click on a base on the pad makes the places below of that base", function()
+    local pad = ns.CalloutPad(UIParent)
+    Click(pad.tabs.theirs)
+    Click(pad.slots[4])
+    eq(sent[1][1], "EFC: their roof")
+    Click(pad.tabs.ours)
+    Click(pad.slots[4])
+    eq(sent[2][1], "EFC: our roof")
+end)
+
+test("every pad shows the base chosen on any of them", function()
+    local one, other = ns.CalloutPad(UIParent), ns.CalloutPad(UIParent)
+    Click(one.tabs.theirs)
+    eq(other.tabs.theirs.chosen, true)
+    eq(other.tabs.ours.chosen, false)
+end)
+
+test("the key of the switch goes to the other base, each time it goes down", function()
+    BGWinRate_Callout(11, "down")
+    eq(ns.CalloutSide(), "theirs")
+    BGWinRate_Callout(11, "up")
+    eq(ns.CalloutSide(), "theirs")
+    BGWinRate_Callout(11, "down")
+    BGWinRate_Callout(11, "up")
+    eq(ns.CalloutSide(), "ours")
+    eq(#sent, 0)
+end)
+
+test("the key of the switch can be set and is bound like the others", function()
+    opt.calloutKey11 = "F9"
+    ns.UpdateCallouts()
+    eq(bound["F9"], "BGWINRATE_CALLOUT11")
+    local pad = ns.CalloutPad(UIParent)
+    pad.Sync()
+    eq(pad.tabs.key.text, "F9")
+end)
+
+test("after a switch by key the places are of the other base", function()
+    BGWinRate_Callout(11, "down")
+    BGWinRate_Callout(11, "up")
+    Tap(2)
+    eq(sent[1][1], "EFC: their ramp")
+end)
+
+test("a match begins with our own base chosen", function()
+    ns.SetCalloutSide("theirs")
+    Fire("PLAYER_ENTERING_WORLD")
+    eq(ns.CalloutSide(), "ours")
+end)
+
+test("the switch has a name, for the settings and the game's key bindings", function()
+    eq(ns.CalloutName(11), "Switch base")
+    eq(_G.BINDING_NAME_BGWINRATE_CALLOUT11, "Warsong Gulch: Switch base")
+end)
+
+--------------------------------------------------------------------------------------
 -- The keys: a tap for their carrier, held for ours
 --------------------------------------------------------------------------------------
 
@@ -286,7 +378,7 @@ test("a tap tells the battleground where their carrier is", function()
     Tap(2)
     Pass(2)
     eq(#sent, 1)
-    eq(sent[1][1], "EFC: Ramp")
+    eq(sent[1][1], "EFC: our ramp")
     eq(sent[1][2], "INSTANCE_CHAT")
 end)
 
@@ -297,14 +389,14 @@ test("a key held tells where ours goes, as it is let go", function()
     BGWinRate_Callout(2, "up")
     Pass(2)
     eq(#sent, 1)
-    eq(sent[1][1], "Our FC going Ramp - escort")
+    eq(sent[1][1], "Our FC going our ramp - escort")
 end)
 
 test("a key let go just short of a hold still tells of their carrier", function()
     BGWinRate_Callout(2, "down")
     Pass(0.3)
     BGWinRate_Callout(2, "up")
-    eq(sent[1][1], "EFC: Ramp")
+    eq(sent[1][1], "EFC: our ramp")
 end)
 
 test("the same words are not said twice within five seconds", function()
@@ -321,7 +413,7 @@ test("other words are said at once", function()
     Tap(2)
     Tap(3)
     eq(#sent, 2)
-    eq(sent[2][1], "EFC: GY")
+    eq(sent[2][1], "EFC: our GY")
 end)
 
 test("a key let go that was not seen going down says nothing", function()
@@ -469,17 +561,13 @@ end)
 -- The pad
 --------------------------------------------------------------------------------------
 
-local function Click(button, which)
-    button.scripts.OnClick(button, which or "LeftButton")
-end
-
 test("a click on a place tells of their carrier, a right click of ours", function()
     local pad = ns.CalloutPad(UIParent)
     Click(pad.slots[2])
     Click(pad.slots[2], "RightButton")
     eq(#sent, 2)
-    eq(sent[1][1], "EFC: Ramp")
-    eq(sent[2][1], "Our FC going Ramp - escort")
+    eq(sent[1][1], "EFC: our ramp")
+    eq(sent[2][1], "Our FC going our ramp - escort")
 end)
 
 test("a click on a phrase says it", function()
@@ -492,7 +580,7 @@ test("the pad shows what was said, and then its hint again", function()
     local pad = ns.CalloutPad(UIParent)
     local hint = pad.strip.text
     Click(pad.slots[2])
-    eq(pad.strip.text, "EFC: Ramp")
+    eq(pad.strip.text, "EFC: our ramp")
     Pass(4)
     eq(pad.strip.text, hint)
 end)
@@ -508,7 +596,7 @@ test("outside Warsong Gulch the pad shows what would be said", function()
     local pad = ns.CalloutPad(UIParent)
     Click(pad.slots[2])
     eq(#sent, 0)
-    eq(pad.strip.text, "Not sent here: EFC: Ramp")
+    eq(pad.strip.text, "Not sent here: EFC: our ramp")
 end)
 
 test("a message the game forbade is told of on the pad, and can be said again at once", function()
@@ -545,7 +633,7 @@ test("what was just said stays on the pad when the keys are looked at again", fu
     local pad = ns.CalloutPad(UIParent)
     Click(pad.slots[2])
     pad.Sync()
-    eq(pad.strip.text, "EFC: Ramp")
+    eq(pad.strip.text, "EFC: our ramp")
 end)
 
 test("the pad shows the key of each button, in short", function()
@@ -571,8 +659,8 @@ test("pointing at a place shows both things its button says", function()
     match.theirs, match.board.tunnelrat = "tunnelrat", { name = "Tunnelrat", class = "DRUID", side = 1 }
     local pad = ns.CalloutPad(UIParent)
     local lines = Pointed(pad.slots[2])
-    eq(lines[2], "EFC Tunnelrat (Druid): Ramp")
-    eq(lines[4], "Our FC going Ramp - escort")
+    eq(lines[2], "EFC Tunnelrat (Druid): our ramp")
+    eq(lines[4], "Our FC going our ramp - escort")
 end)
 
 test("pointing at a phrase shows what it would say, or why it says nothing", function()
@@ -755,9 +843,9 @@ test("tried outside, a click sends nothing and shows the words, with the names o
     ns.TestCallouts(true)
     local pad = Named("BGWinRateCallouts")
     Click(pad.slots[2])
-    eq(pad.strip.text, "Not sent here: EFC Tunnelrat (Druid): Ramp")
+    eq(pad.strip.text, "Not sent here: EFC Tunnelrat (Druid): our ramp")
     Click(pad.slots[2], "RightButton")
-    eq(pad.strip.text, "Not sent here: FC Bannerman going Ramp - escort")
+    eq(pad.strip.text, "Not sent here: FC Bannerman going our ramp - escort")
     Click(pad.slots[7])
     eq(pad.strip.text, "Not sent here: Enemy healers: Holybolt (Priest), Tidecaller (Shaman)")
     eq(#sent, 0)
@@ -770,7 +858,7 @@ test("tried outside, the same words can be tried again at once", function()
     Click(pad.slots[2])
     Click(pad.slots[3])
     Click(pad.slots[2])
-    eq(pad.strip.text, "Not sent here: EFC Tunnelrat (Druid): Ramp")
+    eq(pad.strip.text, "Not sent here: EFC Tunnelrat (Druid): our ramp")
 end)
 
 test("tried outside, the keys are ours, and given back when the test ends", function()
@@ -781,7 +869,7 @@ test("tried outside, the keys are ours, and given back when the test ends", func
     BGWinRate_Callout(2, "down")
     Pass(0.5)
     BGWinRate_Callout(2, "up")
-    eq(Named("BGWinRateCallouts").strip.text, "Not sent here: FC Bannerman going Ramp - escort")
+    eq(Named("BGWinRateCallouts").strip.text, "Not sent here: FC Bannerman going our ramp - escort")
     ns.TestCallouts(false)
     eq(bound["ALT-2"], nil)
 end)
@@ -816,7 +904,7 @@ test("in Warsong Gulch a test changes nothing: the words are sent, with the name
     local pad = Named("BGWinRateCallouts")
     Click(pad.slots[2])
     eq(#sent, 1)
-    eq(sent[1][1], "EFC: Ramp")
+    eq(sent[1][1], "EFC: our ramp")
     eq(pad.close.shown, false)
 end)
 

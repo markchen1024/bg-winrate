@@ -5,6 +5,10 @@
 -- go, or a right click, tells where ours goes. Four more buttons say a whole phrase.
 -- Who carries is known from Marks.lua, so the words name them.
 --
+-- Both bases have a tunnel, a ramp, a graveyard, a roof and a flag room. Over the places
+-- the pad has the two bases to choose from, and a key goes from one to the other: the
+-- places are of the base chosen, in its colour, and the words say whose it is.
+--
 -- The keys are set in the settings and are bound while we are in Warsong Gulch only,
 -- over whatever they do elsewhere. Bindings.xml offers the same commands to the game's
 -- own key bindings. Every message is sent from the key or the click itself, never
@@ -29,8 +33,12 @@ local SHOWN = 3                -- seconds the pad shows what was said
 local LINE = 255               -- bytes the game takes in one message
 
 local PLACES = { L["Tunnel"], L["Ramp"], L["GY"], L["Roof"], L["FR"], L["Mid"] }
+local WHERE = { L["tunnel"], L["ramp"], L["GY"], L["roof"], L["FR"], L["mid"] }     -- as they stand in a sentence
+local MID = 6                  -- the one place that is of neither base
 local PHRASES = { L["Healers"], L["FC help"], L["Kill EFC"], L["Need D"] }
-local SLOTS = #PLACES + #PHRASES          -- a button and a key each: the places, then the phrases
+local BUTTONS = #PLACES + #PHRASES        -- a button and a key each: the places, then the phrases
+local SWITCH = BUTTONS + 1                -- and a key that goes from one base to the other
+local SLOTS = SWITCH
 ns.CALLOUT_SLOTS = SLOTS
 
 local opt
@@ -38,6 +46,7 @@ local pads = {}                -- the pad on the screen and the one in the setti
 local pad                      -- of them, the one on the screen
 local trying = false           -- the settings show the keys: they work there, to be tried
 local testing = false          -- the pad is tried on the screen, wherever we are
+local side = "ours"            -- the base the places are of now: "ours" or "theirs"
 local seen = { down = 0, up = 0 }      -- keys of ours the game told of, for /bgwr say
 local doing                    -- what the game was asked for last: "say" or "keys"
 local binder = CreateFrame("Frame")
@@ -51,7 +60,7 @@ local SAMPLE = {
 }
 
 function ns.CalloutName(slot)
-    return PLACES[slot] or PHRASES[slot - #PLACES]
+    return PLACES[slot] or PHRASES[slot - #PLACES] or slot == SWITCH and L["Switch base"] or nil
 end
 
 local function Key(slot)
@@ -111,13 +120,19 @@ local function Healers()
     return Fill(text, { list = list })
 end
 
+-- A place as it stands in a sentence: with the base it is of, but for the middle
+local function Where(slot)
+    if slot == MID then return WHERE[slot] end
+    return Fill(side == "theirs" and L["their {place}"] or L["our {place}"], { place = WHERE[slot] })
+end
+
 -- What a button says now. Of a place: where their carrier is, or with `own` where ours
 -- goes. Else its phrase. nil and the reason when there is nothing to say.
 function ns.CalloutText(slot, own)
     local theirs, ours
     if Sample() then theirs, ours = SAMPLE.theirs, SAMPLE.ours else theirs, ours = ns.FlagCarriers() end
     local me = ours ~= nil and ours == ns.UnitKey("player")
-    local place = PLACES[slot]
+    local place = PLACES[slot] and Where(slot)
     if place and own then
         if me then return Fill(L["I have the flag, going {place} - escort me"], { place = place }) end
         if ours then return Fill(L["FC {who} going {place} - escort"], { who = Who(ours), place = place }) end
@@ -204,6 +219,17 @@ function ns.CalloutBlocked(what)
 end
 
 --------------------------------------------------------------------------------------
+-- The base the places are of
+--------------------------------------------------------------------------------------
+
+function ns.CalloutSide() return side end
+
+function ns.SetCalloutSide(which)
+    side = which == "theirs" and "theirs" or "ours"
+    for _, each in ipairs(pads) do each.Side() end
+end
+
+--------------------------------------------------------------------------------------
 -- The keys
 --------------------------------------------------------------------------------------
 
@@ -215,6 +241,10 @@ function BGWinRate_Callout(slot, keystate)
     local down = keystate == "down"
     seen[down and "down" or "up"] = seen[down and "down" or "up"] + 1
     if not (Live() or trying or testing) or not ns.CalloutName(slot) then return end
+    if slot == SWITCH then
+        if down then ns.SetCalloutSide(side == "ours" and "theirs" or "ours") end
+        return
+    end
     if slot > #PLACES then
         if down then ns.Callout(slot) end
         return
@@ -284,8 +314,8 @@ function ns.TestingCallouts() return testing end
 --------------------------------------------------------------------------------------
 
 local WIDTH, EDGE, GAP = 380, 6, 4
-local PLACE_HEIGHT, PHRASE_HEIGHT, STRIP = 34, 24, 20
-local HEIGHT = EDGE + PLACE_HEIGHT + GAP + PHRASE_HEIGHT + STRIP + 2
+local TAB_HEIGHT, PLACE_HEIGHT, PHRASE_HEIGHT, STRIP = 18, 34, 24, 20
+local HEIGHT = EDGE + TAB_HEIGHT + GAP + PLACE_HEIGHT + GAP + PHRASE_HEIGHT + STRIP + 2
 local SIDE = { Horde = C.red, Alliance = C.blue }
 
 -- The colours of the other team and of ours
@@ -307,7 +337,22 @@ local function PadButton(parent, slot, width, height)
     button:SetSize(width, height)
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     T.Gradient(button, "BACKGROUND", 1, "VERTICAL", C.card, 1, C.lift, 1):SetAllPoints(button)
-    local lit = T.Solid(button, C.gold, "BACKGROUND", 2, 0.3)
+    -- A place of a base wears its colour: a breath of it all over, a line along the head
+    local wash, stripe
+    if place and slot ~= MID then
+        wash = T.Solid(button, C.gold, "BACKGROUND", 2, 0.12)
+        wash:SetAllPoints(button)
+        stripe = T.Solid(button, C.gold, "ARTWORK")
+        stripe:SetHeight(2)
+        stripe:SetPoint("TOPLEFT", 1, -1)
+        stripe:SetPoint("TOPRIGHT", -1, -1)
+    end
+    function button.Tint(color)
+        if not wash then return end
+        wash:SetColorTexture(color[1], color[2], color[3], 0.12)
+        stripe:SetColorTexture(color[1], color[2], color[3], 0.9)
+    end
+    local lit = T.Solid(button, C.gold, "BACKGROUND", 3, 0.3)
     lit:SetAllPoints(button)
     lit:Hide()
     local border = T.Border(button, C.raised)
@@ -317,7 +362,7 @@ local function PadButton(parent, slot, width, height)
     label:SetText(ns.CalloutName(slot))
     -- Its key, small: over the name of a place, in the corner of a phrase
     button.key = T.Text(button, 9, C.faint, false, place and "CENTER" or "RIGHT")
-    button.key:SetPoint(place and "TOP" or "TOPRIGHT", place and 0 or -3, -3)
+    button.key:SetPoint(place and "TOP" or "TOPRIGHT", place and 0 or -3, place and -5 or -3)
     -- Along the foot of a place, while its key is held: full, and it speaks of our carrier
     local bar = T.Solid(button, C.gold, "ARTWORK")
     bar:SetHeight(2)
@@ -365,7 +410,8 @@ local function PadButton(parent, slot, width, height)
         over = true
         Edge()
         local theirs, ours = Colours()
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        -- Under the pad, not over its other buttons
+        GameTooltip:SetOwner(parent, "ANCHOR_BOTTOM", 0, -2)
         GameTooltip:SetText(ns.CalloutName(slot), 1, 1, 1)
         if place then
             GameTooltip:AddLine(L["Click, or tap the key"], 0.6, 0.6, 0.6)
@@ -404,8 +450,50 @@ function ns.CalloutPad(parent, name)
             new.slots[slot] = button
         end
     end
-    Row(1, #PLACES, -EDGE, PLACE_HEIGHT)
-    Row(#PLACES + 1, SLOTS, -EDGE - PLACE_HEIGHT - GAP, PHRASE_HEIGHT)
+    Row(1, #PLACES, -EDGE - TAB_HEIGHT - GAP, PLACE_HEIGHT)
+    Row(#PLACES + 1, BUTTONS, -EDGE - TAB_HEIGHT - GAP - PLACE_HEIGHT - GAP, PHRASE_HEIGHT)
+
+    -- Over the places: the base they are of, ours or theirs, to click
+    new.tabs = {}
+    local tabWidth = (WIDTH - 2 * EDGE - GAP) / 2
+    for i, which in ipairs({ "ours", "theirs" }) do
+        local tab = CreateFrame("Button", nil, new)
+        tab:SetSize(tabWidth, TAB_HEIGHT)
+        tab:SetPoint("TOPLEFT", EDGE + (i - 1) * (tabWidth + GAP), -EDGE)
+        T.Inset(tab)
+        tab.fill = T.Solid(tab, C.gold, "BACKGROUND", 3, 0.45)
+        tab.fill:SetAllPoints(tab)
+        tab.edge = T.Border(tab, C.raised)
+        tab.label = T.Text(tab, 11, C.faint, true, "CENTER")
+        tab.label:SetPoint("CENTER")
+        tab.label:SetText(which == "ours" and L["Our base"] or L["Their base"])
+        tab:SetScript("OnClick", function() ns.SetCalloutSide(which) end)
+        tab:SetScript("OnEnter", function()
+            GameTooltip:SetOwner(new, "ANCHOR_BOTTOM", 0, -2)
+            GameTooltip:SetText(which == "ours" and L["Our base"] or L["Their base"], 1, 1, 1)
+            GameTooltip:AddLine(L["The places below are of this base"], 1, 0.82, 0, true)
+            if Key(SWITCH) ~= "" then GameTooltip:AddLine((L["Key: %s"]):format(Key(SWITCH)), 0.6, 0.6, 0.6) end
+            GameTooltip:Show()
+        end)
+        tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        new.tabs[which] = tab
+    end
+    -- The key that goes from one base to the other, small, at the end of the bar
+    new.tabs.key = T.Text(new.tabs.theirs, 9, C.faint, false, "RIGHT")
+    new.tabs.key:SetPoint("RIGHT", -4, 0)
+    -- The base chosen is lit in its colour, and the places wear it
+    function new.Side()
+        local theirs, ours = Colours()
+        for which, color in pairs({ ours = ours, theirs = theirs }) do
+            local tab = new.tabs[which]
+            tab.chosen = which == side
+            tab.fill:SetColorTexture(color[1], color[2], color[3], 0.45)
+            tab.fill:SetShown(tab.chosen)
+            tab.edge.Color(tab.chosen and color or C.raised)
+            tab.label:SetTextColor(unpack(tab.chosen and C.text or C.faint))
+        end
+        for slot = 1, #PLACES do new.slots[slot].Tint(side == "theirs" and theirs or ours) end
+    end
 
     -- Under the buttons: how they are used, and for a moment what was just said
     local strip = T.Text(new, 11, C.dim, false, "CENTER")
@@ -446,8 +534,11 @@ function ns.CalloutPad(parent, name)
     end
     function new.Sync()
         for slot, button in ipairs(new.slots) do button.key:SetText(Short(Key(slot))) end
+        new.tabs.key:SetText(Short(Key(SWITCH)))
+        new.Side()
         if quiet then strip:SetText(Hint()) end
     end
+    new.Side()
     pads[#pads + 1] = new
     return new
 end
@@ -540,8 +631,11 @@ end
 binder:RegisterEvent("PLAYER_ENTERING_WORLD")
 binder:SetScript("OnEvent", function(self, event)
     if event == "PLAYER_REGEN_ENABLED" then self:UnregisterEvent(event) end
-    -- A test of the pad ends with the place it was begun in
-    if event == "PLAYER_ENTERING_WORLD" then testing = false end
+    -- A test of the pad ends with the place it was begun in, and a match begins at home
+    if event == "PLAYER_ENTERING_WORLD" then
+        testing = false
+        ns.SetCalloutSide("ours")
+    end
     ns.UpdateCallouts()
 end)
 

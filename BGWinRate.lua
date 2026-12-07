@@ -66,6 +66,7 @@ local DEFAULTS = {
     -- The key of each button, as the game writes keys: "" for none (see Callouts.lua)
     calloutKey1 = "", calloutKey2 = "", calloutKey3 = "", calloutKey4 = "", calloutKey5 = "",
     calloutKey6 = "", calloutKey7 = "", calloutKey8 = "", calloutKey9 = "", calloutKey10 = "",
+    calloutKey11 = "",         -- the last one goes from one base to the other
     minimap = true, angle = 215,
 }
 

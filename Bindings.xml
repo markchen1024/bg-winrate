@@ -32,4 +32,7 @@
     <Binding name="BGWINRATE_CALLOUT10" category="BG WinRate" runOnUp="true">
         BGWinRate_Callout(10, keystate)
     </Binding>
+    <Binding name="BGWINRATE_CALLOUT11" category="BG WinRate" runOnUp="true">
+        BGWinRate_Callout(11, keystate)
+    </Binding>
 </Bindings>

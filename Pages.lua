@@ -1095,7 +1095,7 @@ local function BuildHealers(page, kit)
 end
 
 local function BuildCallouts(page, kit)
-    local STAGE, LEGEND, KEYH = 112, 30, 32
+    local STAGE, LEGEND, KEYH = 124, 30, 28
     Caption(page, 0, 0, L["IN WARSONG GULCH"])
     local stage = T.Card(page, 0, -20, kit.width, STAGE)
     T.Gradient(stage, "BACKGROUND", -1, "HORIZONTAL", C.red, 0.16, C.blue, 0.16):SetAllPoints(stage)
@@ -1121,7 +1121,7 @@ local function BuildCallouts(page, kit)
     legend:SetPoint("TOPLEFT", 0, -20 - STAGE - 8)
     legend:SetWidth(kit.width)
     legend:SetJustifyH("LEFT")
-    legend:SetText(L["Tap the key of a place: their flag carrier is there. Hold it: ours goes there. Click a box and press a key to set it, right-click to clear. The keys are yours in Warsong Gulch only, and on this page to try them."])
+    legend:SetText(L["Choose the base on the pad, then tap the key of a place: their flag carrier is there. Hold it: ours goes there. Click a box and press a key to set it, right-click to clear. The keys are yours in Warsong Gulch only."])
 
     local cells = {}
     for slot = 1, ns.CALLOUT_SLOTS do
@@ -1139,7 +1139,7 @@ local function BuildCallouts(page, kit)
         end
     end
     local y = Grid(page, kit, -20 - STAGE - 8 - LEGEND - 14, L["KEYS"], KEYH, cells)
-    Grid(page, kit, y, L["ON THE SCREEN"], ROWH, {
+    Grid(page, kit, y + 8, L["ON THE SCREEN"], ROWH, {
         Option(kit, "callouts", L["Quick callouts"], L["The pad and its keys, in Warsong Gulch"]),
         Option(kit, "calloutPad", L["Show the pad"], L["Under the team line. The keys work without it"]),
     })

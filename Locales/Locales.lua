@@ -193,7 +193,7 @@ local KEYS = {
     "Callouts",
     "One key tells the team where the flag carriers are.",
     "IN WARSONG GULCH",
-    "Tap the key of a place: their flag carrier is there. Hold it: ours goes there. Click a box and press a key to set it, right-click to clear. The keys are yours in Warsong Gulch only, and on this page to try them.",
+    "Choose the base on the pad, then tap the key of a place: their flag carrier is there. Hold it: ours goes there. Click a box and press a key to set it, right-click to clear. The keys are yours in Warsong Gulch only.",
     "KEYS",
     "ON THE SCREEN",
     "Quick callouts",
@@ -235,6 +235,16 @@ local KEYS = {
     "Tap: their carrier is there. Hold: ours goes there.",
     "Try it on the screen",
     "End the test",
+    "tunnel",
+    "ramp",
+    "roof",
+    "mid",
+    "our {place}",
+    "their {place}",
+    "Our base",
+    "Their base",
+    "Switch base",
+    "The places below are of this base",
 }
 ns.LOCALE_KEYS = KEYS
 
