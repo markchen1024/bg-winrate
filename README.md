@@ -44,6 +44,10 @@ Pointing at a side lists its players, with role, talents, win rate and games:
 
 **Flag carriers.** In Warsong Gulch a banner marks who carries a flag, on both sides, read from the battleground's own news. It goes when the flag is dropped, brought home or brought back. A second button beside the team line marks the target by hand.
 
+**Quick callouts.** In Warsong Gulch a pad under the team line has a button for each of six places: tunnel, ramp, graveyard, roof, flag room, middle. A click tells the battleground chat that the enemy flag carrier is there, a right click that ours goes there. Who carries is named when the addon knows, the enemy with their class: `EFC Tunnelrat (Druid): Ramp`. Four more buttons say a whole sentence: the enemy healers by name, our carrier needs help, kill their carrier so that we can capture, defend the flag room.
+
+Each button can have a key, set on the Callouts page of the window: tap it for the enemy carrier, hold it for ours. The keys are taken only while you are in Warsong Gulch, and do what they always did everywhere else. Nothing is said by itself: one press, one message, and the same message not twice within five seconds.
+
 **Players met.** Games played with and against a player, in chat once when a match starts and in the tooltip.
 
 ## The window
@@ -72,6 +76,7 @@ The matches you played, with the win rate and the healers of both teams, and how
 | `/bgwr heal` | the player you target is a healer, or is none after all |
 | `/bgwr mark` | the healer icon on every nameplate for 20 seconds, to see it |
 | `/bgwr flag` | who carries a flag, and what the battleground said lately |
+| `/bgwr say` | what the callouts find: the keys set, who carries, whether chat is open |
 | `/bgwr plates` | friendly nameplates on, or back to how they were |
 | `/bgwr clear` | clear the stored win rates |
 
@@ -84,7 +89,7 @@ The matches you played, with the win rate and the healers of both teams, and how
 
 ## Languages
 
-English, Deutsch, Français, Español, Português, Italiano, Русский, 简体中文, 繁體中文, 한국어. Only the English client has been tested in the game.
+English, Deutsch, Français, Español, Português, Italiano, Русский, 简体中文, 繁體中文, 한국어. Only the English client has been tested in the game. The quick callouts speak English, 简体中文 and 繁體中文 so far; the other languages get the English words.
 
 ## Credits
 

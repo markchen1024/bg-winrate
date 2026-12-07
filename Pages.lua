@@ -1094,6 +1094,45 @@ local function BuildHealers(page, kit)
     about:SetText((L["How a healer is found. The first of these that tells, wins:\n1. You marked them, or a teammate did: the button beside the team line, or /bgwr heal.\n2. In this match they healed more than they hit: at least %d healing, and told once healing and damage reach %d together. Looked at every %d seconds, out of a fight.\n3. Their talents. These are read of your own faction only: the game lets nobody inspect the other.\n4. In a match before they healed more than they hit.\n5. None of these, and the class can heal: the smaller, fainter icon."]):format(ns.HEAL_RULES[1], ns.HEAL_RULES[2], ns.HEAL_RULES[3]))
 end
 
+local function BuildCallouts(page, kit)
+    local STAGE, LEGEND, KEYH = 112, 30, 32
+    Caption(page, 0, 0, L["IN WARSONG GULCH"])
+    local stage = T.Card(page, 0, -20, kit.width, STAGE)
+    T.Gradient(stage, "BACKGROUND", -1, "HORIZONTAL", C.red, 0.16, C.blue, 0.16):SetAllPoints(stage)
+    -- The pad as it stands under the team line. Its buttons work here too.
+    local sample = ns.CalloutPad(stage)
+    sample:SetPoint("CENTER")
+    kit.Add(sample)
+    local legend = T.Text(page, 12, C.dim)
+    legend:SetPoint("TOPLEFT", 0, -20 - STAGE - 8)
+    legend:SetWidth(kit.width)
+    legend:SetJustifyH("LEFT")
+    legend:SetText(L["Tap the key of a place: their flag carrier is there. Hold it: ours goes there. Click a box and press a key to set it, right-click to clear. The keys are yours in Warsong Gulch only, and on this page to try them."])
+
+    local cells = {}
+    for slot = 1, ns.CALLOUT_SLOTS do
+        cells[slot] = function(parent, width, height)
+            local row = CreateFrame("Frame", nil, parent)
+            row:SetSize(width, height)
+            T.Words(row, ns.CalloutName(slot))
+            local box = T.KeyBox(row, 170, function() return kit.opt["calloutKey" .. slot] end, function(key)
+                ns.SetCalloutKey(slot, key)
+                kit.Changed()
+            end)
+            box:SetPoint("RIGHT", -16, 0)
+            row.Sync = box.Sync
+            return row
+        end
+    end
+    local y = Grid(page, kit, -20 - STAGE - 8 - LEGEND - 14, L["KEYS"], KEYH, cells)
+    Grid(page, kit, y, L["ON THE SCREEN"], ROWH, {
+        Option(kit, "callouts", L["Quick callouts"], L["The pad and its keys, in Warsong Gulch"]),
+        Option(kit, "calloutPad", L["Show the pad"], L["Under the team line. The keys work without it"]),
+    })
+    page:SetScript("OnShow", function() ns.TryCallouts(true) end)
+    page:SetScript("OnHide", function() ns.TryCallouts(false) end)
+end
+
 local function BuildData(page, kit)
     local actions = {
         { L["Win rates"], L["What the game answered about every player. Asked for again as you meet them."], L["Clear win rates"], ns.Clear },
@@ -1140,6 +1179,7 @@ for _, p in ipairs({
     { L["SETTINGS"], L["Colours"], "IconColours", L["Colours"], L["Which win rates are good, set against real players."], BuildColours },
     { L["SETTINGS"], L["Battleground"], "IconFlag", L["Battleground"], L["The two teams, and players met before."], BuildBattleground },
     { L["SETTINGS"], L["Healers"], "IconHeal", L["Healers"], L["Enemy healers marked, for you and for the team."], BuildHealers },
+    { L["SETTINGS"], L["Callouts"], "IconSay", L["Callouts"], L["One key tells the team where the flag carriers are."], BuildCallouts },
     { L["SETTINGS"], L["Data"], "IconData", L["Data"], L["What is stored on this computer."], BuildData },
 }) do
     Pages[#Pages + 1] = { group = p[1], name = p[2], icon = p[3], title = p[4], about = p[5], Build = p[6] }

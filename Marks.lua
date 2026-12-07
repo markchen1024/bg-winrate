@@ -188,6 +188,21 @@ local OTHER = { Horde = "Alliance", Alliance = "Horde" }
 -- Whose flag this player carries: "Horde", "Alliance" or nil
 function ns.Carries(key) return carriers[key] end
 
+-- For the callouts: the carrier of the other team, and ours. Each a key, or nil.
+function ns.FlagCarriers()
+    -- What is known may be of the match before
+    if not db or (db.match and db.match.id or nil) ~= match then return nil end
+    local own = ns.Call(UnitFactionGroup, "player")
+    local theirs, ours
+    for key, flag in pairs(carriers) do
+        -- The scoreboard knows the teams; without it, who carries our flag is not one of us
+        local enemy = ns.Opponent and ns.Opponent(key)
+        if enemy == nil then enemy = flag == own end
+        if enemy then theirs = key else ours = key end
+    end
+    return theirs, ours
+end
+
 function SetCarrier(key, flag)
     if carriers[key] == flag then return end
     -- A flag is in one pair of hands

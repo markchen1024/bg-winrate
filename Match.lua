@@ -740,6 +740,9 @@ local function BuildHUD()
     end)
 end
 
+-- The team line on the screen, once there was one: the callouts stand under it
+function ns.TeamLine() return hud end
+
 function ns.UpdateTeams()
     local show = opt.teams and ns.IsEnabled() and db.match ~= nil and InBattleground() and next(roster) ~= nil
     if not show then

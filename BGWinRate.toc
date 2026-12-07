@@ -31,5 +31,6 @@ Talents.lua
 Theme.lua
 Match.lua
 Marks.lua
+Callouts.lua
 Pages.lua
 Options.lua

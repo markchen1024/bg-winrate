@@ -326,6 +326,7 @@ end
 function ns.SyncOptions()
     UpdateButton()
     ns.UpdateTeams()
+    ns.UpdateCallouts()
     for _, widget in ipairs(widgets) do widget.Sync() end
 end
 

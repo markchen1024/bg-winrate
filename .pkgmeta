@@ -7,4 +7,5 @@ manual-changelog:
 ignore:
   - README.md
   - .github
+  - tests
   - Media/Icon_original.png

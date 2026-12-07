@@ -61,6 +61,11 @@ local DEFAULTS = {
     shareMarks = true,         -- healers known are told to teammates with this addon
     meterReset = true,         -- the game's damage meter is emptied when a battleground begins (see Marks.lua)
     teamMark = false,          -- and get the game's own markers, for everybody
+    callouts = true,           -- in Warsong Gulch: a key or a click tells the team where a flag carrier is
+    calloutPad = true,         -- with its buttons under the team line
+    -- The key of each button, as the game writes keys: "" for none (see Callouts.lua)
+    calloutKey1 = "", calloutKey2 = "", calloutKey3 = "", calloutKey4 = "", calloutKey5 = "",
+    calloutKey6 = "", calloutKey7 = "", calloutKey8 = "", calloutKey9 = "", calloutKey10 = "",
     minimap = true, angle = 215,
 }
 
@@ -792,6 +797,10 @@ local function OnBlocked(addon, what)
         ns.markingAt = nil
         return ns.TeamMarkBlocked(combat)
     end
+    -- So is a callout, or setting its keys: several calls, and the game may tell of each
+    if ns.callingAt and GetTime() - ns.callingAt < 0.3 then
+        return ns.CalloutBlocked(tostring(Plain(what)))
+    end
     -- Said once: the game goes on telling for every call
     local known = combat and blockedInCombat or not combat and blockedAlways
     if combat then blockedInCombat = true else blockedAlways = true end
@@ -863,6 +872,7 @@ local function Init()
     if ns.InitMatch then ns.InitMatch(db, opt) end
     if ns.InitTalents then ns.InitTalents() end
     if ns.InitMarks then ns.InitMarks(db, opt) end
+    if ns.InitCallouts then ns.InitCallouts(opt) end
     -- The scoreboard, a match's end and teammates tell of healers at any time
     C_Timer.NewTicker(1, function() for _, info in pairs(visible) do Mark(info) end end)
     if ns.InitOptions then ns.InitOptions(opt) end
@@ -1045,6 +1055,8 @@ SlashCmdList.BGWINRATE = function(msg)
         return ns.Board()
     elseif msg == "flag" then
         return ns.Flag()
+    elseif msg == "say" then
+        return ns.CalloutStatus()
     elseif msg == "clear" then
         ns.Clear()
         return Say("cleared")

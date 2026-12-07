@@ -465,6 +465,65 @@ function T.Search(parent, width, hint, onChange)
     return box
 end
 
+-- A key: a click, then the key with whatever is held, or a further button of the
+-- mouse. Escape leaves it as it was, a right click takes it away.
+local HOLDS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, LMETA = true, RMETA = true, UNKNOWN = true }
+local MOUSE = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
+
+function T.KeyBox(parent, width, get, set)
+    local box = CreateFrame("Button", nil, parent)
+    box:SetSize(width, 24)
+    box:RegisterForClicks("AnyUp")
+    T.Inset(box)
+    local border = T.Border(box, C.line)
+    local value = T.Text(box, 12, C.text, true, "CENTER")
+    value:SetPoint("CENTER")
+    local listening, over = false, false
+    local function Listen(on)
+        listening = on
+        -- While it listens the box takes every key, and the game none
+        box:EnableKeyboard(on)
+        box.Sync()
+    end
+    -- In the order the game writes what is held
+    local function Take(key)
+        Listen(false)
+        set((IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "") .. key)
+    end
+    box.Sync = function()
+        local key = get()
+        value:SetText(listening and L["Press a key"] or key ~= "" and key or "-")
+        value:SetTextColor(unpack(listening and C.gold or key ~= "" and C.text or C.faint))
+        border.Color((listening or over) and C.gold or C.line)
+    end
+    box:SetScript("OnClick", function(_, which)
+        if which == "RightButton" then
+            Listen(false)
+            return set("")
+        end
+        if listening and MOUSE[which] then return Take(MOUSE[which]) end
+        Listen(not listening)
+    end)
+    box:SetScript("OnKeyDown", function(_, key)
+        if HOLDS[key] then return end
+        if key == "ESCAPE" then return Listen(false) end
+        Take(key)
+    end)
+    box:SetScript("OnEnter", function()
+        over = true
+        box.Sync()
+    end)
+    box:SetScript("OnLeave", function()
+        over = false
+        box.Sync()
+    end)
+    box:SetScript("OnHide", function()
+        if listening then Listen(false) end
+    end)
+    box:EnableKeyboard(false)
+    return box
+end
+
 --------------------------------------------------------------------------------------
 -- Both teams in one line: the player's own on the left
 --------------------------------------------------------------------------------------

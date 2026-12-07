@@ -1,0 +1,35 @@
+<!-- The keys of the quick callouts, for the game's own key bindings. The game loads this
+     file by itself: it is not listed in the TOC. Each key is told of going down and
+     coming up, for a place is held to speak of our own flag carrier (see Callouts.lua). -->
+<Bindings>
+    <Binding name="BGWINRATE_CALLOUT1" category="BG WinRate" runOnUp="true">
+        BGWinRate_Callout(1, keystate)
+    </Binding>
+    <Binding name="BGWINRATE_CALLOUT2" category="BG WinRate" runOnUp="true">
+        BGWinRate_Callout(2, keystate)
+    </Binding>
+    <Binding name="BGWINRATE_CALLOUT3" category="BG WinRate" runOnUp="true">
+        BGWinRate_Callout(3, keystate)
+    </Binding>
+    <Binding name="BGWINRATE_CALLOUT4" category="BG WinRate" runOnUp="true">
+        BGWinRate_Callout(4, keystate)
+    </Binding>
+    <Binding name="BGWINRATE_CALLOUT5" category="BG WinRate" runOnUp="true">
+        BGWinRate_Callout(5, keystate)
+    </Binding>
+    <Binding name="BGWINRATE_CALLOUT6" category="BG WinRate" runOnUp="true">
+        BGWinRate_Callout(6, keystate)
+    </Binding>
+    <Binding name="BGWINRATE_CALLOUT7" category="BG WinRate" runOnUp="true">
+        BGWinRate_Callout(7, keystate)
+    </Binding>
+    <Binding name="BGWINRATE_CALLOUT8" category="BG WinRate" runOnUp="true">
+        BGWinRate_Callout(8, keystate)
+    </Binding>
+    <Binding name="BGWINRATE_CALLOUT9" category="BG WinRate" runOnUp="true">
+        BGWinRate_Callout(9, keystate)
+    </Binding>
+    <Binding name="BGWINRATE_CALLOUT10" category="BG WinRate" runOnUp="true">
+        BGWinRate_Callout(10, keystate)
+    </Binding>
+</Bindings>
