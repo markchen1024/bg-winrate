@@ -485,9 +485,12 @@ function ns.CalloutStatus()
         if Key(slot) ~= "" then keys[#keys + 1] = ("%s %s"):format(ns.CalloutName(slot), Key(slot)) end
     end
     local theirs, ours = ns.FlagCarriers()
-    ns.Say("callouts %s, in Warsong Gulch %s, group of the battleground %s, chat held back %s",
+    -- The game's own word on whether addons may write to chat now, asked two ways
+    local chat = Enum and Enum.AddOnRestrictionType and Enum.AddOnRestrictionType.Chat
+    ns.Say("callouts %s, in Warsong Gulch %s, group of the battleground %s, chat held back %s, restriction %s",
         opt.callouts and "on" or "off", tostring(InGulch()), tostring(Read(IsInGroup, LE_PARTY_CATEGORY_INSTANCE or 2)),
-        tostring(Read(C_ChatInfo and C_ChatInfo.InChatMessagingLockdown)))
+        tostring(Read(C_ChatInfo and C_ChatInfo.InChatMessagingLockdown)),
+        tostring(Read(C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState, chat)))
     ns.Say("  keys: %s; bound now: %s; seen going down %d, coming up %d",
         #keys > 0 and table.concat(keys, ", ") or "none set", boundAs ~= "" and boundAs or "none", seen.down, seen.up)
     ns.Say("  carriers: theirs %s, ours %s", tostring(theirs), tostring(ours))
