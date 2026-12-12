@@ -180,4 +180,10 @@ ns.AddLocale({ "esES", "esMX" }, {
     "1+2 sanadores: uno seguro y dos posibles, tal como se marcan sus placas de nombre. ?: función desconocida. El punto: un grupo de una hermandad.",
     "Botones de marca",
     "Junto a la línea de equipos: sanador, y portador de la bandera en la Garganta Grito de Guerra",
+    "sin partidas",
+    "en espera",
+    "sin respuesta",
+    "no está cerca",
+    "desactivado en opciones",
+    "No está cerca: el juego solo responde sobre jugadores cuya placa de nombre está en pantalla.",
 })

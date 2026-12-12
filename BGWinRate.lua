@@ -1026,6 +1026,24 @@ end
 
 function ns.Blocked() return blockedAlways end
 
+-- Why the game has told nothing of a player yet, for the list of a team. enemy: whether
+-- they are of the other team, nil when that is not known.
+--   "off"      the settings leave them out
+--   "silent"   the game was asked and did not answer, or blocked the queries
+--   "waiting"  near, and in the queue
+--   "far"      not near: only a player with a nameplate on the screen, or under the
+--              mouse, can be asked about
+function ns.Unasked(key, enemy)
+    local near, wanted = false, false
+    for _, info in pairs(visible) do
+        if info.key == key then near, wanted = true, wanted or Wanted(info) end
+    end
+    if not near then wanted = Wanted({ enemy = enemy }) end
+    if not wanted then return "off" end
+    if blockedAlways or failed[key] then return "silent" end
+    return near and "waiting" or "far"
+end
+
 ns.PairColor, ns.LOW_GAMES, ns.STYLES, ns.TAG_PAD, ns.TAG_LIFT = PairColor, LOW_GAMES, STYLES, PAD, LIFT
 ns.Tag, ns.HideTag = Tag, HideText
 

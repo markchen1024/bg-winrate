@@ -35,6 +35,16 @@ Pointing at a side lists its players, with role, talents, win rate and games:
 
 ![The players of a team](.github/screenshots/team-list.png)
 
+A player without a win rate has the reason in its place:
+
+| Text | Meaning |
+|---|---|
+| `no games` | the game answered: no battleground played |
+| `waiting` | near you, and in the queue |
+| `no answer` | the game was asked and did not answer; it is asked again |
+| `not nearby` | never asked: the game answers only about players whose nameplate is on your screen |
+| `off in settings` | the settings leave their side out |
+
 **Enemy healers.** A large icon over the nameplate of a healer, a smaller and fainter one over a player whose class can heal and of whom nothing else is known. A healer is found by the first of these that tells:
 
 1. You marked them, or a teammate with the addon did: the button beside the team line, or `/bgwr heal`.

@@ -180,4 +180,10 @@ ns.AddLocale({ "itIT" }, {
     "1+2 guaritori: uno sicuro e due possibili, come sono segnate le loro barre del nome. ?: ruolo sconosciuto. Il punto: un gruppo di una gilda.",
     "Pulsanti di segno",
     "Accanto alla riga delle squadre: guaritore, e portabandiera nella Forra dei Cantaguerra",
+    "nessuna partita",
+    "in attesa",
+    "nessuna risposta",
+    "non vicino",
+    "spento nelle opzioni",
+    "Non vicino: il gioco risponde solo sui giocatori la cui barra del nome è a schermo.",
 })

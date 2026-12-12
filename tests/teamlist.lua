@@ -1,0 +1,327 @@
+-- The list of a team, in the tooltip of the team line: what stands beside a player whose
+-- win rate is not known, and why it is not. The addon's own files, against a game that
+-- answers as it is told to.
+-- From the addon's folder, with Lua 5.1:  lua tests/teamlist.lua
+
+--------------------------------------------------------------------------------------
+-- A game: a clock, frames that take any call, a scoreboard, nameplates and statistics
+--------------------------------------------------------------------------------------
+
+local now, timers, tickers, frames
+local me, players               -- our name, and [name] = { side, played, won, silent } of everybody else
+local shown, plates             -- [unit] = the name of the player whose nameplate it is, and that nameplate
+local compared                  -- the player the game was last asked about
+local cursor                    -- where the mouse is, from the left
+local tip                       -- the lines of the tooltip: { left, right }, or { text }
+local ns
+
+local say = print
+function print() end            -- what the addon writes to the chat is not looked at here
+
+-- Stands for a frame, a texture or a text: takes any call
+local Widget
+do
+    local methods = {}
+    function methods.SetScript(self, name, fn) self.scripts[name] = fn end
+    function methods.RegisterEvent(self, event) self.events[event] = true end
+    function methods.UnregisterEvent(self, event) self.events[event] = nil end
+    function methods.SetFont() return true end
+    function methods.GetCenter() return 500, 100 end
+    for _, name in ipairs({ "CreateTexture", "CreateFontString" }) do
+        methods[name] = function() return Widget() end
+    end
+    for _, name in ipairs({ "GetStringWidth", "GetEffectiveScale", "GetFrameLevel" }) do
+        methods[name] = function() return 1 end
+    end
+    local function Nothing() end
+    local meta = { __index = function(_, key) return methods[key] or Nothing end }
+    function Widget() return setmetatable({ scripts = {}, events = {} }, meta) end
+end
+
+function CreateFrame()
+    local frame = Widget()
+    frames[#frames + 1] = frame
+    return frame
+end
+
+local function Fire(event, ...)
+    for _, frame in ipairs(frames) do
+        if frame.events[event] and frame.scripts.OnEvent then frame.scripts.OnEvent(frame, event, ...) end
+    end
+end
+
+-- Time goes by: what was due in it is done, and what is done again and again
+local function Pass(seconds)
+    local to = now + seconds
+    while true do
+        local at, due
+        for i, timer in ipairs(timers) do
+            if timer.at <= to and (not at or timer.at < at) then at, due = timer.at, i end
+        end
+        for _, ticker in ipairs(tickers) do
+            if ticker.at <= to and (not at or ticker.at < at) then at, due = ticker.at, ticker end
+        end
+        if not at then break end
+        now = at
+        if type(due) == "number" then
+            table.remove(timers, due).fn()
+        else
+            due.at = due.at + due.every
+            due.fn()
+        end
+    end
+    now = to
+end
+
+UIParent, GameTooltip = Widget(), Widget()
+function GameTooltip:SetOwner() tip = {} end
+function GameTooltip:AddDoubleLine(left, right) tip[#tip + 1] = { left, right } end
+function GameTooltip:AddLine(text) tip[#tip + 1] = { text } end
+
+STANDARD_TEXT_FONT = "font"
+function wipe(t) for key in pairs(t) do t[key] = nil end return t end
+function GetTime() return now end
+function time() return math.floor(now) end
+function CreateColor(...) return { ... } end
+function GetCursorPosition() return cursor, 0 end
+C_Timer = {
+    After = function(seconds, fn) timers[#timers + 1] = { at = now + seconds, fn = fn } end,
+    NewTicker = function(seconds, fn) tickers[#tickers + 1] = { at = now + seconds, every = seconds, fn = fn } end,
+}
+
+function IsInInstance() return true, "pvp" end
+function GetInstanceInfo() return "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 end
+function InCombatLockdown() return false end
+
+-- We are "player"; the others have a unit while their nameplate is on the screen
+local function NameOf(unit)
+    if unit == "player" then return me end
+    return shown[unit]
+end
+local function SideOf(unit)
+    local name = NameOf(unit)
+    if name == me then return 0 end
+    return name and players[name].side
+end
+function UnitName(unit) return NameOf(unit) end
+function UnitExists(unit) return NameOf(unit) ~= nil end
+function UnitIsPlayer(unit) return NameOf(unit) ~= nil end
+function UnitIsUnit(a, b) return NameOf(a) ~= nil and NameOf(a) == NameOf(b) end
+function UnitGUID(unit) return NameOf(unit) and "guid of " .. NameOf(unit) end
+function UnitLevel(unit) return NameOf(unit) and 60 end
+function UnitClass(unit) if NameOf(unit) then return "Warrior", "WARRIOR" end end
+function UnitCanAttack(_, unit) return SideOf(unit) == 1 end
+function UnitFactionGroup(unit)
+    local side = SideOf(unit)
+    return side == 0 and "Horde" or side == 1 and "Alliance" or nil
+end
+C_NamePlate = { GetNamePlateForUnit = function(unit) return plates[unit] end }
+
+-- The scoreboard has everybody, wherever they are: 0 Horde, 1 Alliance
+local function Board()
+    local names = {}
+    for name in pairs(players) do names[#names + 1] = name end
+    table.sort(names)
+    local rows = { { name = me, faction = 0, classToken = "WARRIOR" } }
+    for _, name in ipairs(names) do
+        rows[#rows + 1] = { name = name, faction = players[name].side, classToken = "WARRIOR" }
+    end
+    return rows
+end
+function GetNumBattlefieldScores() return #Board() end
+C_PvP = { GetScoreInfo = function(i) return Board()[i] end }
+
+-- The statistics of a player: battlegrounds played and won, "--" for one who played none.
+-- Our own the game tells at once: 40 played, 20 won.
+local PLAYED, WON = 839, 840
+function GetStatisticsCategoryList() return {} end
+function GetAchievementInfo(id)
+    if id == PLAYED or id == WON then return id, "a statistic" end
+end
+function GetStatistic(id) return id == PLAYED and "40" or id == WON and "20" or "--" end
+function GetComparisonStatistic(id)
+    local player = compared and players[compared]
+    if not (player and player.played) then return "--" end
+    return tostring(id == PLAYED and player.played or id == WON and player.won or "--")
+end
+-- Asked about a player, the game answers a little later; about a silent one, never
+function SetAchievementComparisonUnit(unit)
+    local name = NameOf(unit)
+    compared = name
+    if players[name].silent then return end
+    C_Timer.After(0.5, function() Fire("INSPECT_ACHIEVEMENT_READY", "guid of " .. name) end)
+end
+function ClearAchievementComparisonUnit() compared = nil end
+
+--------------------------------------------------------------------------------------
+-- The addon, and what is done to it
+--------------------------------------------------------------------------------------
+
+-- The addon as after a /reload, in a battleground just entered. We are Mark of the Horde,
+-- side 0; `others` are on the scoreboard with us.
+local function Start(others)
+    now, timers, tickers, frames = 1000, {}, {}, {}
+    me, players, shown, plates, compared, cursor, tip = "Mark", others, {}, {}, nil, 0, {}
+    BGWinRateDB = { platesDone = true }     -- the friendly nameplates were switched on long ago
+    SlashCmdList = {}
+    ns = {}
+    for _, file in ipairs({ "Locales/Locales.lua", "BGWinRate.lua", "Theme.lua", "Match.lua" }) do
+        assert(loadfile(file))("BGWinRate", ns)
+    end
+    Fire("ADDON_LOADED", "BGWinRate")
+    Fire("PLAYER_ENTERING_WORLD", false, false)
+    Pass(2)                                 -- the scoreboard is read, and the team line stands
+end
+
+-- A player comes near: their nameplate is on the screen
+local function Show(name)
+    local n = 1
+    while shown["nameplate" .. n] do n = n + 1 end
+    local unit = "nameplate" .. n
+    shown[unit], plates[unit] = name, { GetFrameLevel = function() return 1 end }
+    Fire("NAME_PLATE_UNIT_ADDED", unit)
+end
+
+-- The tooltip of the team line with the mouse over the half of one side: ours is on the left
+local function List(side)
+    cursor = side == 0 and 0 or 1000
+    local line = ns.TeamLine()
+    line.scripts.OnEnter(line)
+    return tip
+end
+
+-- What stands beside a player's name in the list of their side
+local function Beside(side, name)
+    for i, row in ipairs(List(side)) do
+        if i > 1 and row[2] and row[1]:find(name, 1, true) then return row[2] end
+    end
+end
+
+-- The players of a side in the order of the list
+local function Names(side)
+    local names = {}
+    for i, row in ipairs(List(side)) do
+        for name in pairs(players) do
+            if i > 1 and row[2] and row[1]:find(name, 1, true) then names[#names + 1] = name end
+        end
+    end
+    return names
+end
+
+-- Whether a line under the list says this
+local function Told(side, part)
+    for _, row in ipairs(List(side)) do
+        if not row[2] and row[1]:find(part, 1, true) then return true end
+    end
+    return false
+end
+
+local failed, ran = 0, 0
+local function test(name, fn)
+    ran = ran + 1
+    local ok, err = pcall(fn)
+    if not ok then
+        failed = failed + 1
+        say("FAIL  " .. name .. "\n      " .. tostring(err))
+    end
+end
+
+local function eq(got, want)
+    if got ~= want then error(("got %s, wanted %s"):format(tostring(got), tostring(want)), 2) end
+end
+
+local function has(text, part)
+    if not (type(text) == "string" and text:find(part, 1, true)) then
+        error(("got %s, wanted it to say: %s"):format(tostring(text), part), 2)
+    end
+end
+
+--------------------------------------------------------------------------------------
+-- Beside a player without a win rate: why there is none
+--------------------------------------------------------------------------------------
+
+test("the game answered, and the player has played no battleground: no games", function()
+    Start({ Anna = { side = 1 } })
+    Show("Anna")
+    Pass(5)
+    has(Beside(1, "Anna"), "no games")
+end)
+
+test("the nameplate was never on the screen: not nearby", function()
+    Start({ Bert = { side = 1, played = 30, won = 15 } })
+    Pass(5)
+    has(Beside(1, "Bert"), "not nearby")
+end)
+
+test("on the screen, and the game was not asked yet: waiting", function()
+    Start({ Cora = { side = 1, played = 30, won = 15 } })
+    Show("Cora")
+    has(Beside(1, "Cora"), "waiting")
+end)
+
+test("the game was asked and did not answer: no answer", function()
+    Start({ Erik = { side = 1, silent = true } })
+    Show("Erik")
+    Pass(5)
+    has(Beside(1, "Erik"), "no answer")
+end)
+
+test("the enemies are switched off in the settings: off in settings, near or not", function()
+    Start({ Fred = { side = 1, played = 30, won = 15 }, Gina = { side = 1, played = 30, won = 15 } })
+    BGWinRateDB.options.enemies = false
+    Show("Fred")
+    Pass(5)
+    has(Beside(1, "Fred"), "off in settings")
+    has(Beside(1, "Gina"), "off in settings")
+end)
+
+test("with the enemies switched off a teammate is asked about as ever", function()
+    Start({ Hans = { side = 0, played = 30, won = 15 }, Ines = { side = 0, played = 30, won = 15 } })
+    BGWinRateDB.options.enemies = false
+    Show("Hans")
+    Pass(5)
+    has(Beside(0, "Hans"), "50%")
+    has(Beside(0, "Ines"), "not nearby")
+end)
+
+test("the game blocked the queries: no answer, and a line under the list says so", function()
+    Start({ Jana = { side = 1, played = 30, won = 15 } })
+    Fire("ADDON_ACTION_BLOCKED", "BGWinRate", "SetAchievementComparisonUnit()")
+    Show("Jana")
+    Pass(5)
+    has(Beside(1, "Jana"), "no answer")
+    eq(Told(1, "The game blocked the queries."), true)
+end)
+
+--------------------------------------------------------------------------------------
+-- Under the list, and its order
+--------------------------------------------------------------------------------------
+
+test("a line under the list says why a player not nearby is not known", function()
+    Start({ Bert = { side = 1, played = 30, won = 15 } })
+    eq(Told(1, "Not nearby:"), true)
+end)
+
+test("with everybody known there is no such line", function()
+    Start({ Ivy = { side = 1, played = 30, won = 15 } })
+    Show("Ivy")
+    Pass(5)
+    has(Beside(1, "Ivy"), "50%")
+    eq(Told(1, "Not nearby:"), false)
+end)
+
+test("the order: win rates, no games, waiting, no answer, not nearby", function()
+    Start({
+        Ivy = { side = 1, played = 30, won = 15 }, Anna = { side = 1 }, Erik = { side = 1, silent = true },
+        Cora = { side = 1, played = 30, won = 15 }, Bert = { side = 1, played = 30, won = 15 },
+    })
+    Show("Ivy")
+    Show("Anna")
+    Show("Erik")
+    Pass(9)
+    Show("Cora")
+    eq(table.concat(Names(1), " "), "Ivy Anna Cora Erik Bert")
+end)
+
+say(("%d tests, %d failed"):format(ran, failed))
+if failed > 0 then os.exit(1) end

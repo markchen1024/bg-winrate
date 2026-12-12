@@ -560,10 +560,18 @@ local function Space(width)
     return ("|T%sCircle:1:%d:0:0:64:64:0:1:0:1|t"):format(MEDIA, width)
 end
 
+-- Beside a player the game has told nothing of: why, and where in the list they stand
+local UNASKED = {
+    waiting = { 3, L["waiting"] }, silent = { 4, L["no answer"] },
+    far = { 5, L["not nearby"] }, off = { 6, L["off in settings"] },
+}
+
 -- The players of one team for the tooltip of the team line: who is counted, who has
--- too few games, and who the game was not asked about yet.
+-- too few games, and of whom nothing is known yet, with the reason.
 local function TeamList(side)
     local list = {}
+    local enemy = nil
+    if ownSide ~= nil then enemy = side ~= ownSide end
     for key, player in pairs(roster) do
         if player.side == side then
             local row = db.players[key]
@@ -578,9 +586,10 @@ local function TeamList(side)
             if sure then entry.role = "heal" elseif maybe then entry.role, entry.maybe = nil, true end
             entry.marks = ns.Marks and ns.Marks(entry.class, row) or ""
             if key ~= ownKey and not row then
-                entry.order, entry.text = 3, "|cff808080...|r"                  -- not asked yet
+                entry.why = ns.Unasked(key, enemy)                              -- nothing known yet
+                entry.order, entry.text = UNASKED[entry.why][1], "|cff808080" .. UNASKED[entry.why][2] .. "|r"
             elseif not pair or pair[1] == 0 then
-                entry.order, entry.text = 2, "|cff808080-|r"                    -- no games
+                entry.order, entry.text = 2, "|cff808080" .. L["no games"] .. "|r"
             elseif pair[1] < MIN_GAMES or low then
                 entry.order, entry.pair, entry.star = 2, pair, all              -- left out
             else
@@ -626,10 +635,11 @@ local function TeamTip(self)
     local x = GetCursorPosition() / self:GetEffectiveScale()
     local side = x > (self:GetCenter()) and 1 - first or first
     local list = TeamList(side)
-    local counted, asked = 0, 0
+    local counted, asked, far = 0, 0, false
     for _, entry in ipairs(list) do
         if entry.order == 1 then counted = counted + 1 end
         if entry.order < 3 then asked = asked + 1 end
+        far = far or entry.why == "far"
     end
     local r, g, b = 1, 0.3, 0.3
     if side == 1 then r, g, b = 0.35, 0.6, 1 end
@@ -639,7 +649,7 @@ local function TeamTip(self)
     local groups = Groups(side == first and "with" or "vs")
     for _, entry in ipairs(list) do
         local color = entry.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[entry.class]
-        local shade = entry.order == 3 and 0.5 or 1
+        local shade = entry.order > 2 and 0.5 or 1
         local group = groups.of[entry.key]
         GameTooltip:AddDoubleLine((entry.maybe and MaybeMark(12) or ns.RoleMark(entry.role, 12)) .. entry.marks .. entry.name .. (group and GroupMark(group) or ""), entry.text, (color and color.r or 0.9) * shade,
             (color and color.g or 0.9) * shade, (color and color.b or 0.9) * shade, 1, 1, 1)
@@ -654,6 +664,10 @@ local function TeamTip(self)
     GameTooltip:AddLine((L["Counted are the players known, with %d games or more."])
         :format(MIN_GAMES), 0.6, 0.6, 0.6, true)
     if ns.MapHere() then GameTooltip:AddLine(L["With a star: of all battlegrounds, too few games in this one."], 0.6, 0.6, 0.6, true) end
+    if far then
+        GameTooltip:AddLine(L["Not nearby: the game answers only about players whose nameplate is on your screen."], 0.6, 0.6, 0.6, true)
+    end
+    if ns.Blocked() then GameTooltip:AddLine(L["The game blocked the queries. /reload to try again."], 0.89, 0.34, 0.29, true) end
     GameTooltip:AddLine(L["Drag to move"], 0.6, 0.6, 0.6)
     GameTooltip:Show()
     return side

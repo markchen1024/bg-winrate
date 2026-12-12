@@ -180,4 +180,10 @@ ns.AddLocale({ "ptBR", "ptPT" }, {
     "1+2 curandeiros: um certo e dois possíveis, como as placas de nome deles são marcadas. ?: função desconhecida. O ponto: um grupo de uma guilda.",
     "Botões de marca",
     "Ao lado da linha das equipes: curandeiro, e portador da bandeira na Garganta Brado Guerreiro",
+    "sem partidas",
+    "na fila",
+    "sem resposta",
+    "não está perto",
+    "desligado nas opções",
+    "Não está perto: o jogo só responde sobre jogadores cuja placa de nome está na tela.",
 })

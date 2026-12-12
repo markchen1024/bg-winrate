@@ -180,4 +180,10 @@ ns.AddLocale({ "frFR" }, {
     "1+2 soigneurs : un sûr et deux possibles, comme leurs barres de nom sont marquées. ? : rôle inconnu. Le point : un groupe d'une même guilde.",
     "Boutons de marque",
     "À côté de la ligne des équipes : soigneur, et porteur du drapeau au Goulet des Chanteguerres",
+    "aucune partie",
+    "en attente",
+    "sans réponse",
+    "pas à proximité",
+    "désactivé dans les options",
+    "Pas à proximité : le jeu ne répond que sur les joueurs dont la barre de nom est à l'écran.",
 })

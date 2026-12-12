@@ -180,4 +180,10 @@ ns.AddLocale({ "deDE" }, {
     "1+2 Heiler: einer sicher und zwei mögliche, so wie ihre Namensplaketten markiert sind. ?: Rolle unbekannt. Der Punkt: eine Gruppe aus einer Gilde.",
     "Markierknöpfe",
     "Neben der Teamzeile: Heiler, und Flaggenträger in der Kriegshymnenschlucht",
+    "keine Spiele",
+    "wartet",
+    "keine Antwort",
+    "nicht in der Nähe",
+    "in den Einstellungen aus",
+    "Nicht in der Nähe: Das Spiel antwortet nur zu Spielern, deren Namensplakette im Bild ist.",
 })
