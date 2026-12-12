@@ -199,6 +199,7 @@ function ns.CalloutBlocked(what)
     -- A fight began under our hands: all of it is set again after
     if InCombatLockdown() then
         boundAs = nil
+        if ns.ArathiBlocked then ns.ArathiBlocked() end
         return
     end
     -- Refused outside of one: said once
@@ -222,6 +223,12 @@ end
 -- Every place gets its words for both bases, and of them those of the base chosen are
 -- what a click sends: 1 for the left button, 2 for the right. A phrase has one line.
 -- `plain` as a fight begins: nobody who carries is named then.
+-- The words of a button are laid on it under these names: for the left button of the
+-- mouse and for the right one. The star stands for the keys held at the click, whichever:
+-- under the bare "macrotext1" the game finds nothing while Shift is held, and our keys
+-- with Shift are a click of the right button with Shift held.
+local LEFT, RIGHT = "*macrotext1", "*macrotext2"
+
 local function Bake(plain)
     if not pad or InCombatLockdown() then return end
     local armed = Live() and ns.Call(IsInGroup, LE_PARTY_CATEGORY_INSTANCE or 2) == true
@@ -239,8 +246,8 @@ local function Bake(plain)
                 Set(button, base .. "1", Line(slot, false, base))
                 Set(button, base .. "2", Line(slot, true, base))
             end
-            Set(button, "macrotext1", button:GetAttribute(side .. "1"))
-            Set(button, "macrotext2", button:GetAttribute(side .. "2"))
+            Set(button, LEFT, button:GetAttribute(side .. "1"))
+            Set(button, RIGHT, button:GetAttribute(side .. "2"))
         end
     end
 end
@@ -253,10 +260,10 @@ local SWAP = ([[
     self:SetAttribute("side", side)
     for slot = 1, %d do
         local place = self:GetFrameRef("place" .. slot)
-        place:SetAttribute("macrotext1", place:GetAttribute(side .. "1"))
-        place:SetAttribute("macrotext2", place:GetAttribute(side .. "2"))
+        place:SetAttribute("%s", place:GetAttribute(side .. "1"))
+        place:SetAttribute("%s", place:GetAttribute(side .. "2"))
     end
-]]):format(MID - 1)
+]]):format(MID - 1, LEFT, RIGHT)
 
 --------------------------------------------------------------------------------------
 -- The base the places are of
@@ -339,9 +346,11 @@ function ns.TryCallouts(on)
 end
 
 -- The pad on the screen wherever we are, with its keys, to be tried: nothing is sent
--- outside Warsong Gulch, and inside it everything is as it always is
+-- outside Warsong Gulch, and inside it everything is as it always is. One pad is tried at
+-- a time: that of another battleground gives way.
 function ns.TestCallouts(on)
     testing = on and true or false
+    if testing and ns.TestingArathi and ns.TestingArathi() then ns.TestArathi(false) end
     ns.UpdateCallouts()
 end
 
@@ -398,6 +407,7 @@ local function Face(button, name, shape, field, room)
     local lit = T.Solid(button, C.gold, "BACKGROUND", 2, 0.4)
     lit:SetAllPoints(button)
     lit:Hide()
+    button.lit = lit
     -- The band: of a colour from the first where the name is over the key, and a name left
     -- of its key has none
     local shade, band = shape == "over" and C.raised or nil, nil
@@ -522,7 +532,7 @@ local function PadButton(parent, slot, secure)
     Face(button, ns.CalloutName(slot), place and "over" or "left", place and C.cardTop or C.card, PHRASE_ROOM)
     -- What the game sends for a click on it now, if it sends at all
     local function Sends(own)
-        local line = secure and button:GetAttribute(place and (own and "macrotext2" or "macrotext1") or "macrotext")
+        local line = secure and button:GetAttribute(place and (own and RIGHT or LEFT) or "macrotext")
         return type(line) == "string" and line:sub(#SLASH + 2) or nil
     end
 
@@ -798,7 +808,7 @@ end
 
 -- What the pad of another battleground takes from this one
 ns.PadKit = { Fill = Fill, Set = Set, Short = Short, Shifted = Shifted, Colours = Colours, Face = Face, Foot = Foot,
-    Place = Place, WIDTH = WIDTH, EDGE = EDGE, SLASH = SLASH }
+    Place = Place, WIDTH = WIDTH, EDGE = EDGE, SLASH = SLASH, RIGHT = RIGHT }
 
 function ns.UpdateCallouts()
     if not opt then return end
@@ -882,7 +892,7 @@ function ns.CalloutStatus()
         testing and "; the pad is being tried" or "")
     -- What the game runs for one button, as a sample of them all
     ns.Say("  pad %s; %s sends: %s", pad and "made" or broken and "could not be made" or "not made yet", ns.CalloutName(2),
-        tostring(pad and pad.slots[2]:GetAttribute("macrotext1") or "nothing"))
+        tostring(pad and pad.slots[2]:GetAttribute(LEFT) or "nothing"))
     ns.Say("  carriers: theirs %s, ours %s", tostring(theirs), tostring(ours))
     -- For the battlegrounds to come: can the place we stand in be read?
     local map = Read(C_Map and C_Map.GetBestMapForUnit, "player")

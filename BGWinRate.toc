@@ -32,5 +32,6 @@ Theme.lua
 Match.lua
 Marks.lua
 Callouts.lua
+Arathi.lua
 Pages.lua
 Options.lua

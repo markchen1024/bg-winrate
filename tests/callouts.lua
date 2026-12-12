@@ -168,15 +168,19 @@ C_ChatInfo = {
 }
 local refuse                   -- the game takes no key: called in place of setting one
 local asked = 0                -- times the game was asked to set a key
-function SetOverrideBindingClick(_, _, key, button, mouse)
+local owner = {}               -- [key] = the frame it was bound for
+function SetOverrideBindingClick(who, _, key, button, mouse)
     asked = asked + 1
     if refuse then return refuse() end
     if world.combat then blocked[#blocked + 1] = "SetOverrideBindingClick" end
-    bound[key] = button .. ":" .. mouse
+    bound[key], owner[key] = button .. ":" .. mouse, who
 end
-function ClearOverrideBindings()
+-- Of one frame: the keys bound for another stay
+function ClearOverrideBindings(who)
     if world.combat then blocked[#blocked + 1] = "ClearOverrideBindings" end
-    for key in pairs(bound) do bound[key] = nil end
+    for key in pairs(bound) do
+        if owner[key] == who then bound[key], owner[key] = nil, nil end
+    end
 end
 
 --------------------------------------------------------------------------------------
@@ -201,7 +205,7 @@ end
 function ns.Say() end
 function ns.UnitKey() return "mark" end
 function ns.InBattleground() return world.instance == "pvp" end
-function ns.MapID(map) return map == "Warsong Gulch" and 489 or nil end
+function ns.MapID(map) return ({ ["Warsong Gulch"] = 489, ["Arathi Basin"] = 529 })[map] end
 function ns.MapName(map) return map end
 function ns.IsEnabled() return world.enabled end
 function ns.Roster() return match.board end
@@ -212,6 +216,7 @@ function ns.FlagCarriers() return match.theirs, match.ours end
 function ns.TeamLine() return nil end
 Load("Theme.lua")
 Load("Callouts.lua")
+Load("Arathi.lua")
 Load("Pages.lua")
 
 local SLOTS = 11
@@ -229,17 +234,23 @@ local function Reset()
     for key in pairs(opt) do opt[key] = nil end
     opt.callouts, opt.calloutPad = true, true
     for slot = 1, SLOTS do opt["calloutKey" .. slot] = "" end
+    for slot = 1, 15 do opt["arathiKey" .. slot] = "" end
     function ns.TeamLine() return nil end
     ns.TestCallouts(false)
     ns.TryCallouts(false)
     ns.SetCalloutSide("ours")
     ns.UpdateCallouts()
+    ns.TestArathi(false)
+    ns.TryArathi(false)
+    ns.SetArathiNode(nil)
+    ns.UpdateArathi()
 end
 
 opt = {}
 world = { instance = "pvp", map = 489, group = true, combat = false, locked = true, enabled = true }
 match = { board = {}, healers = {} }
 ns.InitCallouts(opt)
+ns.InitArathi(opt)
 
 -- The pad on the screen, brought up to date
 local function Screen()
@@ -254,17 +265,27 @@ end
 
 -- A click on a button of the game's kind, by the mouse or by a key bound to it. The game
 -- runs what was laid on the button, in a fight too, and tells the addon after.
+-- `held`: the keys held with it, as the game writes them before a name: "shift-", "alt-ctrl-".
 local NUMBER = { LeftButton = "1", RightButton = "2", MiddleButton = "3" }
-local function Press(button, which)
-    which = which or "LeftButton"
+local function Press(button, which, held)
+    which, held = which or "LeftButton", held or ""
     local attributes, go = button.attributes, true
+    -- What is laid on a button under a name is found as the game finds it, by the mouse
+    -- button and by the keys held: the first of five names that has something
+    -- (warcraft.wiki.gg/wiki/API_Frame_GetAttribute, with three arguments)
+    local function Laid(name)
+        local suffix = NUMBER[which]
+        for _, full in ipairs({ held .. name .. suffix, "*" .. name .. suffix, held .. name .. "*", "*" .. name .. "*", name }) do
+            if attributes[full] ~= nil then return attributes[full] end
+        end
+    end
     secure = true
     local body = rawget(button, "wrapped") and button.wrapped.OnClick
     if body then
         go = assert(loadstring("local self, button, down = ...\n" .. body))(button, which, false) ~= false
     end
-    local line = attributes["macrotext" .. NUMBER[which]] or attributes.macrotext
-    if go and (attributes["type" .. NUMBER[which]] or attributes.type) == "macro" and line then
+    local line = Laid("macrotext")
+    if go and Laid("type") == "macro" and line then
         local slash, text = line:match("^(%S+) (.+)$")
         sent[#sent + 1] = { text, slash == "/i" and "INSTANCE_CHAT" or slash }
     end
@@ -272,10 +293,15 @@ local function Press(button, which)
     if button.scripts.PostClick then button.scripts.PostClick(button, which, false) end
 end
 
--- A key pressed and let go: the game clicks the button the key is bound to
+-- A key pressed and let go: the game clicks the button the key is bound to, and what was
+-- held with the key is still held then
 local function Key(key)
     local name, mouse = (bound[key] or ""):match("^(.-):(.+)$")
-    if name then Press(Named(name), mouse) end
+    local held = ""
+    for _, with in ipairs({ "ALT", "CTRL", "SHIFT" }) do
+        if key:find(with .. "-", 1, true) then held = held .. with:lower() .. "-" end
+    end
+    if name then Press(Named(name), mouse, held) end
 end
 
 -- A fight begins: the game tells of it first, and from then on lets nothing protected be touched
@@ -1313,7 +1339,10 @@ test("on the settings page the key of the switch stands first, as the switch doe
     if not ok then error(why, 0) end
     eq(words[1], "Switch base")
     eq(words[2], "Tunnel")
-    eq(#words, 11)
+    -- And after those of the gulch the fifteen of the basin, the nodes down the first column
+    eq(words[12], "ST")
+    eq(words[15], "LM")
+    eq(#words, 11 + 15)
 end)
 
 test("a key given to a second button is taken from the first", function()
@@ -1500,6 +1529,492 @@ test("a pad the game does not let be made is told of once, and nothing else brea
     Gone()
     if not ok then error(why, 0) end
     eq(#said, 1)
+end)
+
+test("a click on a place with a key held sends as one without", function()
+    local pad = Screen()
+    Press(pad.slots[2], "LeftButton", "ctrl-")
+    eq(sent[1][1], "EFC: our ramp")
+    Press(pad.slots[2], "RightButton", "shift-")
+    eq(sent[2][1], "Our FC going our ramp - escort")
+end)
+
+--------------------------------------------------------------------------------------
+-- Arathi Basin: a node is chosen and stays, and the buttons under the head speak of it
+--------------------------------------------------------------------------------------
+
+local NODES, SAYS = 5, 10      -- the nodes; the six numbers and the four phrases
+
+-- A match of Arathi Basin just begun: its pad on the screen
+local function Basin()
+    world.map = 529
+    ns.UpdateCallouts()
+    ns.UpdateArathi()
+    return Named("BGWinRateArathi")
+end
+
+-- Out of every battleground
+local function Away()
+    world.instance, world.map = nil, 0
+    ns.UpdateCallouts()
+    ns.UpdateArathi()
+end
+
+test("what is said of a node: that enemies come, how many, and the four phrases", function()
+    eq(ns.ArathiText(3, 1), "Inc BS")
+    eq(ns.ArathiText(3, 4), "Inc BS: 3")
+    eq(ns.ArathiText(3, 6), "Inc BS: 5+")
+    eq(ns.ArathiText(1, 7), "ST safe")
+    eq(ns.ArathiText(2, 8), "LM needs help")
+    eq(ns.ArathiText(4, 9), "GM taken")
+    eq(ns.ArathiText(5, 10), "Attack Farm")
+end)
+
+test("in Arathi Basin the pad of the basin is on the screen, and that of the gulch is not", function()
+    local gulch = Screen()
+    eq(gulch.shown, true)
+    local pad = Basin()
+    eq(pad ~= nil, true)
+    eq(pad.shown, true)
+    eq(gulch.shown, false)
+end)
+
+test("in Warsong Gulch the pad of the basin is not on the screen", function()
+    local pad = Basin()
+    world.map = 489
+    ns.UpdateArathi()
+    eq(pad.shown, false)
+end)
+
+test("before a node is chosen a button sends nothing, and the pad tells to choose one", function()
+    local pad = Basin()
+    Press(pad.says[4])
+    eq(#sent, 0)
+    eq(pad.strip.text, "Choose a node first")
+end)
+
+test("a click on a node chooses it without a word, and then a number tells how many come there", function()
+    local pad = Basin()
+    Press(pad.tabs[3])
+    eq(#sent, 0)
+    eq(ns.ArathiNode(), 3)
+    Press(pad.says[4])
+    eq(#sent, 1)
+    eq(sent[1][1], "Inc BS: 3")
+    eq(sent[1][2], "INSTANCE_CHAT")
+    eq(pad.strip.text, "Inc BS: 3")
+end)
+
+test("the node stays chosen: every button speaks of it until another is chosen", function()
+    local pad = Basin()
+    Press(pad.tabs[3])
+    Press(pad.says[1])
+    Press(pad.says[7])
+    Press(pad.tabs[5])
+    Press(pad.says[8])
+    eq(#sent, 3)
+    eq(sent[1][1], "Inc BS")
+    eq(sent[2][1], "BS safe")
+    eq(sent[3][1], "Farm needs help")
+end)
+
+test("in a fight a node is chosen all the same: the game itself lays its words on the buttons", function()
+    local pad = Basin()
+    Press(pad.tabs[1])
+    Fight()
+    Press(pad.tabs[4])
+    Press(pad.says[3])
+    eq(#blocked, 0)
+    eq(ns.ArathiNode(), 4)
+    eq(sent[1][1], "Inc GM: 2")
+end)
+
+test("a right click on a node tells at once that enemies come there, and the node chosen stays", function()
+    local pad = Basin()
+    Press(pad.tabs[3])
+    Press(pad.tabs[2], "RightButton")
+    eq(sent[1][1], "Inc LM")
+    eq(pad.strip.text, "Inc LM")
+    eq(ns.ArathiNode(), 3)
+    Press(pad.says[2])
+    eq(sent[2][1], "Inc BS: 1")
+end)
+
+test("a match begins with no node chosen", function()
+    local pad = Basin()
+    Press(pad.tabs[3])
+    Fire("PLAYER_ENTERING_WORLD")
+    eq(ns.ArathiNode(), nil)
+    Press(pad.says[2])
+    eq(#sent, 0)
+end)
+
+test("outside the group of the battleground the basin sends nothing: the pad shows what would be", function()
+    world.group = false
+    local pad = Basin()
+    Press(pad.tabs[3])
+    Press(pad.says[4])
+    eq(pad.strip.text, "Not sent here: Inc BS: 3")
+    Press(pad.tabs[2], "RightButton")
+    eq(pad.strip.text, "Not sent here: Inc LM")
+    eq(#sent, 0)
+end)
+
+test("the foot of the basin's pad tells to choose a node, and then names the one chosen", function()
+    local pad = Basin()
+    eq(pad.strip.text, "Click a node first. Right-click one: enemies come there.")
+    Press(pad.tabs[3])
+    eq(pad.strip.text, "Speaks of BS. Right-click a node: enemies come there.")
+    opt.arathiKey1 = "F1"
+    ns.UpdateArathi()
+    eq(pad.strip.text, "Speaks of BS. Shift and the key of a node: enemies come there.")
+end)
+
+test("what was said stands on the foot for a moment, and then the hint again", function()
+    local pad = Basin()
+    Press(pad.tabs[3])
+    Press(pad.says[7])
+    eq(pad.strip.text, "BS safe")
+    Pass(4)
+    eq(pad.strip.text, "Speaks of BS. Right-click a node: enemies come there.")
+end)
+
+test("the node chosen wears gold along its foot, and no other node wears a colour", function()
+    local pad = Basin()
+    for n = 1, NODES do eq(pad.tabs[n].band.shown, false) end
+    Press(pad.tabs[3])
+    eq(pad.tabs[3].band.shown, true)
+    eq(Hue(pad.tabs[3].band), "e8b04a")
+    Press(pad.tabs[2])
+    eq(pad.tabs[3].band.shown, false)
+    eq(pad.tabs[2].band.shown, true)
+end)
+
+test("the numbers wear the colour of the other team along their foot, and a phrase wears none", function()
+    world.faction = "Horde"
+    local pad = Basin()
+    for what = 1, 6 do eq(Hue(pad.says[what].band), BLUE) end
+    for what = 7, SAYS do eq(rawget(pad.says[what], "band"), nil) end
+    world.faction = "Alliance"
+    ns.UpdateArathi()
+    eq(Hue(pad.says[1].band), RED)
+end)
+
+test("a button just pressed is lit for a moment: in their colour for enemies who come, in ours for a node that is safe", function()
+    world.faction = "Horde"
+    local pad = Basin()
+    Press(pad.tabs[3])
+    Press(pad.says[4])
+    eq(pad.says[4].lit.shown, true)
+    eq(Hue(pad.says[4].lit), BLUE)
+    Press(pad.says[7])
+    eq(Hue(pad.says[7].lit), RED)
+    Pass(1)
+    eq(pad.says[4].lit.shown, false)
+    eq(pad.says[7].lit.shown, false)
+end)
+
+test("a node told of by a right click is lit for a moment in the colour of the other team", function()
+    world.faction = "Horde"
+    local pad = Basin()
+    Press(pad.tabs[2], "RightButton")
+    eq(pad.tabs[2].band.shown, true)
+    eq(Hue(pad.tabs[2].band), BLUE)
+    Pass(1)
+    eq(pad.tabs[2].band.shown, false)
+end)
+
+test("the nodes stand in the head, the numbers under them and the phrases under those, inside the pad and none on another", function()
+    local pad = ns.ArathiPad(UIParent)
+    eq(pad.width, 380)
+    eq(#pad.tabs, NODES)
+    eq(#pad.says, SAYS)
+    local boxes = {}
+    for i, button in ipairs(pad.slots) do
+        local left, top, right, bottom = Lies(button)
+        if left < 0 or top < 0 or right > pad.width or bottom > pad.height then error("button " .. i .. " is not inside the pad", 0) end
+        for j, other in ipairs(boxes) do
+            if left < other[3] and other[1] < right and top < other[4] and other[2] < bottom then
+                error(("buttons %d and %d lie on each other"):format(j, i), 0)
+            end
+        end
+        boxes[i] = { left, top, right, bottom }
+    end
+    -- Three rows, one under the other
+    for i = 2, 5 do eq(boxes[i][2], boxes[1][2]) end
+    for i = 7, 11 do eq(boxes[i][2], boxes[6][2]) end
+    for i = 13, 15 do eq(boxes[i][2], boxes[12][2]) end
+    eq(boxes[6][2] >= boxes[1][4], true)
+    eq(boxes[12][2] >= boxes[6][4], true)
+end)
+
+test("a number of the basin is large enough to hit", function()
+    local pad = ns.ArathiPad(UIParent)
+    for what = 1, 6 do
+        eq(pad.says[what].width >= 44, true)
+        eq(pad.says[what].height >= 28, true)
+    end
+end)
+
+test("the keys of the basin are bound in Arathi Basin and those of the gulch are not, and the other way round", function()
+    opt.calloutKey2, opt.arathiKey3, opt.arathiKey9 = "F2", "F3", "N3"
+    Screen()
+    ns.UpdateArathi()
+    eq(bound.F2, "BGWinRateCallout2:LeftButton")
+    eq(bound.F3, nil)
+    Basin()
+    eq(bound.F3, "BGWinRateArathiNode3:LeftButton")
+    eq(bound["SHIFT-F3"], "BGWinRateArathiNode3:RightButton")
+    eq(bound.N3, "BGWinRateArathiSay4:LeftButton")
+    eq(bound["SHIFT-N3"], nil)
+    eq(bound.F2, nil)
+end)
+
+test("the key of a node chooses it, and with Shift tells that enemies come there; the key of a number tells how many", function()
+    opt.arathiKey3, opt.arathiKey2, opt.arathiKey9 = "F3", "F2", "N3"
+    Basin()
+    Key("F3")
+    eq(#sent, 0)
+    eq(ns.ArathiNode(), 3)
+    Key("N3")
+    eq(sent[1][1], "Inc BS: 3")
+    Key("SHIFT-F2")
+    eq(sent[2][1], "Inc LM")
+    eq(ns.ArathiNode(), 3)
+end)
+
+test("a key given to a second button of the basin is taken from the first", function()
+    opt.arathiKey1 = "F5"
+    ns.SetArathiKey(7, "F5")
+    eq(opt.arathiKey1, "")
+    eq(opt.arathiKey7, "F5")
+end)
+
+test("the keys of the basin are written on its buttons: the name beside the key, or alone", function()
+    opt.arathiKey3, opt.arathiKey9 = "F3", "NUMPAD3"
+    local pad = Basin()
+    eq(pad.tabs[3].key.text, "F3")
+    eq(pad.tabs[3].label.text, "BS")
+    eq(pad.tabs[3].alone.text, "")
+    eq(pad.tabs[2].key.text, "")
+    eq(pad.tabs[2].label.text, "")
+    eq(pad.tabs[2].alone.text, "LM")
+    eq(pad.says[4].key.text, "N3")
+    eq(pad.says[4].label.text, "3")
+end)
+
+test("a key of the basin set in a fight is bound after it, and nothing is forbidden", function()
+    local pad = Basin()
+    Fight()
+    ns.SetArathiKey(3, "F3")
+    eq(#blocked, 0)
+    eq(bound.F3, nil)
+    eq(pad.tabs[3].key.text, "F3")
+    Peace()
+    eq(bound.F3, "BGWinRateArathiNode3:LeftButton")
+end)
+
+test("with the callouts off the pad of the basin is not shown and its keys are not bound", function()
+    opt.arathiKey3, opt.callouts = "F3", false
+    local pad = Basin()
+    eq(pad.shown, false)
+    eq(bound.F3, nil)
+end)
+
+test("with the pad not shown the keys of the basin work all the same", function()
+    opt.arathiKey3, opt.arathiKey9, opt.calloutPad = "F3", "N3", false
+    local pad = Basin()
+    eq(pad.shown, false)
+    Key("F3")
+    Key("N3")
+    eq(sent[1][1], "Inc BS: 3")
+end)
+
+test("a match of the basin come into in a fight: the pad waits for its end, and nothing is forbidden", function()
+    local pad = Basin()
+    world.map = 489
+    ns.UpdateArathi()
+    eq(pad.shown, false)
+    Fight()
+    world.map = 529
+    ns.UpdateArathi()
+    Tick()
+    eq(#blocked, 0)
+    eq(pad.shown, false)
+    Peace()
+    eq(pad.shown, true)
+end)
+
+test("the pad of the basin can be tried outside a battleground: nothing is sent, the words are shown", function()
+    Away()
+    ns.TestArathi(true)
+    local pad = Named("BGWinRateArathi")
+    eq(pad.shown, true)
+    eq(ns.TestingArathi(), true)
+    Press(pad.tabs[3])
+    Press(pad.says[4])
+    eq(#sent, 0)
+    eq(pad.strip.text, "Not sent here: Inc BS: 3")
+    ns.TestArathi(false)
+    eq(pad.shown, false)
+end)
+
+test("one pad is tried at a time: that of the gulch or that of the basin", function()
+    Away()
+    ns.TestCallouts(true)
+    ns.TestArathi(true)
+    eq(ns.TestingCallouts(), false)
+    eq(Named("BGWinRateCallouts").shown, false)
+    eq(Named("BGWinRateArathi").shown, true)
+    ns.TestCallouts(true)
+    eq(ns.TestingArathi(), false)
+    eq(Named("BGWinRateArathi").shown, false)
+    eq(Named("BGWinRateCallouts").shown, true)
+end)
+
+test("the sample of the basin in the settings sends nothing: it shows the words, and its nodes are chosen by a click", function()
+    local sample = ns.ArathiPad(UIParent)
+    eq(rawget(sample, "protected"), nil)
+    Click(sample.tabs[3])
+    eq(ns.ArathiNode(), 3)
+    Click(sample.says[4])
+    eq(sample.strip.text, "Not sent here: Inc BS: 3")
+    Click(sample.tabs[2], "RightButton")
+    eq(sample.strip.text, "Not sent here: Inc LM")
+    eq(ns.ArathiNode(), 3)
+    eq(#sent, 0)
+end)
+
+test("the node chosen on the sample of the settings is the one the pad of the basin sends for", function()
+    local pad, sample = Basin(), ns.ArathiPad(UIParent)
+    Click(sample.tabs[4])
+    Press(pad.says[1])
+    eq(sent[1][1], "Inc GM")
+end)
+
+test("in a fight the sample of the settings chooses no node: the game would not let the buttons follow", function()
+    local pad, sample = Basin(), ns.ArathiPad(UIParent)
+    Press(pad.tabs[1])
+    Fight()
+    Click(sample.tabs[4])
+    eq(ns.ArathiNode(), 1)
+    eq(#blocked, 0)
+end)
+
+test("a right click on a node with a key held tells that enemies come there, as one without", function()
+    local pad = Basin()
+    Press(pad.tabs[2], "RightButton", "alt-")
+    eq(sent[1][1], "Inc LM")
+end)
+
+test("/bgwr say tells of the basin: the node chosen, the keys, and what the game sends for a button", function()
+    opt.arathiKey3 = "F3"
+    local pad = Basin()
+    Press(pad.tabs[3])
+    local lines = {}
+    local say = ns.Say
+    function ns.Say(text, ...) lines[#lines + 1] = text:format(...) end
+    local ok, err = pcall(ns.ArathiStatus)
+    ns.Say = say
+    if not ok then error(err, 0) end
+    local all = table.concat(lines, "\n")
+    eq(all:find("in Arathi Basin true", 1, true) ~= nil, true)
+    eq(all:find("node chosen BS", 1, true) ~= nil, true)
+    eq(all:find("keys: BS F3", 1, true) ~= nil, true)
+    eq(all:find("bound now: 3=F3", 1, true) ~= nil, true)
+    eq(all:find("3 sends: /i Inc BS: 3", 1, true) ~= nil, true)
+    eq(all:find("right click on LM sends: /i Inc LM", 1, true) ~= nil, true)
+end)
+
+-- The page of the settings, built
+local function Built()
+    local page = Widget()
+    local kit = { width = 720, opt = opt, Changed = function() end }
+    function kit.Add(widget) return widget end
+    kit.Live = kit.Add
+    CalloutsPage().Build(page, kit)
+    return page
+end
+
+test("the settings page shows one battleground at a time: the gulch first, and a chip for each", function()
+    local page = Built()
+    eq(#page.chips, 2)
+    eq(page.views[1].shown, true)
+    eq(page.views[2].shown, false)
+    Click(page.chips[2])
+    eq(page.views[1].shown, false)
+    eq(page.views[2].shown, true)
+    Click(page.chips[1])
+    eq(page.views[1].shown, true)
+    eq(page.views[2].shown, false)
+end)
+
+test("the button of the settings page tries the pad of the battleground shown", function()
+    Away()
+    local page = Built()
+    Click(page.chips[2])
+    Click(page.try)
+    eq(ns.TestingArathi(), true)
+    eq(ns.TestingCallouts(), false)
+    eq(Named("BGWinRateArathi").shown, true)
+    Click(page.try)
+    eq(ns.TestingArathi(), false)
+    Click(page.chips[1])
+    Click(page.try)
+    eq(ns.TestingCallouts(), true)
+    eq(ns.TestingArathi(), false)
+end)
+
+test("while the settings show a battleground its keys work, to be tried, and those of the other do not", function()
+    opt.calloutKey2, opt.arathiKey3 = "F2", "F3"
+    Away()
+    local page = Built()
+    eq(bound.F2, nil)
+    page.scripts.OnShow()
+    eq(bound.F2, "BGWinRateCallout2:LeftButton")
+    eq(bound.F3, nil)
+    Click(page.chips[2])
+    eq(bound.F2, nil)
+    eq(bound.F3, "BGWinRateArathiNode3:LeftButton")
+    page.scripts.OnHide()
+    eq(bound.F2, nil)
+    eq(bound.F3, nil)
+end)
+
+test("a key of the basin is set on the settings page", function()
+    local theme, boxes = ns.Theme, {}
+    local KeyBox = theme.KeyBox
+    theme.KeyBox = function(parent, width, get, set)
+        boxes[#boxes + 1] = { get = get, set = set }
+        return KeyBox(parent, width, get, set)
+    end
+    local ok, why = pcall(Built)
+    theme.KeyBox = KeyBox
+    if not ok then error(why, 0) end
+    eq(#boxes, 11 + 15)
+    -- The first of the basin: its first node
+    boxes[12].set("F7")
+    eq(opt.arathiKey1, "F7")
+    eq(boxes[12].get(), "F7")
+end)
+
+test("after an update that brought Arathi.lua, until the game starts again, the settings page is of Warsong Gulch alone", function()
+    local copy, Gone = Fresh()
+    assert(loadfile("Pages.lua"))("BGWinRate", copy)
+    copy.InitCallouts(opt)
+    local page = Widget()
+    local kit = { width = 720, opt = opt, Changed = function() end }
+    function kit.Add(widget) return widget end
+    kit.Live = kit.Add
+    local ok, why = pcall(function()
+        for _, each in ipairs(copy.Pages) do
+            if each.name == "Callouts" then each.Build(page, kit) end
+        end
+    end)
+    Gone()
+    if not ok then error(why, 0) end
+    eq(#page.views, 1)
+    eq(#page.chips, 0)
 end)
 
 print(("%d tests, %d failed"):format(ran, failed))

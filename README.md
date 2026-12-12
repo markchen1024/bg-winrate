@@ -58,9 +58,11 @@ A player without a win rate has the reason in its place:
 
 Each button can have a key, set on the Callouts page of the window: the key for the enemy carrier, the same key with Shift for ours. One more key, the first on the Callouts page, goes from one base to the other as a click on the head does. The keys are taken only while you are in Warsong Gulch, and do what they always did everywhere else. Nothing is said by itself: one press, one message.
 
+In Arathi Basin the pad is another. In its head stand the five nodes: `ST`, `LM`, `BS`, `GM`, `Farm`. A click on one chooses it, and it stays chosen, lit and with gold along its foot: the buttons under the head speak of it. Six tell that enemies come there, the first without a number and the others with one: `Inc BS`, `Inc BS: 3`, `Inc BS: 5+`. Four say a phrase: `BS safe`, `BS needs help`, `BS taken`, `Attack BS`. So who guards a node chooses it once and then tells of it with one press each time. A right click on a node tells at once that enemies come there, and leaves the node chosen as it is: for what you see on the way. A match begins with no node chosen, and until one is the buttons send nothing: a word about the wrong node is worse than none. Each of the fifteen buttons can have a key, set on the Callouts page under `Arathi Basin`: the key of a node chooses it, the same key with Shift tells that enemies come there. These keys are taken only while you are in Arathi Basin.
+
 From the start of a match to its end the game takes no chat message from an addon. So the buttons of the pad are of the game's own kind, each running a macro that writes the words to the battleground, as a macro of yours would. For the same reason the pad is not moved, shown or hidden during a fight: a change of its setting, or the team line dragged elsewhere, shows on it when the fight is over.
 
-To try the pad without a match, the button beside its picture on the Callouts page, or `/bgwr say test`, puts it on the screen wherever you are, with its keys and with the names of a sample match. Nothing is sent then: the pad shows what would be said. The test ends by the same button, by the one beside the pad, or at the next loading screen.
+To try a pad without a match, the button beside its picture on the Callouts page, or `/bgwr say test` (`/bgwr say test ab` for that of Arathi Basin), puts it on the screen wherever you are, with its keys and with the names of a sample match. Nothing is sent then: the pad shows what would be said. The test ends by the same button, by the one beside the pad, or at the next loading screen.
 
 **Players met.** Games played with and against a player, in chat once when a match starts and in the tooltip.
 
@@ -92,6 +94,7 @@ The matches you played, with the win rate and the healers of both teams, and how
 | `/bgwr flag` | who carries a flag, and what the battleground said lately |
 | `/bgwr say` | what the callouts find: the keys set, what the game sends for a button, who carries |
 | `/bgwr say test` | the callout pad on the screen wherever you are, to try it; again to take it off |
+| `/bgwr say test ab` | the same for the pad of Arathi Basin |
 | `/bgwr plates` | friendly nameplates on, or back to how they were |
 | `/bgwr clear` | clear the stored win rates |
 

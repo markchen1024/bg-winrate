@@ -61,12 +61,17 @@ local DEFAULTS = {
     shareMarks = true,         -- healers known are told to teammates with this addon
     meterReset = true,         -- the game's damage meter is emptied when a battleground begins (see Marks.lua)
     teamMark = false,          -- and get the game's own markers, for everybody
-    callouts = true,           -- in Warsong Gulch: a key or a click tells the team where a flag carrier is
+    callouts = true,           -- a key or a click tells the team: in Warsong Gulch where a flag carrier is,
+                               -- in Arathi Basin how many come to a node
     calloutPad = true,         -- with its buttons under the team line
     -- The key of each button, as the game writes keys: "" for none (see Callouts.lua)
     calloutKey1 = "", calloutKey2 = "", calloutKey3 = "", calloutKey4 = "", calloutKey5 = "",
     calloutKey6 = "", calloutKey7 = "", calloutKey8 = "", calloutKey9 = "", calloutKey10 = "",
     calloutKey11 = "",         -- the last one goes from one base to the other
+    -- And of each button of Arathi Basin: the five nodes, then the ten that speak of one (see Arathi.lua)
+    arathiKey1 = "", arathiKey2 = "", arathiKey3 = "", arathiKey4 = "", arathiKey5 = "",
+    arathiKey6 = "", arathiKey7 = "", arathiKey8 = "", arathiKey9 = "", arathiKey10 = "",
+    arathiKey11 = "", arathiKey12 = "", arathiKey13 = "", arathiKey14 = "", arathiKey15 = "",
     minimap = true, angle = 215,
 }
 
@@ -873,10 +878,10 @@ local function Init()
     if ns.InitMatch then ns.InitMatch(db, opt) end
     if ns.InitTalents then ns.InitTalents() end
     if ns.InitMarks then ns.InitMarks(db, opt) end
-    if ns.InitCallouts then
-        ns.InitCallouts(opt)
-    else
-        -- Callouts.lua came with an update while the game ran, and /reload does not find a new file
+    if ns.InitCallouts then ns.InitCallouts(opt) end
+    if ns.InitArathi then ns.InitArathi(opt) end
+    if not (ns.InitCallouts and ns.InitArathi) then
+        -- Callouts.lua or Arathi.lua came with an update while the game ran, and /reload does not find a new file
         Say("this version brought new files: quit the game and start it again for the quick callouts")
     end
     -- The scoreboard, a match's end and teammates tell of healers at any time
@@ -1081,10 +1086,19 @@ SlashCmdList.BGWINRATE = function(msg)
         return ns.Flag()
     elseif msg == "say" or msg == "say test" then
         if not ns.CalloutStatus then return Say("the callouts are not loaded: quit the game and start it again") end
-        if msg == "say" then return ns.CalloutStatus() end
+        if msg == "say" then
+            ns.CalloutStatus()
+            if ns.ArathiStatus then ns.ArathiStatus() end
+            return
+        end
         ns.TestCallouts(not ns.TestingCallouts())
         return Say(ns.TestingCallouts() and "the callout pad is on the screen to be tried: nothing is sent. /bgwr say test again takes it off"
             or "the callout pad is off the screen again")
+    elseif msg == "say test ab" then
+        if not ns.TestArathi then return Say("the callouts of Arathi Basin are not loaded: quit the game and start it again") end
+        ns.TestArathi(not ns.TestingArathi())
+        return Say(ns.TestingArathi() and "the callout pad of Arathi Basin is on the screen to be tried: nothing is sent. /bgwr say test ab again takes it off"
+            or "the callout pad of Arathi Basin is off the screen again")
     elseif msg == "clear" then
         ns.Clear()
         return Say("cleared")

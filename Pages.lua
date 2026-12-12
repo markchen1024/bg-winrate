@@ -62,13 +62,14 @@ local function Caption(page, x, y, label)
     text:SetText(label)
 end
 
--- A captioned card of two columns; cells are made by functions (parent, width, height).
--- Returns the y under it.
-local function Grid(page, kit, y, caption, height, cells)
+-- A captioned card of two columns, or of `columns`; cells are made by functions
+-- (parent, width, height). Returns the y under it.
+local function Grid(page, kit, y, caption, height, cells, columns)
+    columns = columns or 2
     Caption(page, 0, y, caption)
     y = y - 20
-    local rows = math.ceil(#cells / 2)
-    local half = kit.width / 2
+    local rows = math.ceil(#cells / columns)
+    local wide = kit.width / columns
     local card = T.Card(page, 0, y, kit.width, rows * height)
     for r = 1, rows do
         if r % 2 == 0 then
@@ -78,12 +79,14 @@ local function Grid(page, kit, y, caption, height, cells)
             stripe:SetPoint("TOPLEFT", 1, -(r - 1) * height)
         end
     end
-    local divider = T.Solid(card, C.line, "BORDER", 1)
-    divider:SetSize(1, rows * height)
-    divider:SetPoint("TOP")
+    for c = 1, columns - 1 do
+        local divider = T.Solid(card, C.line, "BORDER", 1)
+        divider:SetSize(1, rows * height)
+        divider:SetPoint("TOP", (c - columns / 2) * wide, 0)
+    end
     for i, make in ipairs(cells) do
-        local cell = make(card, half, height)
-        cell:SetPoint("TOPLEFT", (i - 1) % 2 * half, -math.floor((i - 1) / 2) * height)
+        local cell = make(card, wide, height)
+        cell:SetPoint("TOPLEFT", (i - 1) % columns * wide, -math.floor((i - 1) / columns) * height)
         kit.Add(cell)
     end
     return y - rows * height - GAP
@@ -1096,61 +1099,120 @@ end
 
 local function BuildCallouts(page, kit)
     local STAGE, LEGEND, KEYH = 124, 30, 28
-    Caption(page, 0, 0, L["IN WARSONG GULCH"])
-    local stage = T.Card(page, 0, -20, kit.width, STAGE)
-    T.Gradient(stage, "BACKGROUND", -1, "HORIZONTAL", C.red, 0.16, C.blue, 0.16):SetAllPoints(stage)
-    -- The pad as it stands under the team line. Its buttons work here too.
-    local sample = ns.CalloutPad(stage)
-    sample:SetPoint("CENTER")
-    kit.Add(sample)
-    -- Beside it: the pad itself on the screen, here and now, to be tried without a match
-    local try
-    local function Label()
-        try.SetLabel(ns.TestingCallouts() and L["End the test"] or L["Try it on the screen"])
-    end
-    try = T.Button(stage, 150, "", function()
-        ns.TestCallouts(not ns.TestingCallouts())
-        Label()
-    end)
-    try:SetPoint("RIGHT", -10, 0)
-    Label()
-    page.try = try
-    -- The test also ends by the button beside the pad, by /bgwr say test, by a loading screen
-    kit.Live({ Sync = Label })
-    local legend = T.Text(page, 12, C.dim)
-    legend:SetPoint("TOPLEFT", 0, -20 - STAGE - 8)
-    legend:SetWidth(kit.width)
-    legend:SetJustifyH("LEFT")
-    legend:SetText(L["The banner is the base the places are of: click it, or press its key, for the other. The key of a place: their flag carrier is there. With Shift: ours goes there. Click a box and press a key to set it, right-click to clear."])
-
-    -- In the order of the pad: the switch between the bases, the places, the phrases
-    local order = { ns.CALLOUT_SWITCH }
+    -- A battleground each: its pad, how that is used, and its keys. One is shown at a time.
+    local kinds = { {
+        map = "Warsong Gulch", caption = L["IN WARSONG GULCH"], Pad = ns.CalloutPad,
+        legend = L["The banner is the base the places are of: click it, or press its key, for the other. The key of a place: their flag carrier is there. With Shift: ours goes there. Click a box and press a key to set it, right-click to clear."],
+        Name = ns.CalloutName, option = "calloutKey", SetKey = ns.SetCalloutKey, columns = 2, box = 170,
+        Try = ns.TryCallouts, Test = ns.TestCallouts, Testing = ns.TestingCallouts,
+        -- In the order of the pad: the switch between the bases, the places, the phrases
+        order = { ns.CALLOUT_SWITCH },
+    } }
     for slot = 1, ns.CALLOUT_SLOTS do
-        if slot ~= ns.CALLOUT_SWITCH then order[#order + 1] = slot end
+        if slot ~= ns.CALLOUT_SWITCH then table.insert(kinds[1].order, slot) end
     end
-    local cells = {}
-    for i, slot in ipairs(order) do
-        cells[i] = function(parent, width, height)
-            local row = CreateFrame("Frame", nil, parent)
-            row:SetSize(width, height)
-            T.Words(row, ns.CalloutName(slot))
-            local box = T.KeyBox(row, 170, function() return kit.opt["calloutKey" .. slot] end, function(key)
-                ns.SetCalloutKey(slot, key)
-                kit.Changed()
-            end)
-            box:SetPoint("RIGHT", -16, 0)
-            row.Sync = box.Sync
-            return row
+    -- Arathi.lua is a file new in its version: not found until the game starts again
+    if ns.ArathiPad then
+        kinds[2] = {
+            map = "Arathi Basin", caption = L["IN ARATHI BASIN"], Pad = ns.ArathiPad,
+            legend = L["Click a node, or press its key: it stays chosen, and the buttons under it speak of it. Right-click a node, or Shift and its key: enemies come there, and the node chosen stays. Click a box and press a key to set it, right-click to clear."],
+            Name = ns.ArathiName, option = "arathiKey", SetKey = ns.SetArathiKey, columns = 3, box = 130,
+            Try = ns.TryArathi, Test = ns.TestArathi, Testing = ns.TestingArathi,
+            -- A column each: the nodes, those that tell how many come, and the rest
+            order = {},
+        }
+        for row = 1, 5 do
+            for column = 0, 2 do table.insert(kinds[2].order, column * 5 + row) end
         end
     end
-    -- The page is full to its foot: 474 high, and this ends there
-    local y = Grid(page, kit, -20 - STAGE - 8 - LEGEND - 12, L["KEYS"], KEYH, cells)
+
+    local y = 0
+    page.views = {}
+    for i, kind in ipairs(kinds) do
+        local view = CreateFrame("Frame", nil, page)
+        view:SetAllPoints(page)
+        kind.view, page.views[i] = view, view
+        Caption(view, 0, 0, kind.caption)
+        local stage = T.Card(view, 0, -20, kit.width, STAGE)
+        T.Gradient(stage, "BACKGROUND", -1, "HORIZONTAL", C.red, 0.16, C.blue, 0.16):SetAllPoints(stage)
+        -- The pad as it stands under the team line. Its buttons work here too.
+        local sample = kind.Pad(stage)
+        sample:SetPoint("CENTER")
+        kit.Add(sample)
+        local legend = T.Text(view, 12, C.dim)
+        legend:SetPoint("TOPLEFT", 0, -20 - STAGE - 8)
+        legend:SetWidth(kit.width)
+        legend:SetJustifyH("LEFT")
+        legend:SetText(kind.legend)
+        local cells = {}
+        for c, slot in ipairs(kind.order) do
+            cells[c] = function(parent, width, height)
+                local row = CreateFrame("Frame", nil, parent)
+                row:SetSize(width, height)
+                T.Words(row, kind.Name(slot))
+                local box = T.KeyBox(row, kind.box, function() return kit.opt[kind.option .. slot] end, function(key)
+                    kind.SetKey(slot, key)
+                    kit.Changed()
+                end)
+                box:SetPoint("RIGHT", -16, 0)
+                row.Sync = box.Sync
+                return row
+            end
+        end
+        -- The page is full to its foot: 474 high, and the longer of the two ends there
+        y = math.min(y, Grid(view, kit, -20 - STAGE - 8 - LEGEND - 12, L["KEYS"], KEYH, cells, kind.columns))
+    end
+
+    -- On the stage, beside the pad. At its left: which battleground. At its right: the pad
+    -- itself on the screen, here and now, to be tried without a match.
+    local chosen, open = 1, false
+    local chips, try = {}, nil
+    local function Label()
+        try.SetLabel(kinds[chosen].Testing() and L["End the test"] or L["Try it on the screen"])
+    end
+    -- While the page is open the keys of the battleground shown work anywhere, to be tried
+    local function Choose(i)
+        chosen = i
+        for k, kind in ipairs(kinds) do
+            kind.view:SetShown(k == i)
+            kind.Try(open and k == i)
+        end
+        for _, chip in ipairs(chips) do chip.Refresh() end
+        Label()
+    end
+    try = T.Button(page, 150, "", function()
+        local kind = kinds[chosen]
+        kind.Test(not kind.Testing())
+        Label()
+    end)
+    try:SetPoint("RIGHT", page, "TOPLEFT", kit.width - 10, -20 - STAGE / 2)
+    try:SetFrameLevel(page:GetFrameLevel() + 10)
+    page.try = try
+    if #kinds > 1 then
+        for i, kind in ipairs(kinds) do
+            local chip = TextChip(page, 10, -20 - (STAGE - 58) / 2 - (i - 1) * 32, ns.MapName(kind.map),
+                function() return chosen == i end, function() Choose(i) end)
+            chip:SetFrameLevel(page:GetFrameLevel() + 10)
+            chips[i] = chip
+        end
+    end
+    page.chips = chips
+    -- The test also ends by the button beside the pad, by /bgwr say test, by a loading screen
+    kit.Live({ Sync = Label })
+
     Grid(page, kit, y, L["ON THE SCREEN"], ROWH, {
-        Option(kit, "callouts", L["Quick callouts"], L["The pad and its keys, in Warsong Gulch"]),
+        Option(kit, "callouts", L["Quick callouts"], L["The pad and its keys, in Warsong Gulch and Arathi Basin"]),
         Option(kit, "calloutPad", L["Show the pad"], L["Under the team line. The keys work without it"]),
     })
-    page:SetScript("OnShow", function() ns.TryCallouts(true) end)
-    page:SetScript("OnHide", function() ns.TryCallouts(false) end)
+    page:SetScript("OnShow", function()
+        open = true
+        Choose(chosen)
+    end)
+    page:SetScript("OnHide", function()
+        open = false
+        Choose(chosen)
+    end)
+    Choose(1)
 end
 
 local function BuildData(page, kit)
@@ -1199,7 +1261,7 @@ for _, p in ipairs({
     { L["SETTINGS"], L["Colours"], "IconColours", L["Colours"], L["Which win rates are good, set against real players."], BuildColours },
     { L["SETTINGS"], L["Battleground"], "IconFlag", L["Battleground"], L["The two teams, and players met before."], BuildBattleground },
     { L["SETTINGS"], L["Healers"], "IconHeal", L["Healers"], L["Enemy healers marked, for you and for the team."], BuildHealers },
-    { L["SETTINGS"], L["Callouts"], "IconSay", L["Callouts"], L["One key tells the team where the flag carriers are."], BuildCallouts },
+    { L["SETTINGS"], L["Callouts"], "IconSay", L["Callouts"], L["One key tells the team where a flag carrier is, or how many come to a node."], BuildCallouts },
     { L["SETTINGS"], L["Data"], "IconData", L["Data"], L["What is stored on this computer."], BuildData },
 }) do
     -- A file new in this version is not found until the game starts again: after an
