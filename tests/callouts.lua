@@ -40,13 +40,14 @@ do
     function methods.SetShown(self, on) Touch(self, "SetShown") self.shown = on and true or false end
     function methods.IsShown(self) return self.shown end
     function methods.IsVisible(self) return self.shown end
-    function methods.SetFont() return true end
+    function methods.SetFont(self, _, size) self.fontSize = size return true end
     function methods.SetTexture(self, file) self.texture = file return true end
+    function methods.SetColorTexture(self, r, g, b, a) self.color = { r, g, b, a } end
     function methods.GetCenter(self) return rawget(self, "x") or 100, 100 end
     function methods.GetTop(self) return rawget(self, "top") or 100 end
     function methods.GetBottom(self) return rawget(self, "bottom") or 100 end
     function methods.EnableKeyboard(self, on) self.keyboard = on and true or false end
-    function methods.SetSize(self) Touch(self, "SetSize") end
+    function methods.SetSize(self, width, height) Touch(self, "SetSize") self.width, self.height = width, height end
     function methods.SetPoint(self, ...) Touch(self, "SetPoint") self.point = { ... } end
     function methods.ClearAllPoints(self) Touch(self, "ClearAllPoints") self.point = nil end
     -- What a button of the game's kind does at a click is written on it
@@ -63,6 +64,10 @@ do
     end
     for _, name in ipairs({ "GetWidth", "GetHeight", "GetStringWidth", "GetEffectiveScale", "GetLeft", "GetFrameLevel" }) do
         methods[name] = function() return 100 end
+    end
+    -- How wide a text is: what a test says of it, else as wide as any
+    function methods.GetStringWidth(self)
+        return world and world.measure and world.measure(self) or 100
     end
     local function Nothing() end
     local meta = { __index = function(_, key) return methods[key] or Nothing end }
@@ -937,6 +942,141 @@ test("the pad shows the key of each button, in short", function()
     eq(pad.slots[2].key.text, "C-S-F")
     eq(pad.slots[3].key.text, "M4")
     eq(pad.slots[4].key.text, "")
+end)
+
+-- The colour a texture was painted, as it is written: the red of the Horde, the blue of the Alliance
+local RED, BLUE = "e2574b", "5590ee"
+local function Hue(texture)
+    local c = type(texture) == "table" and texture.color
+    if not c then return "none" end
+    return ("%02x%02x%02x"):format(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))
+end
+
+-- Where a button lies on its pad: left, top, right, bottom, from the pad's top left corner
+local function Lies(button)
+    local point = button.point
+    eq(point[1], "TOPLEFT")
+    return point[2], -point[3], point[2] + button.width, -point[3] + button.height
+end
+
+test("the head of the pad is the switch: all of it, from side to side, is clicked for the other base", function()
+    local pad = ns.CalloutPad(UIParent)
+    local left, top, right = Lies(pad.switch)
+    eq(left, 1)
+    eq(top, 1)
+    eq(right, 379)
+end)
+
+test("under the head the places stand in one row and the phrases in another, inside the pad and none on another", function()
+    local pad = ns.CalloutPad(UIParent)
+    eq(pad.width, 380)
+    local rows = {}
+    for slot = 1, SLOTS - 1 do
+        local left, top, right, bottom = Lies(pad.slots[slot])
+        eq(left >= 1 and right <= pad.width - 1 and bottom <= pad.height - 1, true)
+        -- Under the head, which ends where the switch does
+        eq(top >= select(4, Lies(pad.switch)), true)
+        rows[top] = rows[top] or {}
+        table.insert(rows[top], { left, right, slot })
+    end
+    local count = 0
+    for _, row in pairs(rows) do
+        count = count + 1
+        for i = 2, #row do eq(row[i][1] >= row[i - 1][2], true) end
+        eq(#row, row[1][3] == 1 and 6 or 4)
+    end
+    eq(count, 2)
+    -- The rows do not lie on each other either
+    eq(select(4, Lies(pad.slots[1])) <= select(2, Lies(pad.slots[7])), true)
+end)
+
+test("a place is large enough to hit in a fight", function()
+    local pad = ns.CalloutPad(UIParent)
+    for slot = 1, 6 do
+        eq(pad.slots[slot].width >= 44 and pad.slots[slot].height >= 28, true)
+    end
+end)
+
+test("a place wears the colour of the faction whose base is chosen along its foot, the middle that of neither", function()
+    local pad = Screen()
+    eq(Hue(pad.slots[1].band), RED)
+    eq(Hue(pad.slots[5].band), RED)
+    local middle = Hue(pad.slots[6].band)
+    eq(middle ~= RED and middle ~= BLUE and middle ~= "none", true)
+    Press(pad.switch)
+    eq(Hue(pad.slots[1].band), BLUE)
+    eq(Hue(pad.slots[5].band), BLUE)
+    eq(Hue(pad.slots[6].band), middle)
+end)
+
+test("a place just pressed wears the colour of the team spoken of, and after a moment that of its base again", function()
+    local pad = Screen()
+    -- Their carrier, said by a player of the Horde: the Alliance
+    Press(pad.slots[2])
+    eq(Hue(pad.slots[2].band), BLUE)
+    Pass(1)
+    eq(Hue(pad.slots[2].band), RED)
+    -- And ours, of a place in their base
+    Press(pad.switch)
+    Press(pad.slots[2], "RightButton")
+    eq(Hue(pad.slots[2].band), RED)
+    Pass(1)
+    eq(Hue(pad.slots[2].band), BLUE)
+end)
+
+test("the base switched while a place is lit: after the moment the place wears the colour of the new base", function()
+    local pad = Screen()
+    Press(pad.slots[2], "RightButton")
+    Press(pad.switch)
+    eq(Hue(pad.slots[2].band), RED)
+    Pass(1)
+    eq(Hue(pad.slots[2].band), BLUE)
+end)
+
+test("the middle just pressed is lit as any place, and wears no faction's colour after", function()
+    local pad = Screen()
+    local middle = Hue(pad.slots[6].band)
+    Press(pad.slots[6])
+    eq(Hue(pad.slots[6].band), BLUE)
+    Pass(1)
+    eq(Hue(pad.slots[6].band), middle)
+end)
+
+test("the name of a button stands beside its key; with no key it stands alone, in all the room", function()
+    opt.calloutKey2, opt.calloutKey8 = "F2", "F8"
+    local pad = ns.CalloutPad(UIParent)
+    pad.Sync()
+    eq(pad.slots[2].label.text, "Ramp")
+    eq(pad.slots[2].alone.text, "")
+    eq(pad.slots[3].label.text, "")
+    eq(pad.slots[3].alone.text, "GY")
+    eq(pad.slots[8].label.text, "FC help")
+    eq(pad.slots[8].alone.text, "")
+    eq(pad.slots[9].label.text, "")
+    eq(pad.slots[9].alone.text, "Kill EFC")
+end)
+
+test("a key set in a fight is shown at once, by the texts alone: nothing of the game's buttons is touched", function()
+    local pad = Screen()
+    Fight()
+    ns.SetCalloutKey(2, "F2")
+    eq(pad.slots[2].key.text, "F2")
+    eq(pad.slots[2].label.text, "Ramp")
+    eq(pad.slots[2].alone.text, "")
+    eq(#blocked, 0)
+end)
+
+test("a phrase wider than its room beside the key is written smaller, and never under 10", function()
+    -- Of this width "Kill EFC" is 57 at 13, with room for 54; "Need D" is 43
+    world.measure = function(text) return #(text.text or "") * (text.fontSize or 0) * 0.55 end
+    local pad = ns.CalloutPad(UIParent)
+    eq(pad.slots[9].label.fontSize, 12)
+    eq(pad.slots[10].label.fontSize, 13)
+    -- Alone it has the room of the key as well
+    eq(pad.slots[9].alone.fontSize, 13)
+    world.measure = function(text) return #(text.text or "") * (text.fontSize or 0) * 3 end
+    pad = ns.CalloutPad(UIParent)
+    eq(pad.slots[9].label.fontSize, 10)
 end)
 
 -- What the tooltip is given while a button is pointed at

@@ -5,17 +5,17 @@
 -- Shift, tells where ours goes. Four more buttons say a whole phrase. Who carries is
 -- known from Marks.lua, so the words name them.
 --
--- Both bases have a tunnel, a ramp, a graveyard, a roof and a flag room. Beside the
--- places the pad has the banner of the faction whose base they are of: a click on it, or
--- its key, goes to the other base. The places wear that colour, and the words say whose
--- the place is.
+-- Both bases have a tunnel, a ramp, a graveyard, a roof and a flag room. Over the places
+-- the pad has a head with the banner of the faction whose base they are of: a click on
+-- it, or its key, goes to the other base. The places wear that colour, and the words say
+-- whose the place is.
 --
 -- From the start of a match to its end the game takes no chat message from an addon. So
 -- the addon sends none. Every button of the pad is one of the game's own kind that runs
 -- a macro, "/i" and the words, and the game sends them as it does for a macro of the
 -- player's; a key clicks its button. What such a button does can be changed only out of
 -- a fight. So the words are laid on the buttons beforehand, for both bases, and the
--- banner goes from one to the other by a snippet the game runs itself. Out of a fight
+-- head goes from one to the other by a snippet the game runs itself. Out of a fight
 -- they are laid on again every second, with the names of who carries. As a fight begins
 -- the names are taken off: the carrier may be another before it ends.
 --
@@ -245,7 +245,7 @@ local function Bake(plain)
     end
 end
 
--- Run by the game itself at a click on the banner of the pad, or at its key, in a fight
+-- Run by the game itself at a click on the head of the pad, or at its key, in a fight
 -- too: the places take the words of the other base
 local SWAP = ([[
     if down then return end
@@ -270,8 +270,8 @@ local function Sided(which)
     for _, each in ipairs(pads) do each.Side() end
 end
 
--- From the addon: the banner of the settings' sample, or a match that begins. In a fight
--- only the banner of the pad itself changes the base, and its key: the game's own doing.
+-- From the addon: the head of the settings' sample, or a match that begins. In a fight
+-- only the head of the pad itself changes the base, and its key: the game's own doing.
 function ns.SetCalloutSide(which)
     if pad and InCombatLockdown() then return end
     Sided(which)
@@ -351,10 +351,17 @@ function ns.TestingCallouts() return testing end
 -- The pad
 --------------------------------------------------------------------------------------
 
-local WIDTH, EDGE, GAP = 380, 6, 4
-local PLACE_HEIGHT, PHRASE_HEIGHT, STRIP = 34, 24, 20
-local HEIGHT = EDGE + PLACE_HEIGHT + GAP + PHRASE_HEIGHT + STRIP + 2
-local SWITCH_WIDTH = 44        -- of the banner beside the buttons
+-- From the top: a head that names the base and is clicked for the other, the places in
+-- one row, the phrases in one row, and a foot that tells how the buttons are used or, for
+-- a moment, what was just said. As wide as the team line it stands under. It has no boxes:
+-- its parts are told apart by their ground, and what matters most is written largest.
+local WIDTH, HEIGHT, EDGE = 380, 110, 8
+local HEAD = 25
+local PLACE_TOP, PLACE_WIDTH, PLACE_HEIGHT, PLACE_GAP = 28, 59, 34, 2
+local PHRASE_TOP, PHRASE_WIDTH, PHRASE_HEIGHT, PHRASE_GAP = 65, 88, 24, 4
+local PHRASE_ROOM = PHRASE_WIDTH - 13          -- for the name of a phrase, between the edges
+local KEY_ROOM = 21                            -- less this where the key stands beside it
+local FOOT = 92                -- where the foot begins
 local SIDE = { Horde = C.red, Alliance = C.blue }
 local BANNER = { [C.red] = "Interface\\Icons\\INV_BannerPVP_01", [C.blue] = "Interface\\Icons\\INV_BannerPVP_02" }
 
@@ -371,12 +378,22 @@ local function Short(key)
     return key
 end
 
+-- A text wider than its room is written smaller, down to 10, and has that room and no
+-- more: what is still too long ends in dots
+local function Fit(text, size, room)
+    local width = text:GetStringWidth()
+    if type(width) == "number" and width > room then T.Font(text, math.max(10, math.floor(size * room / width)), true) end
+    text:SetWidth(room)
+    text:SetWordWrap(false)
+end
+
 -- `secure`: a button of the game's own kind, which sends what Bake laid on it. Else one of
 -- the addon's, which shows the words.
-local function PadButton(parent, slot, width, height, secure)
+local function PadButton(parent, slot, secure)
     local place = slot <= #PLACES
+    local name = ns.CalloutName(slot)
     local button = CreateFrame("Button", secure and "BGWinRateCallout" .. slot or nil, parent, secure and "SecureActionButtonTemplate" or nil)
-    button:SetSize(width, height)
+    button:SetSize(place and PLACE_WIDTH or PHRASE_WIDTH, place and PLACE_HEIGHT or PHRASE_HEIGHT)
     if secure then
         -- As the key or the mouse button comes up, whatever the player chose for the action bars
         button:RegisterForClicks("AnyUp")
@@ -385,47 +402,88 @@ local function PadButton(parent, slot, width, height, secure)
     else
         button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     end
-    T.Gradient(button, "BACKGROUND", 1, "VERTICAL", C.card, 1, C.lift, 1):SetAllPoints(button)
-    -- A place of a base wears its colour: a breath of it all over, a line along the head
-    local wash, stripe
-    if place and slot ~= MID then
-        wash = T.Solid(button, C.gold, "BACKGROUND", 2, 0.12)
-        wash:SetAllPoints(button)
-        stripe = T.Solid(button, C.gold, "ARTWORK")
-        stripe:SetHeight(2)
-        stripe:SetPoint("TOPLEFT", 1, -1)
-        stripe:SetPoint("TOPRIGHT", -1, -1)
-    end
-    function button.Tint(color)
-        if not wash then return end
-        wash:SetColorTexture(color[1], color[2], color[3], 0.12)
-        stripe:SetColorTexture(color[1], color[2], color[3], 0.9)
-    end
-    local lit = T.Solid(button, C.gold, "BACKGROUND", 3, 0.3)
+    -- A flat field, lighter for a place than for a phrase
+    local field = place and C.cardTop or C.card
+    local ground = T.Solid(button, field, "BACKGROUND", 1)
+    ground:SetAllPoints(button)
+    local lit = T.Solid(button, C.gold, "BACKGROUND", 2, 0.4)
     lit:SetAllPoints(button)
     lit:Hide()
-    local border = T.Border(button, C.raised)
-    T.Sheen(button, 0.10)
-    local label = T.Text(button, place and 13 or 12, C.text, true, "CENTER")
-    label:SetPoint("CENTER", 0, place and -5 or 0)
-    label:SetText(ns.CalloutName(slot))
-    -- Its key, small: over the name of a place, in the corner of a phrase
-    button.key = T.Text(button, 9, C.faint, false, place and "CENTER" or "RIGHT")
-    button.key:SetPoint(place and "TOP" or "TOPRIGHT", place and 0 or -3, place and -5 or -3)
+    -- A place wears a colour along its foot: that of the base it is of, the middle none
+    local shade, band = C.raised, nil
+    if place then
+        band = T.Solid(button, shade, "ARTWORK")
+        band:SetHeight(2)
+        band:SetPoint("BOTTOMLEFT")
+        band:SetPoint("BOTTOMRIGHT")
+        button.band = band
+    end
+    -- Under the mouse: a bright line along the foot
+    local under = T.Solid(button, C.text, "ARTWORK", 1)
+    under:SetHeight(1)
+    under:SetPoint("BOTTOMLEFT")
+    under:SetPoint("BOTTOMRIGHT")
+    under:Hide()
 
-    local over = false
-    local function Edge()
-        border.Color(over and C.dim or C.raised)
+    -- The name stands beside the key: over it on a place, left of it on a phrase. With no
+    -- key it stands alone, in all the room. These are two texts, of which one is written:
+    -- what a text says can be changed in a fight, and nothing on a button of the game's
+    -- kind is moved in one.
+    if place then
+        local size = ns.latin and 16 or 14
+        button.label = T.Text(button, size, C.text, true, "CENTER")
+        button.label:SetPoint("CENTER", 0, 4)
+        button.alone = T.Text(button, size, C.text, true, "CENTER")
+        button.alone:SetPoint("CENTER", 0, 1)
+        button.key = T.Text(button, 10, C.dim, false, "CENTER")
+        button.key:SetPoint("CENTER", 0, -10)
+    else
+        local size = ns.latin and 13 or 12
+        button.label = T.Text(button, size, C.text, true, "LEFT")
+        button.alone = T.Text(button, size, C.text, true, "LEFT")
+        for _, text in ipairs({ button.label, button.alone }) do
+            text:SetPoint("LEFT", 7, 0)
+            text:SetText(name)
+            Fit(text, size, text == button.label and PHRASE_ROOM - KEY_ROOM or PHRASE_ROOM)
+        end
+        button.key = T.Text(button, 9, C.dim, false, "RIGHT")
+        button.key:SetPoint("RIGHT", -6, 0)
+    end
+    -- The key as the pad writes it, or "" for none
+    function button.Key(key)
+        button.key:SetText(key)
+        button.label:SetText(key ~= "" and name or "")
+        button.alone:SetText(key == "" and name or "")
+    end
+    button.Key("")
+
+    local over, flash, flashes = false, nil, 0
+    local function Paint()
+        local c = over and C.raised or field
+        ground:SetColorTexture(c[1], c[2], c[3], 1)
+        under:SetShown(over)
+        if flash then lit:SetColorTexture(flash[1], flash[2], flash[3], 0.4) end
+        lit:SetShown(flash ~= nil)
+        if band then
+            c = flash or shade
+            band:SetColorTexture(c[1], c[2], c[3], 1)
+        end
+    end
+    -- The colour of the base a place is of
+    function button.Tint(color)
+        shade = color
+        Paint()
     end
     -- Lit for a moment in the colour of the team that was spoken of
-    local flashes = 0
     function button.Flash(color)
         flashes = flashes + 1
         local mine = flashes
-        lit:SetColorTexture(color[1], color[2], color[3], 0.4)
-        lit:Show()
+        flash = color
+        Paint()
         C_Timer.After(0.4, function()
-            if flashes == mine then lit:Hide() end
+            if flashes ~= mine then return end
+            flash = nil
+            Paint()
         end)
     end
     -- What the game sends for a click on it now, if it sends at all
@@ -436,7 +494,7 @@ local function PadButton(parent, slot, width, height, secure)
 
     button:SetScript("OnEnter", function()
         over = true
-        Edge()
+        Paint()
         local theirs, ours = Colours()
         -- Under the pad, not over its other buttons
         GameTooltip:SetOwner(parent, "ANCHOR_BOTTOM", 0, -2)
@@ -456,7 +514,7 @@ local function PadButton(parent, slot, width, height, secure)
     end)
     button:SetScript("OnLeave", function()
         over = false
-        Edge()
+        Paint()
         GameTooltip:Hide()
     end)
     if secure then
@@ -479,36 +537,76 @@ local function PadButton(parent, slot, width, height, secure)
     return button
 end
 
--- Beside the places: the banner of the faction whose base they are of now, red for the
--- Horde and blue for the Alliance. A click goes to the other base, as its key does.
--- `secure`: the banner of the pad, where the game itself changes the buttons with it.
-local function SwitchButton(parent, height, secure)
+-- Two heads and a line between them: to the other base and back. Our font has no arrow,
+-- so it is laid of the slanted corner, turned four ways. The line is what is placed.
+local function Arrows(parent)
+    local line = T.Solid(parent, C.dim, "ARTWORK")
+    line:SetSize(6, 2)
+    local heads = {}
+    -- The upper and the lower half of the left head, then of the right
+    for i, turn in ipairs({ { 0, 1, 0, 1 }, { 0, 1, 1, 0 }, { 1, 0, 0, 1 }, { 1, 0, 1, 0 } }) do
+        local left, upper = i <= 2, i % 2 == 1
+        local half = T.Image(parent, "Slant", nil, "ARTWORK", C.dim)
+        half:SetSize(4, 3)
+        half:SetTexCoord(unpack(turn))
+        half:SetPoint((upper and "BOTTOM" or "TOP") .. (left and "RIGHT" or "LEFT"), line, left and "LEFT" or "RIGHT")
+        heads[i] = half
+    end
+    function line.Color(color)
+        line:SetColorTexture(color[1], color[2], color[3], 1)
+        for _, half in ipairs(heads) do half:SetVertexColor(color[1], color[2], color[3], 1) end
+    end
+    return line
+end
+
+-- The head of the pad: the banner of the faction whose base the places are of now, red
+-- for the Horde and blue for the Alliance, and whose it is, "Ours" or "Theirs". All of
+-- the head is one button: a click goes to the other base, as its key does.
+-- `secure`: the head of the pad, where the game itself changes the buttons with it.
+local function SwitchButton(parent, secure)
     local button = CreateFrame("Button", secure and "BGWinRateCalloutSwitch" or nil, parent,
         secure and "SecureActionButtonTemplate,SecureHandlerBaseTemplate" or nil)
-    button:SetSize(SWITCH_WIDTH, height)
+    button:SetSize(WIDTH - 2, HEAD)
     if secure then
         button:RegisterForClicks("AnyUp")
         button:SetAttribute("useOnKeyDown", false)
     else
         button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     end
-    T.Gradient(button, "BACKGROUND", 1, "VERTICAL", C.card, 1, C.lift, 1):SetAllPoints(button)
-    local wash = T.Solid(button, C.gold, "BACKGROUND", 2, 0.25)
-    wash:SetAllPoints(button)
-    local border = T.Border(button, C.raised)
-    T.Sheen(button, 0.10)
+    local ground = T.Solid(button, C.card, "BACKGROUND", 1)
+    ground:SetAllPoints(button)
+    -- The colour of the faction comes in from the left, as from the ends of the team line
+    local glow = T.Gradient(button, "BACKGROUND", 2, "HORIZONTAL", C.black, 0, C.black, 0)
+    glow:SetSize(180, HEAD)
+    glow:SetPoint("LEFT")
     button.icon = button:CreateTexture(nil, "ARTWORK")
-    button.icon:SetSize(30, 30)
-    button.icon:SetPoint("TOP", 0, -5)
+    button.icon:SetSize(20, 20)
+    button.icon:SetPoint("LEFT", EDGE - 1, 0)
     button.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    button.label = T.Text(button, 11, C.text, true, "CENTER")
-    button.label:SetPoint("TOP", button.icon, "BOTTOM", 0, -3)
-    button.key = T.Text(button, 9, C.faint, false, "CENTER")
-    button.key:SetPoint("BOTTOM", 0, 3)
+    button.label = T.Text(button, 14, C.text, true, "LEFT")
+    button.label:SetPoint("LEFT", button.icon, "RIGHT", 7, 0)
+    -- The arrows stand after the longer of the two names, and so do not move with the base
+    local room = 0
+    for _, word in ipairs({ L["Ours"], L["Theirs"] }) do
+        button.label:SetText(word)
+        local width = button.label:GetStringWidth()
+        room = math.max(room, type(width) == "number" and width or 0)
+    end
+    local arrows = Arrows(button)
+    arrows:SetPoint("LEFT", button.label, "LEFT", room + 13, 0)
+    button.key = T.Text(button, 10, C.dim, false, "LEFT")
+    button.key:SetPoint("LEFT", arrows, "RIGHT", 12, 0)
+    -- A hairline through the rest of the head, as far as the places go
+    local rule = T.Solid(button, C.line, "ARTWORK")
+    rule:SetHeight(1)
+    rule:SetPoint("LEFT", room + 99, 0)
+    rule:SetPoint("RIGHT", -(EDGE - 1), 0)
 
     local over, shade = false, C.raised
     local function Edge()
-        border.Color(over and C.text or shade)
+        local c = over and C.lift or C.card
+        ground:SetColorTexture(c[1], c[2], c[3], 1)
+        arrows.Color(over and C.text or C.dim)
     end
     local function Tip()
         -- Under the pad, as that of the other buttons
@@ -524,8 +622,7 @@ local function SwitchButton(parent, height, secure)
         shade = color
         button.icon:SetTexture(BANNER[color])
         button.label:SetText(which == "theirs" and L["Theirs"] or L["Ours"])
-        wash:SetColorTexture(color[1], color[2], color[3], 0.25)
-        Edge()
+        glow:SetGradient("HORIZONTAL", CreateColor(color[1], color[2], color[3], 0.19), CreateColor(color[1], color[2], color[3], 0))
         if over then Tip() end
     end
     button:SetScript("OnEnter", function()
@@ -540,7 +637,7 @@ local function SwitchButton(parent, height, secure)
     end)
     if secure then
         -- The game runs SWAP before the click, which of itself does nothing, and tells of
-        -- the base it wrote on the banner
+        -- the base it wrote on the head
         SecureHandlerWrapScript(button, "OnClick", button, SWAP)
         button:HookScript("OnAttributeChanged", function(_, name, value)
             if name == "side" and value ~= side then Sided(value) end
@@ -558,38 +655,39 @@ end
 function ns.CalloutPad(parent, name, secure)
     local new = T.Panel(parent, name, WIDTH, HEIGHT)
     new.slots = {}
-    local left = EDGE + SWITCH_WIDTH + GAP         -- the buttons begin after the banner
-    local function Row(first, last, y, height)
-        local count = last - first + 1
-        local width = (WIDTH - EDGE - left - (count - 1) * GAP) / count
+    local function Row(first, last, top, width, gap)
         for slot = first, last do
-            local button = PadButton(new, slot, width, height, secure)
-            button:SetPoint("TOPLEFT", left + (slot - first) * (width + GAP), y)
+            local button = PadButton(new, slot, secure)
+            button:SetPoint("TOPLEFT", EDGE + (slot - first) * (width + gap), -top)
             new.slots[slot] = button
         end
     end
-    Row(1, #PLACES, -EDGE, PLACE_HEIGHT)
-    Row(#PLACES + 1, BUTTONS, -EDGE - PLACE_HEIGHT - GAP, PHRASE_HEIGHT)
+    Row(1, #PLACES, PLACE_TOP, PLACE_WIDTH, PLACE_GAP)
+    Row(#PLACES + 1, BUTTONS, PHRASE_TOP, PHRASE_WIDTH, PHRASE_GAP)
 
-    new.switch = SwitchButton(new, PLACE_HEIGHT + GAP + PHRASE_HEIGHT, secure)
-    new.switch:SetPoint("TOPLEFT", EDGE, -EDGE)
+    new.switch = SwitchButton(new, secure)
+    new.switch:SetPoint("TOPLEFT", 1, -1)
     if secure then
         -- The places that are of a base, for SWAP to find
         for slot = 1, MID - 1 do new.switch:SetFrameRef("place" .. slot, new.slots[slot]) end
     end
-    -- The banner is of the base chosen, and the places wear its colour
+    -- The head is of the base chosen, and the places of a base wear its colour
     function new.Side()
         local theirs, ours = Colours()
         local color = side == "theirs" and theirs or ours
         new.switch.Side(side, color)
-        for slot = 1, #PLACES do new.slots[slot].Tint(color) end
+        for slot = 1, MID - 1 do new.slots[slot].Tint(color) end
     end
 
-    -- Under the buttons: how they are used, and for a moment what was just said
+    -- The foot, under a hairline: how the buttons are used, and for a moment what was just said
+    local rule = T.Solid(new, C.line, "BORDER", 1)
+    rule:SetHeight(1)
+    rule:SetPoint("TOPLEFT", 1, -FOOT)
+    rule:SetPoint("TOPRIGHT", -1, -FOOT)
     local strip = T.Text(new, 11, C.dim, false, "CENTER")
     strip:SetFont(STANDARD_TEXT_FONT, 11, "")           -- a name may have any letter
-    strip:SetPoint("BOTTOM", 0, 6)
-    strip:SetWidth(WIDTH - 2 * EDGE)
+    strip:SetPoint("CENTER", new, "BOTTOM", 0, (HEIGHT - FOOT) / 2)
+    strip:SetWidth(WIDTH - 12)
     strip:SetWordWrap(false)
     new.strip = strip
     -- Of the mouse, until a place has a key: then of the key
@@ -620,7 +718,7 @@ function ns.CalloutPad(parent, name, secure)
         end)
     end
     function new.Sync()
-        for slot, button in ipairs(new.slots) do button.key:SetText(Short(Key(slot))) end
+        for slot, button in ipairs(new.slots) do button.Key(Short(Key(slot))) end
         new.switch.key:SetText(Short(Key(SWITCH)))
         new.Side()
         if quiet then strip:SetText(Hint()) end

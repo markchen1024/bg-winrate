@@ -1095,7 +1095,7 @@ local function BuildHealers(page, kit)
 end
 
 local function BuildCallouts(page, kit)
-    local STAGE, LEGEND, KEYH = 112, 30, 28
+    local STAGE, LEGEND, KEYH = 124, 30, 28
     Caption(page, 0, 0, L["IN WARSONG GULCH"])
     local stage = T.Card(page, 0, -20, kit.width, STAGE)
     T.Gradient(stage, "BACKGROUND", -1, "HORIZONTAL", C.red, 0.16, C.blue, 0.16):SetAllPoints(stage)
@@ -1143,7 +1143,8 @@ local function BuildCallouts(page, kit)
             return row
         end
     end
-    local y = Grid(page, kit, -20 - STAGE - 8 - LEGEND - 14, L["KEYS"], KEYH, cells)
+    -- The page is full to its foot: 474 high, and this ends there
+    local y = Grid(page, kit, -20 - STAGE - 8 - LEGEND - 12, L["KEYS"], KEYH, cells)
     Grid(page, kit, y, L["ON THE SCREEN"], ROWH, {
         Option(kit, "callouts", L["Quick callouts"], L["The pad and its keys, in Warsong Gulch"]),
         Option(kit, "calloutPad", L["Show the pad"], L["Under the team line. The keys work without it"]),
