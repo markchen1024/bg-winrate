@@ -387,32 +387,22 @@ local function Fit(text, size, room)
     text:SetWordWrap(false)
 end
 
--- `secure`: a button of the game's own kind, which sends what Bake laid on it. Else one of
--- the addon's, which shows the words.
-local function PadButton(parent, slot, secure)
-    local place = slot <= #PLACES
-    local name = ns.CalloutName(slot)
-    local button = CreateFrame("Button", secure and "BGWinRateCallout" .. slot or nil, parent, secure and "SecureActionButtonTemplate" or nil)
-    button:SetSize(place and PLACE_WIDTH or PHRASE_WIDTH, place and PLACE_HEIGHT or PHRASE_HEIGHT)
-    if secure then
-        -- As the key or the mouse button comes up, whatever the player chose for the action bars
-        button:RegisterForClicks("AnyUp")
-        button:SetAttribute("useOnKeyDown", false)
-        button:SetAttribute("type", "macro")
-    else
-        button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    end
-    -- A flat field, lighter for a place than for a phrase
-    local field = place and C.cardTop or C.card
-    local ground = T.Solid(button, field, "BACKGROUND", 1)
+-- The look of a button of a pad, which has no box: a flat field, a band along its foot
+-- where it wears a colour, a bright line there under the mouse, and for a moment after a
+-- press the colour of the team that was spoken of. `shape`: where the name stands by the
+-- key, "over" it, "left" of it, or "beside" it in the middle. `field`: the ground, or nil
+-- for none. `room`: what a name left of its key has between the edges.
+local function Face(button, name, shape, field, room)
+    local ground = T.Solid(button, field or C.raised, "BACKGROUND", 1)
     ground:SetAllPoints(button)
     local lit = T.Solid(button, C.gold, "BACKGROUND", 2, 0.4)
     lit:SetAllPoints(button)
     lit:Hide()
-    -- A place wears a colour along its foot: that of the base it is of, the middle none
-    local shade, band = C.raised, nil
-    if place then
-        band = T.Solid(button, shade, "ARTWORK")
+    -- The band: of a colour from the first where the name is over the key, and a name left
+    -- of its key has none
+    local shade, band = shape == "over" and C.raised or nil, nil
+    if shape ~= "left" then
+        band = T.Solid(button, C.raised, "ARTWORK")
         band:SetHeight(2)
         band:SetPoint("BOTTOMLEFT")
         band:SetPoint("BOTTOMRIGHT")
@@ -425,11 +415,10 @@ local function PadButton(parent, slot, secure)
     under:SetPoint("BOTTOMRIGHT")
     under:Hide()
 
-    -- The name stands beside the key: over it on a place, left of it on a phrase. With no
-    -- key it stands alone, in all the room. These are two texts, of which one is written:
-    -- what a text says can be changed in a fight, and nothing on a button of the game's
-    -- kind is moved in one.
-    if place then
+    -- The name stands by the key, and with no key alone, in all the room. These are two
+    -- texts, of which one is written: what a text says can be changed in a fight, and
+    -- nothing on a button of the game's kind is moved in one.
+    if shape == "over" then
         local size = ns.latin and 16 or 14
         button.label = T.Text(button, size, C.text, true, "CENTER")
         button.label:SetPoint("CENTER", 0, 4)
@@ -437,17 +426,30 @@ local function PadButton(parent, slot, secure)
         button.alone:SetPoint("CENTER", 0, 1)
         button.key = T.Text(button, 10, C.dim, false, "CENTER")
         button.key:SetPoint("CENTER", 0, -10)
-    else
+    elseif shape == "left" then
         local size = ns.latin and 13 or 12
         button.label = T.Text(button, size, C.text, true, "LEFT")
         button.alone = T.Text(button, size, C.text, true, "LEFT")
         for _, text in ipairs({ button.label, button.alone }) do
             text:SetPoint("LEFT", 7, 0)
             text:SetText(name)
-            Fit(text, size, text == button.label and PHRASE_ROOM - KEY_ROOM or PHRASE_ROOM)
+            Fit(text, size, text == button.label and room - KEY_ROOM or room)
         end
         button.key = T.Text(button, 9, C.dim, false, "RIGHT")
         button.key:SetPoint("RIGHT", -6, 0)
+    else
+        -- Name and key as one in the middle, for a key of two letters. Where they stand is
+        -- settled here, by how wide the name is
+        local size = ns.latin and 14 or 13
+        button.label = T.Text(button, size, C.text, true, "RIGHT")
+        button.label:SetText(name)
+        local width = button.label:GetStringWidth()
+        local split = ((type(width) == "number" and width or 0) - 17) / 2
+        button.label:SetPoint("RIGHT", button, "CENTER", split, 0)
+        button.alone = T.Text(button, size, C.text, true, "CENTER")
+        button.alone:SetPoint("CENTER")
+        button.key = T.Text(button, 10, C.dim, false, "LEFT")
+        button.key:SetPoint("LEFT", button, "CENTER", split + 5, 0)
     end
     -- The key as the pad writes it, or "" for none
     function button.Key(key)
@@ -460,18 +462,30 @@ local function PadButton(parent, slot, secure)
     local over, flash, flashes = false, nil, 0
     local function Paint()
         local c = over and C.raised or field
-        ground:SetColorTexture(c[1], c[2], c[3], 1)
+        if c then ground:SetColorTexture(c[1], c[2], c[3], 1) end
+        ground:SetShown(c ~= nil)
         under:SetShown(over)
         if flash then lit:SetColorTexture(flash[1], flash[2], flash[3], 0.4) end
         lit:SetShown(flash ~= nil)
         if band then
             c = flash or shade
-            band:SetColorTexture(c[1], c[2], c[3], 1)
+            if c then band:SetColorTexture(c[1], c[2], c[3], 1) end
+            band:SetShown(c ~= nil)
         end
     end
-    -- The colour of the base a place is of
+    -- The colour it wears along its foot, or nil for none
     function button.Tint(color)
         shade = color
+        Paint()
+    end
+    -- Its ground, or nil for none
+    function button.Field(color)
+        field = color
+        Paint()
+    end
+    -- Is the mouse over it?
+    function button.Over(on)
+        over = on
         Paint()
     end
     -- Lit for a moment in the colour of the team that was spoken of
@@ -486,6 +500,26 @@ local function PadButton(parent, slot, secure)
             Paint()
         end)
     end
+    Paint()
+end
+
+-- `secure`: a button of the game's own kind, which sends what Bake laid on it. Else one of
+-- the addon's, which shows the words.
+local function PadButton(parent, slot, secure)
+    local place = slot <= #PLACES
+    local button = CreateFrame("Button", secure and "BGWinRateCallout" .. slot or nil, parent, secure and "SecureActionButtonTemplate" or nil)
+    button:SetSize(place and PLACE_WIDTH or PHRASE_WIDTH, place and PLACE_HEIGHT or PHRASE_HEIGHT)
+    if secure then
+        -- As the key or the mouse button comes up, whatever the player chose for the action bars
+        button:RegisterForClicks("AnyUp")
+        button:SetAttribute("useOnKeyDown", false)
+        button:SetAttribute("type", "macro")
+    else
+        button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    end
+    -- A flat field, lighter for a place than for a phrase. A place wears a colour along its
+    -- foot: that of the base it is of, the middle none
+    Face(button, ns.CalloutName(slot), place and "over" or "left", place and C.cardTop or C.card, PHRASE_ROOM)
     -- What the game sends for a click on it now, if it sends at all
     local function Sends(own)
         local line = secure and button:GetAttribute(place and (own and "macrotext2" or "macrotext1") or "macrotext")
@@ -493,8 +527,7 @@ local function PadButton(parent, slot, secure)
     end
 
     button:SetScript("OnEnter", function()
-        over = true
-        Paint()
+        button.Over(true)
         local theirs, ours = Colours()
         -- Under the pad, not over its other buttons
         GameTooltip:SetOwner(parent, "ANCHOR_BOTTOM", 0, -2)
@@ -513,8 +546,7 @@ local function PadButton(parent, slot, secure)
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function()
-        over = false
-        Paint()
+        button.Over(false)
         GameTooltip:Hide()
     end)
     if secure then
@@ -650,6 +682,40 @@ local function SwitchButton(parent, secure)
     return button
 end
 
+-- The foot of a pad, under a hairline `top` down from its head: how the buttons are used,
+-- as `Hint` tells, and for a moment what was just said
+local function Foot(pad, top, height, Hint)
+    local rule = T.Solid(pad, C.line, "BORDER", 1)
+    rule:SetHeight(1)
+    rule:SetPoint("TOPLEFT", 1, -top)
+    rule:SetPoint("TOPRIGHT", -1, -top)
+    local strip = T.Text(pad, 11, C.dim, false, "CENTER")
+    strip:SetFont(STANDARD_TEXT_FONT, 11, "")           -- a name may have any letter
+    strip:SetPoint("CENTER", pad, "BOTTOM", 0, (height - top) / 2)
+    strip:SetWidth(WIDTH - 12)
+    strip:SetWordWrap(false)
+    strip:SetText(Hint())
+    local foot = { strip = strip }
+    local quiet, told = true, 0    -- quiet: the strip shows the hint, not what was said
+    function foot.Tell(text, color)
+        told = told + 1
+        local mine = told
+        quiet = false
+        strip:SetText(text)
+        strip:SetTextColor(unpack(color))
+        C_Timer.After(SHOWN, function()
+            if told ~= mine then return end
+            quiet = true
+            strip:SetText(Hint())
+            strip:SetTextColor(unpack(C.dim))
+        end)
+    end
+    function foot.Sync()
+        if quiet then strip:SetText(Hint()) end
+    end
+    return foot
+end
+
 -- A pad of its own each time: the one on the screen, of the game's buttons (`secure`), and
 -- a sample for the settings
 function ns.CalloutPad(parent, name, secure)
@@ -679,60 +745,34 @@ function ns.CalloutPad(parent, name, secure)
         for slot = 1, MID - 1 do new.slots[slot].Tint(color) end
     end
 
-    -- The foot, under a hairline: how the buttons are used, and for a moment what was just said
-    local rule = T.Solid(new, C.line, "BORDER", 1)
-    rule:SetHeight(1)
-    rule:SetPoint("TOPLEFT", 1, -FOOT)
-    rule:SetPoint("TOPRIGHT", -1, -FOOT)
-    local strip = T.Text(new, 11, C.dim, false, "CENTER")
-    strip:SetFont(STANDARD_TEXT_FONT, 11, "")           -- a name may have any letter
-    strip:SetPoint("CENTER", new, "BOTTOM", 0, (HEIGHT - FOOT) / 2)
-    strip:SetWidth(WIDTH - 12)
-    strip:SetWordWrap(false)
-    new.strip = strip
     -- Of the mouse, until a place has a key: then of the key
-    local function Hint()
+    local foot = Foot(new, FOOT, HEIGHT, function()
         for slot = 1, #PLACES do
             if Key(slot) ~= "" then return L["Key: their carrier is there. Shift and the key: ours goes there."] end
         end
         return L["Click: their carrier is there. Right-click: ours goes there."]
-    end
-    local quiet = true             -- the strip shows the hint, not what was said
-    strip:SetText(Hint())
-
-    local told = 0
+    end)
+    new.strip = foot.strip
     -- kind: "their" or "own" for words sent, "shown" for words only shown, "no" for why not
     function new.Tell(text, kind, slot)
-        told = told + 1
-        local mine = told
         local theirs, ours = Colours()
-        quiet = false
-        strip:SetText(text)
-        strip:SetTextColor(unpack(kind == "no" and C.gold or kind == "shown" and C.dim or C.text))
+        foot.Tell(text, kind == "no" and C.gold or kind == "shown" and C.dim or C.text)
         if slot and kind ~= "no" then new.slots[slot].Flash(kind == "own" and ours or kind == "their" and theirs or C.dim) end
-        C_Timer.After(SHOWN, function()
-            if told ~= mine then return end
-            quiet = true
-            strip:SetText(Hint())
-            strip:SetTextColor(unpack(C.dim))
-        end)
     end
     function new.Sync()
         for slot, button in ipairs(new.slots) do button.Key(Short(Key(slot))) end
         new.switch.key:SetText(Short(Key(SWITCH)))
         new.Side()
-        if quiet then strip:SetText(Hint()) end
+        foot.Sync()
     end
     new.Side()
     pads[#pads + 1] = new
     return new
 end
 
-local placed                   -- where the pad stands, as one text
-
 -- Under the team line, or in its place while that is not shown: worked out from where the
 -- line is on the screen, and the pad tied to the screen there
-local function Place()
+local function Place(frame)
     local line = ns.TeamLine and ns.TeamLine()
     local x, y
     if line then
@@ -743,17 +783,22 @@ local function Place()
             x, y = centre * ratio, line:IsShown() and bottom * ratio - 4 or top * ratio
         end
     end
+    -- Where it stands, as one text
     local at = x and ("%.1f %.1f"):format(x, y) or "its own"
-    if at == placed then return end
-    placed = at
+    if at == frame.placed then return end
+    frame.placed = at
     doing, ns.callingAt = "pad", GetTime()
-    pad:ClearAllPoints()
+    frame:ClearAllPoints()
     if x then
-        pad:SetPoint("TOP", UIParent, "BOTTOMLEFT", x, y)
+        frame:SetPoint("TOP", UIParent, "BOTTOMLEFT", x, y)
     else
-        pad:SetPoint("TOP", UIParent, "TOP", 0, -186)
+        frame:SetPoint("TOP", UIParent, "TOP", 0, -186)
     end
 end
+
+-- What the pad of another battleground takes from this one
+ns.PadKit = { Fill = Fill, Set = Set, Short = Short, Shifted = Shifted, Colours = Colours, Face = Face, Foot = Foot,
+    Place = Place, WIDTH = WIDTH, EDGE = EDGE, SLASH = SLASH }
 
 function ns.UpdateCallouts()
     if not opt then return end
@@ -782,7 +827,7 @@ function ns.UpdateCallouts()
     Bake()
     Bind()
     if show then
-        Place()
+        Place(pad)
         pad.close:SetShown(Sample())
     end
     if show ~= pad:IsShown() then
