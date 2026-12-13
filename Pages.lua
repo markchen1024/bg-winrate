@@ -1180,11 +1180,13 @@ local function BuildCallouts(page, kit)
     local STAGE, LEGEND, KEYH = 124, 30, 28
     -- A battleground each: its pad, how that is used, and its keys. One is shown at a time.
     local kinds = { {
-        map = "Warsong Gulch", caption = L["IN WARSONG GULCH"], Pad = ns.CalloutPad,
-        legend = L["The banner is the base the places are of: click it, or press its key, for the other. The key of a place: their flag carrier is there. With Shift: ours goes there. Click a box and press a key to set it, right-click to clear."],
-        Name = ns.CalloutName, option = "calloutKey", SetKey = ns.SetCalloutKey, columns = 2, box = 170,
+        map = "Warsong Gulch", caption = L["IN WARSONG GULCH"], Pad = ns.CalloutPad, height = ns.CALLOUT_HEIGHT,
+        legend = L["Both bases, as on the map. Click a place: their flag carrier is there. Right-click: ours goes there. The keys speak of the marked base: click the other's name, or press the switch key, for the other. Click a box and press a key to set it, right-click to clear."],
+        -- Under a pad with both bases on it there is room for three rows of keys: four across,
+        -- in boxes that leave the longest name its room
+        Name = ns.CalloutName, option = "calloutKey", SetKey = ns.SetCalloutKey, columns = 4, box = 68,
         Try = ns.TryCallouts, Test = ns.TestCallouts, Testing = ns.TestingCallouts,
-        -- In the order of the pad: the switch between the bases, the places, the phrases
+        -- The switch between the bases, the places, the phrases
         order = { ns.CALLOUT_SWITCH },
     } }
     for slot = 1, ns.CALLOUT_SLOTS do

@@ -433,10 +433,12 @@ test("the healers keep their names whenever they are listed: who heals does not 
 end)
 
 --------------------------------------------------------------------------------------
--- Whose base a place is of: both have a tunnel, a ramp, a graveyard, a roof, a flag room
+-- Whose base a place is of: both have a tunnel, a ramp, a graveyard, a roof, a flag room.
+-- Both stand on the pad, and a click on a place tells of the base it is of. The keys of
+-- the places speak of one base at a time: of the one marked.
 --------------------------------------------------------------------------------------
 
-test("a place is of our base until the pad is switched to theirs", function()
+test("asked for with no base, a place is of the one the keys speak of: ours until they are switched to theirs", function()
     eq(ns.CalloutSide(), "ours")
     eq(ns.CalloutText(4), "EFC: our roof")
     ns.SetCalloutSide("theirs")
@@ -469,59 +471,127 @@ test("the words of a place can be asked for either base, whichever is chosen", f
     eq(ns.CalloutText(4, false, false, "ours"), "EFC: our roof")
 end)
 
-test("a click on the banner makes the places of the other base, a second click of ours again", function()
+test("both bases are on the pad: a click on a place tells of the base it is of, and nothing is switched for it", function()
     local pad = Screen()
-    Press(pad.switch)
-    Press(pad.slots[4])
+    Press(pad.Block("theirs")[4])
+    Press(pad.Block("ours")[4])
+    Press(pad.Block("theirs")[4], "RightButton")
     eq(sent[1][1], "EFC: their roof")
-    Press(pad.switch)
-    Press(pad.slots[4])
     eq(sent[2][1], "EFC: our roof")
+    eq(sent[3][1], "Our FC going their roof - escort")
+    eq(ns.CalloutSide(), "ours")
 end)
 
-test("a click on the banner sends nothing", function()
-    Press(Screen().switch)
+test("a click on the name of a base makes the keys speak of it, and a second click on it changes nothing", function()
+    opt.calloutKey2 = "F2"
+    local pad = Screen()
+    Press(pad.Caption("theirs"))
+    eq(ns.CalloutSide(), "theirs")
+    Press(pad.Caption("theirs"))
+    eq(ns.CalloutSide(), "theirs")
+    Key("F2")
+    eq(sent[1][1], "EFC: their ramp")
+    Press(pad.Caption("ours"))
+    Key("F2")
+    eq(sent[2][1], "EFC: our ramp")
+    eq(#sent, 2)
+end)
+
+test("the keys are written on the places of the base they speak of, and on none of the other", function()
+    opt.calloutKey2, opt.calloutKey6 = "F2", "F6"
+    local pad = Screen()
+    eq(pad.Block("ours")[2].key.text, "F2")
+    eq(pad.Block("ours")[2].label.text, "Ramp")
+    eq(pad.Block("theirs")[2].key.text, "")
+    eq(pad.Block("theirs")[2].alone.text, "Ramp")
+    eq(pad.slots[6].key.text, "F6")
+    Press(pad.switch)
+    eq(pad.Block("ours")[2].key.text, "")
+    eq(pad.Block("ours")[2].alone.text, "Ramp")
+    eq(pad.Block("theirs")[2].key.text, "F2")
+    eq(pad.slots[6].key.text, "F6")
+end)
+
+test("a base is marked while a key could speak of it: with no key of a place of a base, and none of the switch, neither is", function()
+    local pad = Screen()
+    eq(pad.Caption("ours").mark.shown, false)
+    eq(pad.Caption("theirs").mark.shown, false)
+    -- A phrase and the middle are of no base
+    ns.SetCalloutKey(8, "F8")
+    ns.SetCalloutKey(6, "F6")
+    eq(pad.Caption("ours").mark.shown, false)
+    ns.SetCalloutKey(2, "F2")
+    eq(pad.Caption("ours").mark.shown, true)
+    eq(pad.Caption("theirs").mark.shown, false)
+    ns.SetCalloutKey(2, "")
+    eq(pad.Caption("ours").mark.shown, false)
+    ns.SetCalloutKey(11, "F9")
+    eq(pad.Caption("ours").mark.shown, true)
+end)
+
+test("a click on the name of a base sends nothing", function()
+    local pad = Screen()
+    Press(pad.Caption("theirs"))
+    Press(pad.Caption("ours"))
     eq(#sent, 0)
 end)
 
-test("every pad shows the base chosen on any of them", function()
+test("every pad marks the base the keys speak of, chosen on any of them", function()
+    opt.calloutKey2 = "F2"
     local pad, sample = Screen(), ns.CalloutPad(UIParent)
-    Press(pad.switch)
-    eq(sample.switch.label.text, "Theirs")
-    Click(sample.switch)
-    eq(pad.switch.label.text, "Ours")
+    Press(pad.Caption("theirs"))
+    eq(sample.Caption("theirs").mark.shown, true)
+    eq(sample.Caption("ours").mark.shown, false)
+    eq(sample.Block("theirs")[2].key.text, "F2")
+    Click(sample.Caption("ours"))
+    eq(pad.Caption("ours").mark.shown, true)
+    eq(pad.Caption("theirs").mark.shown, false)
+    eq(pad.Block("ours")[2].key.text, "F2")
 end)
 
-test("the base chosen on the sample of the settings is the one the pad sends for", function()
-    local pad, sample = Screen(), ns.CalloutPad(UIParent)
-    Click(sample.switch)
-    Press(pad.slots[4])
+test("the base chosen on the sample of the settings is the one the keys speak of", function()
+    opt.calloutKey4 = "F4"
+    local sample = ns.CalloutPad(UIParent)
+    ns.UpdateCallouts()
+    Click(sample.Caption("theirs"))
+    Key("F4")
     eq(sent[1][1], "EFC: their roof")
 end)
 
-test("the banner is of the faction whose base is chosen: for the Horde its own red one first", function()
+test("a base has the banner of its faction and tells whose it is: for a player of the Horde the Alliance's, at the top, is theirs", function()
     local pad = Screen()
-    eq(pad.switch.icon.texture, "Interface\\Icons\\INV_BannerPVP_01")
-    eq(pad.switch.label.text, "Ours")
-    Press(pad.switch)
-    eq(pad.switch.icon.texture, "Interface\\Icons\\INV_BannerPVP_02")
-    eq(pad.switch.label.text, "Theirs")
+    eq(pad.captions.north.icon.texture, "Interface\\Icons\\INV_BannerPVP_02")
+    eq(pad.captions.north.label.text, "Theirs")
+    eq(pad.captions.south.icon.texture, "Interface\\Icons\\INV_BannerPVP_01")
+    eq(pad.captions.south.label.text, "Ours")
+    eq(pad.Caption("ours"), pad.captions.south)
+    eq(pad.Caption("theirs"), pad.captions.north)
+    eq(pad.Block("ours"), pad.south)
+    eq(pad.Block("theirs"), pad.north)
 end)
 
-test("for a player of the Alliance the banners are the other way round", function()
+test("for a player of the Alliance the upper base is ours, and its places say so", function()
     world.faction = "Alliance"
-    local pad = ns.CalloutPad(UIParent)
-    eq(pad.switch.icon.texture, "Interface\\Icons\\INV_BannerPVP_02")
-    Click(pad.switch)
-    eq(pad.switch.icon.texture, "Interface\\Icons\\INV_BannerPVP_01")
+    local pad = Screen()
+    eq(pad.captions.north.label.text, "Ours")
+    eq(pad.captions.south.label.text, "Theirs")
+    eq(pad.Block("ours"), pad.north)
+    eq(pad.Caption("theirs"), pad.captions.south)
+    Press(pad.north[2])
+    Press(pad.south[2])
+    Press(pad.south[2], "RightButton")
+    eq(sent[1][1], "EFC: our ramp")
+    eq(sent[2][1], "EFC: their ramp")
+    eq(sent[3][1], "Our FC going their ramp - escort")
 end)
 
-test("the key of the switch changes the banner as a click does", function()
+test("the key of the switch marks the other base, as a click on its name does", function()
     opt.calloutKey11 = "F9"
     local pad = Screen()
+    eq(pad.Caption("ours").mark.shown, true)
     Key("F9")
-    eq(pad.switch.icon.texture, "Interface\\Icons\\INV_BannerPVP_02")
-    eq(pad.switch.label.text, "Theirs")
+    eq(pad.Caption("theirs").mark.shown, true)
+    eq(pad.Caption("ours").mark.shown, false)
 end)
 
 test("the key of the switch goes to the other base each time it is pressed, and sends nothing", function()
@@ -534,11 +604,25 @@ test("the key of the switch goes to the other base each time it is pressed, and 
     eq(#sent, 0)
 end)
 
-test("the key of the switch clicks the banner of the pad, and is shown on it", function()
+test("the key of the switch clicks the switch of the pad, and is written by the name of the base marked", function()
     opt.calloutKey11 = "F9"
     local pad = Screen()
     eq(bound["F9"], "BGWinRateCalloutSwitch:LeftButton")
-    eq(pad.switch.key.text, "F9")
+    eq(pad.Caption("ours").key.text, "F9")
+    eq(pad.Caption("theirs").key.text, "")
+    Key("F9")
+    eq(pad.Caption("ours").key.text, "")
+    eq(pad.Caption("theirs").key.text, "F9")
+end)
+
+test("the switch and the buttons the keys of the places click are not seen: they lie nowhere on the pad", function()
+    local pad = Screen()
+    eq(pad.switch.name, "BGWinRateCalloutSwitch")
+    eq(rawget(pad.switch, "point"), nil)
+    for slot = 1, 5 do
+        eq(pad.relays[slot].name, "BGWinRateCallout" .. slot)
+        eq(rawget(pad.relays[slot], "point"), nil)
+    end
 end)
 
 test("after a switch by key the places are of the other base", function()
@@ -565,8 +649,8 @@ end)
 
 test("a click on a place tells the battleground where their carrier is, a right click where ours goes", function()
     local pad = Screen()
-    Press(pad.slots[2])
-    Press(pad.slots[2], "RightButton")
+    Press(pad.Block("ours")[2])
+    Press(pad.Block("ours")[2], "RightButton")
     eq(#sent, 2)
     eq(sent[1][1], "EFC: our ramp")
     eq(sent[1][2], "INSTANCE_CHAT")
@@ -584,7 +668,7 @@ end)
 test("another button of the mouse on a place says nothing, and the pad claims nothing", function()
     local pad = Screen()
     local hint = pad.strip.text
-    Press(pad.slots[2], "MiddleButton")
+    Press(pad.Block("ours")[2], "MiddleButton")
     eq(#sent, 0)
     eq(pad.strip.text, hint)
 end)
@@ -592,7 +676,7 @@ end)
 test("the addon sends nothing by itself, though the game holds its chat back all match long", function()
     opt.calloutKey2 = "F2"
     local pad = Screen()
-    Press(pad.slots[2])
+    Press(pad.Block("ours")[2])
     Press(pad.slots[10])
     Key("F2")
     eq(#sent, 3)
@@ -601,14 +685,14 @@ end)
 
 test("the same words can be said again at once: the game sees to how often", function()
     local pad = Screen()
-    Press(pad.slots[2])
-    Press(pad.slots[2])
+    Press(pad.Block("ours")[2])
+    Press(pad.Block("ours")[2])
     eq(#sent, 2)
 end)
 
 test("while there is no fight the words name who carries", function()
     match.theirs, match.board.tunnelrat = "tunnelrat", { name = "Tunnelrat", class = "DRUID", side = 1 }
-    Press(Screen().slots[2])
+    Press(Screen().Block("ours")[2])
     eq(sent[1][1], "EFC Tunnelrat (Druid): our ramp")
 end)
 
@@ -616,7 +700,7 @@ test("who carries is looked at again every second", function()
     local pad = Screen()
     match.theirs = "ada stone"
     Tick()
-    Press(pad.slots[2])
+    Press(pad.Block("ours")[2])
     eq(sent[1][1], "EFC Ada Stone: our ramp")
 end)
 
@@ -625,8 +709,8 @@ test("as a fight begins the words lose their names: who carries may be another b
     match.ours = "mark"
     local pad = Screen()
     Fight()
-    Press(pad.slots[2])
-    Press(pad.slots[2], "RightButton")
+    Press(pad.Block("ours")[2])
+    Press(pad.Block("ours")[2], "RightButton")
     Press(pad.slots[9])
     eq(sent[1][1], "EFC: our ramp")
     eq(sent[2][1], "Our FC going our ramp - escort")
@@ -639,37 +723,55 @@ test("after the fight the names are back", function()
     local pad = Screen()
     Fight()
     Peace()
-    Press(pad.slots[2])
+    Press(pad.Block("ours")[2])
     eq(sent[1][1], "EFC Ada Stone: our ramp")
 end)
 
-test("in a fight the banner still goes to the other base, and the places with it", function()
+test("in a fight a click on a place of either base sends all the same, and nothing is forbidden", function()
     local pad = Screen()
     Fight()
-    Press(pad.switch)
-    Press(pad.slots[4])
-    Press(pad.slots[4], "RightButton")
+    Press(pad.Block("theirs")[4])
+    Press(pad.Block("ours")[4], "RightButton")
+    eq(sent[1][1], "EFC: their roof")
+    eq(sent[2][1], "Our FC going our roof - escort")
+    eq(#blocked, 0)
+end)
+
+test("in a fight the keys still go to the other base, by the key of the switch or a click on a name", function()
+    opt.calloutKey4, opt.calloutKey11 = "F4", "F9"
+    local pad = Screen()
+    Fight()
+    Key("F9")
+    Key("F4")
+    Key("SHIFT-F4")
     eq(sent[1][1], "EFC: their roof")
     eq(sent[2][1], "Our FC going their roof - escort")
-    eq(pad.switch.label.text, "Theirs")
+    eq(pad.Caption("theirs").mark.shown, true)
+    eq(pad.Caption("theirs").key.text, "F9")
+    eq(pad.Block("theirs")[4].key.text, "F4")
+    eq(pad.Block("ours")[4].key.text, "")
     eq(ns.CalloutSide(), "theirs")
+    Press(pad.Caption("ours"))
+    Key("F4")
+    eq(sent[3][1], "EFC: our roof")
     eq(#blocked, 0)
 end)
 
 test("the base chosen in a fight stays chosen after it", function()
+    opt.calloutKey4 = "F4"
     local pad = Screen()
     Fight()
     Press(pad.switch)
     Peace()
-    Press(pad.slots[4])
+    Key("F4")
     eq(sent[1][1], "EFC: their roof")
 end)
 
-test("in a fight the banner of the settings' sample changes nothing: the game would not let the buttons follow", function()
+test("in a fight the name of a base on the settings' sample changes nothing: the game would not let the buttons follow", function()
     Screen()
     local sample = ns.CalloutPad(UIParent)
     Fight()
-    Click(sample.switch)
+    Click(sample.Caption("theirs"))
     eq(ns.CalloutSide(), "ours")
     eq(#blocked, 0)
 end)
@@ -712,7 +814,7 @@ test("in another battleground nothing is sent", function()
     local pad = Screen()
     world.map = 529
     ns.UpdateCallouts()
-    Press(pad.slots[2])
+    Press(pad.Block("ours")[2])
     eq(#sent, 0)
 end)
 
@@ -720,7 +822,7 @@ test("outside a battleground nothing is sent, in a group or not", function()
     local pad = Screen()
     world.instance, world.map = nil, 0
     ns.UpdateCallouts()
-    Press(pad.slots[2])
+    Press(pad.Block("ours")[2])
     eq(#sent, 0)
 end)
 
@@ -728,7 +830,7 @@ test("with the callouts switched off nothing is sent", function()
     local pad = Screen()
     opt.callouts = false
     ns.UpdateCallouts()
-    Press(pad.slots[2])
+    Press(pad.Block("ours")[2])
     eq(#sent, 0)
 end)
 
@@ -736,14 +838,14 @@ test("with the addon switched off nothing is sent", function()
     local pad = Screen()
     world.enabled = false
     ns.UpdateCallouts()
-    Press(pad.slots[2])
+    Press(pad.Block("ours")[2])
     eq(#sent, 0)
 end)
 
 test("outside the group of the battleground nothing is sent, and the pad shows the words", function()
     world.group = false
     local pad = Screen()
-    Press(pad.slots[2])
+    Press(pad.Block("ours")[2])
     eq(#sent, 0)
     eq(pad.strip.text, "Not sent here: EFC: our ramp")
 end)
@@ -909,7 +1011,7 @@ end)
 test("the pad shows what was said, and then its hint again", function()
     local pad = Screen()
     local hint = pad.strip.text
-    Press(pad.slots[2])
+    Press(pad.Block("ours")[2])
     eq(pad.strip.text, "EFC: our ramp")
     Pass(4)
     eq(pad.strip.text, hint)
@@ -919,16 +1021,19 @@ test("the pad shows what the game sent, not what the addon would say now", funct
     match.theirs = "ada stone"
     local pad = Screen()
     Fight()
-    Press(pad.slots[2])
+    Press(pad.Block("ours")[2])
     eq(pad.strip.text, "EFC: our ramp")
 end)
 
-test("the sample of the settings sends nothing, in a match either: it shows the words", function()
+test("the sample of the settings sends nothing, in a match either: it shows the words, of the base a place is of", function()
     local sample = ns.CalloutPad(UIParent)
-    Click(sample.slots[2])
-    Click(sample.slots[2], "RightButton")
+    Click(sample.Block("ours")[2])
+    Click(sample.Block("ours")[2], "RightButton")
     eq(#sent, 0)
     eq(sample.strip.text, "Not sent here: Our FC going our ramp - escort")
+    Click(sample.Block("theirs")[2])
+    eq(sample.strip.text, "Not sent here: EFC: their ramp")
+    eq(#sent, 0)
 end)
 
 test("the sample of the settings shows why a button says nothing", function()
@@ -940,8 +1045,13 @@ end)
 test("the sample of the settings is of the addon's own making: the settings open and close in a fight", function()
     local sample = ns.CalloutPad(UIParent)
     eq(rawget(sample, "protected"), nil)
-    eq(rawget(sample.slots[2], "protected"), nil)
-    eq(rawget(sample.switch, "protected"), nil)
+    eq(rawget(sample.Block("ours")[2], "protected"), nil)
+    eq(rawget(sample.Block("theirs")[2], "protected"), nil)
+    eq(rawget(sample.slots[6], "protected"), nil)
+    eq(rawget(sample.Caption("ours"), "protected"), nil)
+    -- It has no keys to click anything: no switch, and none of the buttons of the keys
+    eq(rawget(sample, "switch"), nil)
+    eq(rawget(sample, "relays"), nil)
 end)
 
 test("the pad tells how it is clicked; with a key set for a place, how the key is pressed", function()
@@ -958,7 +1068,7 @@ end)
 
 test("what was just said stays on the pad when the keys are looked at again", function()
     local pad = Screen()
-    Press(pad.slots[2])
+    Press(pad.Block("ours")[2])
     pad.Sync()
     eq(pad.strip.text, "EFC: our ramp")
 end)
@@ -967,10 +1077,11 @@ test("the pad shows the key of each button, in short", function()
     opt.calloutKey1, opt.calloutKey2, opt.calloutKey3 = "ALT-1", "CTRL-SHIFT-F", "BUTTON4"
     local pad = ns.CalloutPad(UIParent)
     pad.Sync()
-    eq(pad.slots[1].key.text, "A-1")
-    eq(pad.slots[2].key.text, "C-S-F")
-    eq(pad.slots[3].key.text, "M4")
-    eq(pad.slots[4].key.text, "")
+    local places = pad.Block("ours")
+    eq(places[1].key.text, "A-1")
+    eq(places[2].key.text, "C-S-F")
+    eq(places[3].key.text, "M4")
+    eq(places[4].key.text, "")
 end)
 
 -- The colour a texture was painted, as it is written: the red of the Horde, the blue of the Alliance
@@ -981,6 +1092,11 @@ local function Hue(texture)
     return ("%02x%02x%02x"):format(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))
 end
 
+-- The colour a button wears along its foot now, or "none"
+local function Worn(button)
+    return button.band.shown and Hue(button.band) or "none"
+end
+
 -- Where a button lies on its pad: left, top, right, bottom, from the pad's top left corner
 local function Lies(button)
     local point = button.point
@@ -988,97 +1104,155 @@ local function Lies(button)
     return point[2], -point[3], point[2] + button.width, -point[3] + button.height
 end
 
-test("the head of the pad is the switch: all of it, from side to side, is clicked for the other base", function()
-    local pad = ns.CalloutPad(UIParent)
-    local left, top, right = Lies(pad.switch)
-    eq(left, 1)
-    eq(top, 1)
-    eq(right, 379)
-end)
+-- The places as the pad numbers them
+local TUNNEL, RAMP, GY, ROOF, FR, MIDDLE = 1, 2, 3, 4, 5, 6
 
-test("under the head the places stand in one row and the phrases in another, inside the pad and none on another", function()
+test("both bases stand on the pad as on the map: the Alliance's at the top, the middle under it, the Horde's under that", function()
     local pad = ns.CalloutPad(UIParent)
     eq(pad.width, 380)
-    local rows = {}
-    for slot = 1, SLOTS - 1 do
-        local left, top, right, bottom = Lies(pad.slots[slot])
-        eq(left >= 1 and right <= pad.width - 1 and bottom <= pad.height - 1, true)
-        -- Under the head, which ends where the switch does
-        eq(top >= select(4, Lies(pad.switch)), true)
-        rows[top] = rows[top] or {}
-        table.insert(rows[top], { left, right, slot })
+    eq(pad.height, 192)
+    local _, top, _, bottom = Lies(pad.slots[MIDDLE])
+    for slot = 1, 5 do
+        eq(select(4, Lies(pad.north[slot])) <= top, true)
+        eq(select(2, Lies(pad.south[slot])) >= bottom, true)
     end
-    local count = 0
-    for _, row in pairs(rows) do
-        count = count + 1
-        for i = 2, #row do eq(row[i][1] >= row[i - 1][2], true) end
-        eq(#row, row[1][3] == 1 and 6 or 4)
+    eq(select(4, Lies(pad.captions.north)) <= top, true)
+    eq(select(2, Lies(pad.captions.south)) >= bottom, true)
+end)
+
+test("a base is laid out as it lies: from the west the Alliance's graveyard, tunnel and ramp, and the Horde's the other way round", function()
+    local pad = ns.CalloutPad(UIParent)
+    local function Left(button) return (Lies(button)) end
+    local function Top(button) return (select(2, Lies(button))) end
+    local north, south = pad.north, pad.south
+    -- The Alliance: before the base its graveyard, its tunnel and its ramp
+    eq(Left(north[GY]) < Left(north[TUNNEL]) and Left(north[TUNNEL]) < Left(north[RAMP]), true)
+    eq(Top(north[GY]) == Top(north[TUNNEL]) and Top(north[TUNNEL]) == Top(north[RAMP]), true)
+    -- Behind the tunnel, to the north, the flag room; and the roof on the side of the ramp
+    eq(Left(north[FR]), Left(north[TUNNEL]))
+    eq(Top(north[FR]) < Top(north[TUNNEL]), true)
+    eq(Left(north[ROOF]), Left(north[RAMP]))
+    eq(Top(north[ROOF]), Top(north[FR]))
+    -- The Horde: the same turned round
+    eq(Left(south[RAMP]) < Left(south[TUNNEL]) and Left(south[TUNNEL]) < Left(south[GY]), true)
+    eq(Top(south[RAMP]) == Top(south[TUNNEL]) and Top(south[TUNNEL]) == Top(south[GY]), true)
+    eq(Left(south[FR]), Left(south[TUNNEL]))
+    eq(Top(south[FR]) > Top(south[TUNNEL]), true)
+    eq(Left(south[ROOF]), Left(south[RAMP]))
+    eq(Top(south[ROOF]), Top(south[FR]))
+    -- The middle between the two tunnels
+    eq(Left(pad.slots[MIDDLE]), Left(north[TUNNEL]))
+    -- And the name of a base in the corner its places leave
+    eq(Left(pad.captions.north), Left(north[GY]))
+    eq(Top(pad.captions.north), Top(north[FR]))
+    eq(Left(pad.captions.south), Left(south[GY]))
+    eq(Top(pad.captions.south), Top(south[FR]))
+end)
+
+test("every button of the pad lies inside it and none on another, and the phrases stand in one row under the bases", function()
+    local pad = ns.CalloutPad(UIParent)
+    local all = {}
+    for _, block in ipairs({ "north", "south" }) do
+        for slot = 1, 5 do all[#all + 1] = pad[block][slot] end
+        all[#all + 1] = pad.captions[block]
     end
-    eq(count, 2)
-    -- The rows do not lie on each other either
-    eq(select(4, Lies(pad.slots[1])) <= select(2, Lies(pad.slots[7])), true)
+    for slot = MIDDLE, SLOTS - 1 do all[#all + 1] = pad.slots[slot] end
+    eq(#all, 17)
+    for i, button in ipairs(all) do
+        local left, top, right, bottom = Lies(button)
+        eq(left >= 1 and top >= 1 and right <= pad.width - 1 and bottom <= pad.height - 1, true)
+        for k = 1, i - 1 do
+            local l, t, r, b = Lies(all[k])
+            eq(right <= l or left >= r or bottom <= t or top >= b, true)
+        end
+    end
+    local top = select(2, Lies(pad.slots[7]))
+    for slot = 8, 10 do eq(select(2, Lies(pad.slots[slot])), top) end
+    for slot = 1, 5 do eq(select(4, Lies(pad.south[slot])) <= top, true) end
 end)
 
 test("a place is large enough to hit in a fight", function()
     local pad = ns.CalloutPad(UIParent)
-    for slot = 1, 6 do
-        eq(pad.slots[slot].width >= 44 and pad.slots[slot].height >= 28, true)
+    for slot = 1, 5 do
+        eq(pad.north[slot].width >= 100 and pad.north[slot].height >= 26, true)
+        eq(pad.south[slot].width >= 100 and pad.south[slot].height >= 26, true)
     end
+    eq(pad.slots[MIDDLE].width >= 100 and pad.slots[MIDDLE].height >= 26, true)
 end)
 
-test("a place wears the colour of the faction whose base is chosen along its foot, the middle that of neither", function()
+test("a place wears the colour of the faction whose base it is of along its foot, whichever the keys speak of; the middle wears none", function()
     local pad = Screen()
-    eq(Hue(pad.slots[1].band), RED)
-    eq(Hue(pad.slots[5].band), RED)
-    local middle = Hue(pad.slots[6].band)
-    eq(middle ~= RED and middle ~= BLUE and middle ~= "none", true)
+    for slot = 1, 5 do
+        eq(Worn(pad.north[slot]), BLUE)
+        eq(Worn(pad.south[slot]), RED)
+    end
+    eq(Worn(pad.slots[MIDDLE]), "none")
     Press(pad.switch)
-    eq(Hue(pad.slots[1].band), BLUE)
-    eq(Hue(pad.slots[5].band), BLUE)
-    eq(Hue(pad.slots[6].band), middle)
+    eq(Worn(pad.north[1]), BLUE)
+    eq(Worn(pad.south[1]), RED)
+    eq(Worn(pad.slots[MIDDLE]), "none")
 end)
 
 test("a place just pressed wears the colour of the team spoken of, and after a moment that of its base again", function()
     local pad = Screen()
-    -- Their carrier, said by a player of the Horde: the Alliance
-    Press(pad.slots[2])
-    eq(Hue(pad.slots[2].band), BLUE)
+    local ours, theirs = pad.Block("ours"), pad.Block("theirs")
+    -- Their carrier, said by a player of the Horde: the Alliance. Of a place in our base
+    Press(ours[2])
+    eq(Worn(ours[2]), BLUE)
+    eq(ours[2].lit.shown, true)
     Pass(1)
-    eq(Hue(pad.slots[2].band), RED)
+    eq(Worn(ours[2]), RED)
+    eq(ours[2].lit.shown, false)
     -- And ours, of a place in their base
-    Press(pad.switch)
-    Press(pad.slots[2], "RightButton")
-    eq(Hue(pad.slots[2].band), RED)
+    Press(theirs[2], "RightButton")
+    eq(Worn(theirs[2]), RED)
     Pass(1)
-    eq(Hue(pad.slots[2].band), BLUE)
+    eq(Worn(theirs[2]), BLUE)
 end)
 
-test("the base switched while a place is lit: after the moment the place wears the colour of the new base", function()
+test("a key lights the place it speaks of: that of the base marked, and not the one of the other base", function()
+    opt.calloutKey2 = "F2"
     local pad = Screen()
-    Press(pad.slots[2], "RightButton")
-    Press(pad.switch)
-    eq(Hue(pad.slots[2].band), RED)
+    local ours, theirs = pad.Block("ours"), pad.Block("theirs")
+    Key("F2")
+    eq(ours[2].lit.shown, true)
+    eq(theirs[2].lit.shown, false)
+    eq(pad.strip.text, "EFC: our ramp")
     Pass(1)
-    eq(Hue(pad.slots[2].band), BLUE)
+    Press(pad.switch)
+    Key("SHIFT-F2")
+    eq(ours[2].lit.shown, false)
+    eq(theirs[2].lit.shown, true)
+    -- Ours goes there: the colour of the Horde, on a place of the Alliance's base
+    eq(Worn(theirs[2]), RED)
+    eq(pad.strip.text, "Our FC going their ramp - escort")
 end)
 
-test("the middle just pressed is lit as any place, and wears no faction's colour after", function()
+test("the middle is of neither base: a click tells that their carrier is there, a right click that ours goes there", function()
     local pad = Screen()
-    local middle = Hue(pad.slots[6].band)
-    Press(pad.slots[6])
-    eq(Hue(pad.slots[6].band), BLUE)
+    Press(pad.slots[MIDDLE])
+    Press(pad.slots[MIDDLE], "RightButton")
+    eq(sent[1][1], "EFC: mid")
+    eq(sent[2][1], "Our FC going mid - escort")
+end)
+
+test("the middle just pressed is lit as any place, and wears no colour after", function()
+    local pad = Screen()
+    Press(pad.slots[MIDDLE])
+    eq(Worn(pad.slots[MIDDLE]), BLUE)
     Pass(1)
-    eq(Hue(pad.slots[6].band), middle)
+    eq(Worn(pad.slots[MIDDLE]), "none")
 end)
 
 test("the name of a button stands beside its key; with no key it stands alone, in all the room", function()
     opt.calloutKey2, opt.calloutKey8 = "F2", "F8"
     local pad = ns.CalloutPad(UIParent)
     pad.Sync()
-    eq(pad.slots[2].label.text, "Ramp")
-    eq(pad.slots[2].alone.text, "")
-    eq(pad.slots[3].label.text, "")
-    eq(pad.slots[3].alone.text, "GY")
+    local places = pad.Block("ours")
+    eq(places[2].label.text, "Ramp")
+    eq(places[2].alone.text, "")
+    eq(places[3].label.text, "")
+    eq(places[3].alone.text, "GY")
     eq(pad.slots[8].label.text, "FC help")
     eq(pad.slots[8].alone.text, "")
     eq(pad.slots[9].label.text, "")
@@ -1089,9 +1263,11 @@ test("a key set in a fight is shown at once, by the texts alone: nothing of the 
     local pad = Screen()
     Fight()
     ns.SetCalloutKey(2, "F2")
-    eq(pad.slots[2].key.text, "F2")
-    eq(pad.slots[2].label.text, "Ramp")
-    eq(pad.slots[2].alone.text, "")
+    local place = pad.Block("ours")[2]
+    eq(place.key.text, "F2")
+    eq(place.label.text, "Ramp")
+    eq(place.alone.text, "")
+    eq(pad.Caption("ours").mark.shown, true)
     eq(#blocked, 0)
 end)
 
@@ -1117,21 +1293,24 @@ local function Pointed(button)
     return lines
 end
 
-test("pointing at a place shows both things its button says", function()
+test("pointing at a place shows both things its button says, of the base it is of", function()
     match.theirs, match.board.tunnelrat = "tunnelrat", { name = "Tunnelrat", class = "DRUID", side = 1 }
     local pad = ns.CalloutPad(UIParent)
-    local lines = Pointed(pad.slots[2])
+    local lines = Pointed(pad.Block("ours")[2])
     eq(lines[1], "Click, or the key")
     eq(lines[2], "EFC Tunnelrat (Druid): our ramp")
     eq(lines[3], "Right-click, or Shift and the key")
     eq(lines[4], "Our FC going our ramp - escort")
+    lines = Pointed(pad.Block("theirs")[2])
+    eq(lines[2], "EFC Tunnelrat (Druid): their ramp")
+    eq(lines[4], "Our FC going their ramp - escort")
 end)
 
 test("pointing at a place of the pad in a fight shows the words as the game will send them", function()
     match.theirs, match.board.tunnelrat = "tunnelrat", { name = "Tunnelrat", class = "DRUID", side = 1 }
     local pad = Screen()
     Fight()
-    local lines = Pointed(pad.slots[2])
+    local lines = Pointed(pad.Block("ours")[2])
     eq(lines[2], "EFC: our ramp")
     eq(lines[4], "Our FC going our ramp - escort")
 end)
@@ -1142,20 +1321,20 @@ test("pointing at a phrase shows what it would say, or why it says nothing", fun
     eq(Pointed(pad.slots[10])[1], "Need defense in our flag room")
 end)
 
-test("pointing at the switch tells what it does, and its key or where one is set", function()
+test("pointing at the name of a base tells what a click on it does, and the key of the switch or where one is set", function()
     local pad = ns.CalloutPad(UIParent)
-    local lines = Pointed(pad.switch)
-    eq(lines[1], "The places are of this base. Click for the other.")
+    local lines = Pointed(pad.Caption("theirs"))
+    eq(lines[1], "The keys speak of one base at a time, the one marked. Click to mark this one.")
     eq(lines[#lines], "No key yet. /bgwr options, Callouts")
     opt.calloutKey11 = "F9"
-    lines = Pointed(pad.switch)
+    lines = Pointed(pad.Caption("ours"))
     eq(lines[#lines], "Key: F9")
 end)
 
 test("pointing at a button tells its key, or where one is set", function()
     opt.calloutKey2 = "ALT-2"
     local pad = ns.CalloutPad(UIParent)
-    local with, without = Pointed(pad.slots[2]), Pointed(pad.slots[3])
+    local with, without = Pointed(pad.Block("ours")[2]), Pointed(pad.Block("ours")[3])
     eq(with[#with], "Key: ALT-2")
     eq(without[#without], "No key yet. /bgwr options, Callouts")
 end)
@@ -1229,7 +1408,7 @@ end)
 test("the pad on the screen shows the keys as they are set", function()
     ns.UpdateCallouts()
     ns.SetCalloutKey(2, "ALT-2")
-    eq(Named("BGWinRateCallouts").slots[2].key.text, "A-2")
+    eq(Named("BGWinRateCallouts").Block("ours")[2].key.text, "A-2")
 end)
 
 test("/bgwr say tells of the keys, of what the game sends for a button, and of who carries", function()
@@ -1247,6 +1426,18 @@ test("/bgwr say tells of the keys, of what the game sends for a button, and of w
     eq(all:find("bound now: 2=ALT-2", 1, true) ~= nil, true)
     eq(all:find("Ramp sends: /i EFC: our ramp", 1, true) ~= nil, true)
     eq(all:find("theirs tunnelrat, ours nil", 1, true) ~= nil, true)
+end)
+
+test("what /bgwr say tells a place sends is what its key sends: of the base the keys speak of", function()
+    local pad = Screen()
+    Press(pad.Caption("theirs"))
+    local lines = {}
+    local say = ns.Say
+    function ns.Say(text, ...) lines[#lines + 1] = text:format(...) end
+    local ok, err = pcall(ns.CalloutStatus)
+    ns.Say = say
+    if not ok then error(err, 0) end
+    eq(table.concat(lines, "\n"):find("Ramp sends: /i EFC: their ramp", 1, true) ~= nil, true)
 end)
 
 --------------------------------------------------------------------------------------
@@ -1304,6 +1495,24 @@ test("a side button of the mouse is a key", function()
     Click(box)
     Click(box, "Button4")
     eq(Value(), "BUTTON4")
+end)
+
+test("a key box writes a key too wide for it in short, as the pad does, and one that fits whole", function()
+    world.measure = function(text) return #(text.text or "") * 7 end
+    local value = "NUMPAD0"
+    local narrow = ns.Theme.KeyBox(UIParent, 68, function() return value end, function(key) value = key end)
+    local wide = ns.Theme.KeyBox(UIParent, 170, function() return value end, function(key) value = key end)
+    narrow.Sync()
+    eq(narrow.value.text, "NUMPAD0")
+    value = "CTRL-SHIFT-NUMPAD0"
+    narrow.Sync()
+    wide.Sync()
+    eq(narrow.value.text, "C-S-N0")
+    eq(wide.value.text, "CTRL-SHIFT-NUMPAD0")
+    -- What it says while it listens is not a key
+    Click(narrow)
+    eq(narrow.value.text, "Press a key")
+    world.measure = nil
 end)
 
 --------------------------------------------------------------------------------------
@@ -1384,22 +1593,26 @@ test("tried outside, a click sends nothing and shows the words, with the names o
     Outside()
     ns.TestCallouts(true)
     local pad = Named("BGWinRateCallouts")
-    Press(pad.slots[2])
+    Press(pad.Block("ours")[2])
     eq(pad.strip.text, "Not sent here: EFC Tunnelrat (Druid): our ramp")
-    Press(pad.slots[2], "RightButton")
+    Press(pad.Block("ours")[2], "RightButton")
     eq(pad.strip.text, "Not sent here: FC Bannerman going our ramp - escort")
     Press(pad.slots[7])
     eq(pad.strip.text, "Not sent here: Enemy healers: Holybolt (Priest), Tidecaller (Shaman)")
     eq(#sent, 0)
 end)
 
-test("tried outside, the banner goes to the other base as in a match", function()
+test("tried outside, a place of their base shows its words, and the keys go to the other base as in a match", function()
     Outside()
+    opt.calloutKey4 = "F4"
     ns.TestCallouts(true)
     local pad = Named("BGWinRateCallouts")
-    Press(pad.switch)
-    Press(pad.slots[4])
+    Press(pad.Block("theirs")[4])
     eq(pad.strip.text, "Not sent here: EFC Tunnelrat (Druid): their roof")
+    Press(pad.Caption("theirs"))
+    Key("SHIFT-F4")
+    eq(pad.strip.text, "Not sent here: FC Bannerman going their roof - escort")
+    eq(#sent, 0)
 end)
 
 test("tried outside, the keys are ours, and given back when the test ends", function()
@@ -1441,7 +1654,7 @@ end)
 test("in Warsong Gulch a test changes nothing: the words are sent, with the names of the match", function()
     ns.TestCallouts(true)
     local pad = Named("BGWinRateCallouts")
-    Press(pad.slots[2])
+    Press(pad.Block("ours")[2])
     eq(#sent, 1)
     eq(sent[1][1], "EFC: our ramp")
     eq(pad.close.shown, false)
@@ -1541,9 +1754,9 @@ end)
 
 test("a click on a place with a key held sends as one without", function()
     local pad = Screen()
-    Press(pad.slots[2], "LeftButton", "ctrl-")
+    Press(pad.Block("ours")[2], "LeftButton", "ctrl-")
     eq(sent[1][1], "EFC: our ramp")
-    Press(pad.slots[2], "RightButton", "shift-")
+    Press(pad.Block("ours")[2], "RightButton", "shift-")
     eq(sent[2][1], "Our FC going our ramp - escort")
 end)
 
@@ -1993,6 +2206,25 @@ test("while the settings show a battleground its keys work, to be tried, and tho
     eq(bound.F3, nil)
 end)
 
+test("the keys of the gulch stand four across on the settings page, in three rows: under its pad there is room for no more", function()
+    local theme, rows = ns.Theme, {}
+    local KeyBox = theme.KeyBox
+    theme.KeyBox = function(parent, width, get, set)
+        rows[#rows + 1] = parent
+        return KeyBox(parent, width, get, set)
+    end
+    local ok, why = pcall(Built)
+    theme.KeyBox = KeyBox
+    if not ok then error(why, 0) end
+    -- The first four in one row, the fifth under the first, and the last in the third row
+    eq(rows[1].point[3], rows[4].point[3])
+    eq(rows[4].point[2] > rows[3].point[2], true)
+    eq(rows[5].point[2], rows[1].point[2])
+    eq(rows[5].point[3] < rows[1].point[3], true)
+    eq(rows[11].point[3], rows[9].point[3])
+    eq(rows[9].point[3] < rows[5].point[3], true)
+end)
+
 test("a key of the basin is set on the settings page", function()
     local theme, boxes = ns.Theme, {}
     local KeyBox = theme.KeyBox
@@ -2356,8 +2588,8 @@ test("the settings page shows the pad of the islands whole: its stage is as high
         local view = page.views[i]
         eq(view.stage.height >= view.sample.height + 10, true)
     end
-    -- Those of the gulch and of the basin are as they were
-    eq(page.views[1].stage.height, 124)
+    -- That of the gulch is as high as its pad needs too, and that of the basin as it was
+    eq(page.views[1].stage.height, 202)
     eq(page.views[2].stage.height, 124)
 end)
 
@@ -2392,6 +2624,11 @@ test("a key of the islands is set on the settings page, and its boxes stand in f
     -- Four boxes and their names in the width of the page
     eq(boxes[27].width, 80)
     eq(boxes[12].width, 130)
+    -- Those of the gulch too: under its pad, which has both bases on it, there is room for three
+    -- rows. Their boxes are narrower: "Switch base" is 74 wide and "Curandeiros" 75, of a
+    -- column's 180 less 16 at either edge
+    eq(boxes[1].width, 68)
+    eq(boxes[11].width, 68)
 end)
 
 print(("%d tests, %d failed"):format(ran, failed))

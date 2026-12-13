@@ -470,6 +470,13 @@ end
 local HOLDS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, LMETA = true, RMETA = true, UNKNOWN = true }
 local MOUSE = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
 
+-- "ALT-CTRL-F" as "A-C-F": where a key has little room
+function T.ShortKey(key)
+    key = key:gsub("ALT%-", "A-"):gsub("CTRL%-", "C-"):gsub("SHIFT%-", "S-")
+    key = key:gsub("BUTTON(%d+)$", "M%1"):gsub("NUMPAD", "N")
+    return key
+end
+
 function T.KeyBox(parent, width, get, set)
     local box = CreateFrame("Button", nil, parent)
     box:SetSize(width, 24)
@@ -478,6 +485,7 @@ function T.KeyBox(parent, width, get, set)
     local border = T.Border(box, C.line)
     local value = T.Text(box, 12, C.text, true, "CENTER")
     value:SetPoint("CENTER")
+    box.value = value
     local listening, over = false, false
     local function Listen(on)
         listening = on
@@ -493,6 +501,9 @@ function T.KeyBox(parent, width, get, set)
     box.Sync = function()
         local key = get()
         value:SetText(listening and L["Press a key"] or key ~= "" and key or "-")
+        -- A key too wide for the box is written in short, as a pad writes it
+        local wide = not listening and key ~= "" and value:GetStringWidth()
+        if type(wide) == "number" and wide > width - 8 then value:SetText(T.ShortKey(key)) end
         value:SetTextColor(unpack(listening and C.gold or key ~= "" and C.text or C.faint))
         border.Color((listening or over) and C.gold or C.line)
     end
