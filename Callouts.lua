@@ -199,7 +199,7 @@ function ns.CalloutBlocked(what)
     -- A fight began under our hands: all of it is set again after
     if InCombatLockdown() then
         boundAs = nil
-        if ns.ArathiBlocked then ns.ArathiBlocked() end
+        for _, kind in ipairs(ns.NodePads or {}) do kind.Blocked() end
         return
     end
     -- Refused outside of one: said once
@@ -350,7 +350,11 @@ end
 -- a time: that of another battleground gives way.
 function ns.TestCallouts(on)
     testing = on and true or false
-    if testing and ns.TestingArathi and ns.TestingArathi() then ns.TestArathi(false) end
+    if testing then
+        for _, kind in ipairs(ns.NodePads or {}) do
+            if kind.Testing() then kind.Test(false) end
+        end
+    end
     ns.UpdateCallouts()
 end
 

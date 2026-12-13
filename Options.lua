@@ -327,7 +327,7 @@ function ns.SyncOptions()
     UpdateButton()
     ns.UpdateTeams()
     if ns.UpdateCallouts then ns.UpdateCallouts() end
-    if ns.UpdateArathi then ns.UpdateArathi() end
+    for _, kind in ipairs(ns.NodePads or {}) do kind.Update() end
     for _, widget in ipairs(widgets) do widget.Sync() end
 end
 

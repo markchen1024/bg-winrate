@@ -1111,19 +1111,20 @@ local function BuildCallouts(page, kit)
     for slot = 1, ns.CALLOUT_SLOTS do
         if slot ~= ns.CALLOUT_SWITCH then table.insert(kinds[1].order, slot) end
     end
-    -- Arathi.lua is a file new in its version: not found until the game starts again
-    if ns.ArathiPad then
-        kinds[2] = {
-            map = "Arathi Basin", caption = L["IN ARATHI BASIN"], Pad = ns.ArathiPad,
-            legend = L["Click a node, or press its key: it stays chosen, and the buttons under it speak of it. Right-click a node, or Shift and its key: enemies come there, and the node chosen stays. Click a box and press a key to set it, right-click to clear."],
-            Name = ns.ArathiName, option = "arathiKey", SetKey = ns.SetArathiKey, columns = 3, box = 130,
-            Try = ns.TryArathi, Test = ns.TestArathi, Testing = ns.TestingArathi,
-            -- A column each: the nodes, those that tell how many come, and the rest
+    -- The battlegrounds of nodes. Nodes.lua is a file new in its version: not found until
+    -- the game starts again
+    for _, pad in ipairs(ns.NodePads or {}) do
+        local kind = {
+            map = pad.map, caption = pad.caption, Pad = pad.Pad, legend = pad.legend,
+            Name = pad.Name, option = pad.option, SetKey = pad.SetKey, columns = pad.slots / 5, box = 130,
+            Try = pad.Try, Test = pad.Test, Testing = pad.Testing,
+            -- A column of five each: the nodes, those that tell how many come, and the rest
             order = {},
         }
         for row = 1, 5 do
-            for column = 0, 2 do table.insert(kinds[2].order, column * 5 + row) end
+            for column = 0, kind.columns - 1 do table.insert(kind.order, column * 5 + row) end
         end
+        kinds[#kinds + 1] = kind
     end
 
     local y = 0

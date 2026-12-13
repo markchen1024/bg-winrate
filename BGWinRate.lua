@@ -68,7 +68,7 @@ local DEFAULTS = {
     calloutKey1 = "", calloutKey2 = "", calloutKey3 = "", calloutKey4 = "", calloutKey5 = "",
     calloutKey6 = "", calloutKey7 = "", calloutKey8 = "", calloutKey9 = "", calloutKey10 = "",
     calloutKey11 = "",         -- the last one goes from one base to the other
-    -- And of each button of Arathi Basin: the five nodes, then the ten that speak of one (see Arathi.lua)
+    -- And of each button of Arathi Basin: the five nodes, then the ten that speak of one (see Nodes.lua)
     arathiKey1 = "", arathiKey2 = "", arathiKey3 = "", arathiKey4 = "", arathiKey5 = "",
     arathiKey6 = "", arathiKey7 = "", arathiKey8 = "", arathiKey9 = "", arathiKey10 = "",
     arathiKey11 = "", arathiKey12 = "", arathiKey13 = "", arathiKey14 = "", arathiKey15 = "",
@@ -879,9 +879,9 @@ local function Init()
     if ns.InitTalents then ns.InitTalents() end
     if ns.InitMarks then ns.InitMarks(db, opt) end
     if ns.InitCallouts then ns.InitCallouts(opt) end
-    if ns.InitArathi then ns.InitArathi(opt) end
-    if not (ns.InitCallouts and ns.InitArathi) then
-        -- Callouts.lua or Arathi.lua came with an update while the game ran, and /reload does not find a new file
+    for _, kind in ipairs(ns.NodePads or {}) do kind.Init(opt) end
+    if not (ns.InitCallouts and ns.NodePads) then
+        -- Callouts.lua or Nodes.lua came with an update while the game ran, and /reload does not find a new file
         Say("this version brought new files: quit the game and start it again for the quick callouts")
     end
     -- The scoreboard, a match's end and teammates tell of healers at any time
@@ -1088,17 +1088,24 @@ SlashCmdList.BGWINRATE = function(msg)
         if not ns.CalloutStatus then return Say("the callouts are not loaded: quit the game and start it again") end
         if msg == "say" then
             ns.CalloutStatus()
-            if ns.ArathiStatus then ns.ArathiStatus() end
+            for _, kind in ipairs(ns.NodePads or {}) do kind.Status() end
             return
         end
         ns.TestCallouts(not ns.TestingCallouts())
         return Say(ns.TestingCallouts() and "the callout pad is on the screen to be tried: nothing is sent. /bgwr say test again takes it off"
             or "the callout pad is off the screen again")
-    elseif msg == "say test ab" then
-        if not ns.TestArathi then return Say("the callouts of Arathi Basin are not loaded: quit the game and start it again") end
-        ns.TestArathi(not ns.TestingArathi())
-        return Say(ns.TestingArathi() and "the callout pad of Arathi Basin is on the screen to be tried: nothing is sent. /bgwr say test ab again takes it off"
-            or "the callout pad of Arathi Basin is off the screen again")
+    elseif msg:match("^say test %a+$") then
+        -- The pad of another battleground, by its word: ab for Arathi Basin
+        local word = msg:match("%a+$")
+        if not ns.NodePads then return Say("the callouts of that battleground are not loaded: quit the game and start it again") end
+        for _, kind in ipairs(ns.NodePads) do
+            if kind.word == word then
+                kind.Test(not kind.Testing())
+                return Say(kind.Testing() and "the callout pad of %s is on the screen to be tried: nothing is sent. /bgwr say test %s again takes it off"
+                    or "the callout pad of %s is off the screen again", kind.map, word)
+            end
+        end
+        return Say("no pad is called %s: /bgwr say test ab is that of Arathi Basin", word)
     elseif msg == "clear" then
         ns.Clear()
         return Say("cleared")
