@@ -812,7 +812,7 @@ end
 
 -- What the pad of another battleground takes from this one
 ns.PadKit = { Fill = Fill, Set = Set, Short = Short, Shifted = Shifted, Colours = Colours, Face = Face, Foot = Foot,
-    Place = Place, WIDTH = WIDTH, EDGE = EDGE, SLASH = SLASH, RIGHT = RIGHT }
+    Place = Place, WIDTH = WIDTH, EDGE = EDGE, SLASH = SLASH, LEFT = LEFT, RIGHT = RIGHT }
 
 function ns.UpdateCallouts()
     if not opt then return end

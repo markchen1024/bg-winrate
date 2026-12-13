@@ -205,7 +205,7 @@ end
 function ns.Say() end
 function ns.UnitKey() return "mark" end
 function ns.InBattleground() return world.instance == "pvp" end
-function ns.MapID(map) return ({ ["Warsong Gulch"] = 489, ["Arathi Basin"] = 529 })[map] end
+function ns.MapID(map) return ({ ["Warsong Gulch"] = 489, ["Arathi Basin"] = 529, ["Darkspear Islands"] = 2997 })[map] end
 function ns.MapName(map) return map end
 function ns.IsEnabled() return world.enabled end
 function ns.Roster() return match.board end
@@ -235,22 +235,25 @@ local function Reset()
     opt.callouts, opt.calloutPad = true, true
     for slot = 1, SLOTS do opt["calloutKey" .. slot] = "" end
     for slot = 1, 15 do opt["arathiKey" .. slot] = "" end
+    for slot = 1, 20 do opt["darkspearKey" .. slot] = "" end
     function ns.TeamLine() return nil end
     ns.TestCallouts(false)
     ns.TryCallouts(false)
     ns.SetCalloutSide("ours")
     ns.UpdateCallouts()
-    ns.Arathi.Test(false)
-    ns.Arathi.Try(false)
-    ns.Arathi.SetNode(nil)
-    ns.Arathi.Update()
+    for _, kind in ipairs(ns.NodePads) do
+        kind.Test(false)
+        kind.Try(false)
+        kind.SetNode(nil)
+        kind.Update()
+    end
 end
 
 opt = {}
 world = { instance = "pvp", map = 489, group = true, combat = false, locked = true, enabled = true }
 match = { board = {}, healers = {} }
 ns.InitCallouts(opt)
-ns.Arathi.Init(opt)
+for _, kind in ipairs(ns.NodePads) do kind.Init(opt) end
 
 -- The pad on the screen, brought up to date
 local function Screen()
@@ -1342,7 +1345,12 @@ test("on the settings page the key of the switch stands first, as the switch doe
     -- And after those of the gulch the fifteen of the basin, the nodes down the first column
     eq(words[12], "ST")
     eq(words[15], "LM")
-    eq(#words, 11 + 15)
+    -- And then the twenty of the islands: a base, the flag cell under it, and so across
+    eq(words[27], "Cove")
+    eq(words[28], "FC Cove")
+    eq(words[29], "Inc")
+    eq(words[31], "Tower")
+    eq(#words, 11 + 15 + 20)
 end)
 
 test("a key given to a second button is taken from the first", function()
@@ -1545,19 +1553,23 @@ end)
 
 local NODES, SAYS = 5, 10      -- the nodes; the six numbers and the four phrases
 
+-- Every pad brought up to date
+local function All()
+    ns.UpdateCallouts()
+    for _, kind in ipairs(ns.NodePads) do kind.Update() end
+end
+
 -- A match of Arathi Basin just begun: its pad on the screen
 local function Basin()
     world.map = 529
-    ns.UpdateCallouts()
-    ns.Arathi.Update()
+    All()
     return Named("BGWinRateArathi")
 end
 
 -- Out of every battleground
 local function Away()
     world.instance, world.map = nil, 0
-    ns.UpdateCallouts()
-    ns.Arathi.Update()
+    All()
 end
 
 test("what is said of a node: that enemies come, how many, and the four phrases", function()
@@ -1938,7 +1950,7 @@ end
 
 test("the settings page shows one battleground at a time: the gulch first, and a chip for each", function()
     local page = Built()
-    eq(#page.chips, 2)
+    eq(#page.chips, 3)
     eq(page.views[1].shown, true)
     eq(page.views[2].shown, false)
     Click(page.chips[2])
@@ -1991,7 +2003,7 @@ test("a key of the basin is set on the settings page", function()
     local ok, why = pcall(Built)
     theme.KeyBox = KeyBox
     if not ok then error(why, 0) end
-    eq(#boxes, 11 + 15)
+    eq(#boxes, 11 + 15 + 20)
     -- The first of the basin: its first node
     boxes[12].set("F7")
     eq(opt.arathiKey1, "F7")
@@ -2015,6 +2027,371 @@ test("after an update that brought Nodes.lua, until the game starts again, the s
     if not ok then error(why, 0) end
     eq(#page.views, 1)
     eq(#page.chips, 0)
+end)
+
+--------------------------------------------------------------------------------------
+-- Darkspear Islands: four bases and the middle, where a flag stands. The nodes are as in
+-- Arathi Basin, and under each is a cell that tells where a flag carrier goes
+--------------------------------------------------------------------------------------
+
+-- A match of Darkspear Islands just begun: its pad on the screen
+local function Islands()
+    world.map = 2997
+    All()
+    return Named("BGWinRateDarkspear")
+end
+
+test("what is said in the islands: of a node as in Arathi Basin, and where a flag carrier goes", function()
+    eq(ns.Darkspear.Text(2, 4), "Inc Tower: 3")
+    eq(ns.Darkspear.Text(1, 1), "Inc Cove")
+    eq(ns.Darkspear.Text(5, 8), "Mid needs help")
+    eq(ns.Darkspear.Text(4, 9), "Ruins taken")
+    eq(ns.Darkspear.FlagText(2, false), "EFC going Tower")
+    eq(ns.Darkspear.FlagText(3, true), "Our FC going Camp - escort")
+    eq(ns.Darkspear.FlagText(5, false), "Flag is up - get it")
+    eq(ns.Darkspear.FlagText(5, true), "Flag is up - get it")
+end)
+
+test("a button of the islands has a name for the settings: a node, a flag cell by its base, a number, a phrase", function()
+    eq(ns.Darkspear.slots, 20)
+    eq(ns.Darkspear.Name(2), "Tower")
+    eq(ns.Darkspear.Name(5), "Mid")
+    eq(ns.Darkspear.Name(7), "FC Tower")
+    eq(ns.Darkspear.Name(10), "Flag up")
+    eq(ns.Darkspear.Name(11), "Inc")
+    eq(ns.Darkspear.Name(14), "3")
+    eq(ns.Darkspear.Name(20), "Attack")
+    -- Arathi Basin has no flag: its buttons are numbered as they were
+    eq(ns.Arathi.slots, 15)
+    eq(ns.Arathi.Name(6), "Inc")
+end)
+
+test("in the islands their own pad is on the screen, and no other; and it is on no other battleground's", function()
+    local gulch, basin = Screen(), Basin()
+    local pad = Islands()
+    eq(pad ~= nil, true)
+    eq(pad.shown, true)
+    eq(gulch.shown, false)
+    eq(basin.shown, false)
+    Basin()
+    eq(pad.shown, false)
+    eq(basin.shown, true)
+end)
+
+test("a node of the islands is chosen as one of the basin is, and a number tells how many come there", function()
+    local pad = Islands()
+    Press(pad.says[4])
+    eq(#sent, 0)
+    eq(pad.strip.text, "Choose a node first")
+    Press(pad.tabs[3])
+    Press(pad.says[4])
+    eq(sent[1][1], "Inc Camp: 3")
+    eq(ns.Darkspear.Node(), 3)
+    eq(ns.Arathi.Node(), nil)
+    Press(pad.tabs[5], "RightButton")
+    eq(sent[2][1], "Inc Mid")
+    eq(ns.Darkspear.Node(), 3)
+end)
+
+test("a click on the flag cell under a base tells that their carrier goes there, and a right click that ours does", function()
+    local pad = Islands()
+    Press(pad.flags[2])
+    eq(#sent, 1)
+    eq(sent[1][1], "EFC going Tower")
+    eq(sent[1][2], "INSTANCE_CHAT")
+    eq(pad.strip.text, "EFC going Tower")
+    Press(pad.flags[3], "RightButton")
+    eq(sent[2][1], "Our FC going Camp - escort")
+    eq(pad.strip.text, "Our FC going Camp - escort")
+end)
+
+test("a flag cell needs no node chosen, and leaves the one chosen as it is", function()
+    local pad = Islands()
+    Press(pad.flags[1])
+    eq(sent[1][1], "EFC going Cove")
+    eq(ns.Darkspear.Node(), nil)
+    Press(pad.tabs[3])
+    Press(pad.flags[2])
+    eq(ns.Darkspear.Node(), 3)
+    Press(pad.says[2])
+    eq(sent[3][1], "Inc Camp: 1")
+end)
+
+test("the cell under the middle tells that the flag is up, by either button of the mouse", function()
+    local pad = Islands()
+    Press(pad.flags[5])
+    Press(pad.flags[5], "RightButton")
+    eq(#sent, 2)
+    eq(sent[1][1], "Flag is up - get it")
+    eq(sent[2][1], "Flag is up - get it")
+end)
+
+test("in a fight a flag cell sends all the same, and nothing is forbidden", function()
+    local pad = Islands()
+    Fight()
+    Press(pad.flags[4])
+    Press(pad.flags[4], "RightButton")
+    eq(#blocked, 0)
+    eq(sent[1][1], "EFC going Ruins")
+    eq(sent[2][1], "Our FC going Ruins - escort")
+end)
+
+test("a click on a flag cell with a key held sends as one without", function()
+    local pad = Islands()
+    Press(pad.flags[2], "LeftButton", "ctrl-")
+    eq(sent[1][1], "EFC going Tower")
+    Press(pad.flags[2], "RightButton", "shift-")
+    eq(sent[2][1], "Our FC going Tower - escort")
+    Press(pad.flags[5], "LeftButton", "alt-")
+    eq(sent[3][1], "Flag is up - get it")
+end)
+
+test("outside the group of the battleground a flag cell sends nothing: the pad shows what would be", function()
+    world.group = false
+    local pad = Islands()
+    Press(pad.flags[2], "RightButton")
+    eq(#sent, 0)
+    eq(pad.strip.text, "Not sent here: Our FC going Tower - escort")
+    Press(pad.flags[5])
+    eq(pad.strip.text, "Not sent here: Flag is up - get it")
+end)
+
+test("a flag cell just pressed is lit for a moment: in their colour for their carrier, in ours for ours", function()
+    world.faction = "Horde"
+    local pad = Islands()
+    Press(pad.flags[2])
+    eq(pad.flags[2].lit.shown, true)
+    eq(Hue(pad.flags[2].lit), BLUE)
+    Press(pad.flags[2], "RightButton")
+    eq(Hue(pad.flags[2].lit), RED)
+    Pass(1)
+    eq(pad.flags[2].lit.shown, false)
+end)
+
+test("a flag cell under a base wears their colour at its left and ours at its right, and the one under the middle none", function()
+    world.faction = "Horde"
+    local pad = Islands()
+    eq(Hue(pad.flags[1].theirs), BLUE)
+    eq(Hue(pad.flags[1].ours), RED)
+    eq(rawget(pad.flags[5], "theirs"), nil)
+    world.faction = "Alliance"
+    ns.Darkspear.Update()
+    eq(Hue(pad.flags[1].theirs), RED)
+    eq(Hue(pad.flags[1].ours), BLUE)
+end)
+
+test("the flag cells stand under the nodes, each under its own, and over the numbers: inside the pad and none on another", function()
+    local pad = ns.Darkspear.Pad(UIParent)
+    eq(pad.width, 380)
+    eq(#pad.tabs, 5)
+    eq(#pad.flags, 5)
+    eq(#pad.says, 10)
+    eq(#pad.slots, 20)
+    local boxes = {}
+    for i, button in ipairs(pad.slots) do
+        local left, top, right, bottom = Lies(button)
+        if left < 0 or top < 0 or right > pad.width or bottom > pad.height then error("button " .. i .. " is not inside the pad", 0) end
+        for j, other in ipairs(boxes) do
+            if left < other[3] and other[1] < right and top < other[4] and other[2] < bottom then
+                error(("buttons %d and %d lie on each other"):format(j, i), 0)
+            end
+        end
+        boxes[i] = { left, top, right, bottom }
+    end
+    for n = 1, 5 do
+        eq(pad.slots[n], pad.tabs[n])
+        eq(pad.slots[5 + n], pad.flags[n])
+        -- Under its node, as wide as it
+        eq(boxes[5 + n][1], boxes[n][1])
+        eq(boxes[5 + n][3], boxes[n][3])
+        eq(boxes[5 + n][2] >= boxes[n][4], true)
+    end
+    eq(pad.slots[11], pad.says[1])
+    eq(boxes[11][2] >= boxes[6][4], true)
+    -- The foot has its room under the phrases
+    eq(pad.height - boxes[20][4] >= 19, true)
+end)
+
+test("the pad of the basin has no flag cells, and is as high as it was", function()
+    local basin, islands = ns.Arathi.Pad(UIParent), ns.Darkspear.Pad(UIParent)
+    eq(basin.height, 114)
+    eq(#basin.slots, 15)
+    eq(#basin.flags, 0)
+    eq(islands.height > basin.height, true)
+    eq(ns.Arathi.height, 114)
+    eq(ns.Darkspear.height, islands.height)
+end)
+
+test("a flag cell is large enough to hit", function()
+    local pad = ns.Darkspear.Pad(UIParent)
+    for n = 1, 5 do
+        eq(pad.flags[n].width >= 44, true)
+        eq(pad.flags[n].height >= 20, true)
+    end
+end)
+
+test("the keys of the islands are bound there only: a flag cell by its key, and with Shift by the right button", function()
+    opt.darkspearKey2, opt.darkspearKey7, opt.darkspearKey10, opt.darkspearKey14 = "F2", "G", "B", "N3"
+    opt.arathiKey3 = "F3"
+    Islands()
+    eq(bound.F2, "BGWinRateDarkspearNode2:LeftButton")
+    eq(bound["SHIFT-F2"], "BGWinRateDarkspearNode2:RightButton")
+    eq(bound.G, "BGWinRateDarkspearFlag2:LeftButton")
+    eq(bound["SHIFT-G"], "BGWinRateDarkspearFlag2:RightButton")
+    eq(bound.B, "BGWinRateDarkspearFlag5:LeftButton")
+    eq(bound["SHIFT-B"], nil)
+    eq(bound.N3, "BGWinRateDarkspearSay4:LeftButton")
+    eq(bound["SHIFT-N3"], nil)
+    eq(bound.F3, nil)
+    Basin()
+    eq(bound.G, nil)
+    eq(bound.F2, nil)
+    eq(bound.F3, "BGWinRateArathiNode3:LeftButton")
+end)
+
+test("the key of a flag cell tells that their carrier goes there, and with Shift that ours does", function()
+    opt.darkspearKey7, opt.darkspearKey10 = "G", "B"
+    Islands()
+    Key("G")
+    eq(sent[1][1], "EFC going Tower")
+    Key("SHIFT-G")
+    eq(sent[2][1], "Our FC going Tower - escort")
+    Key("B")
+    eq(sent[3][1], "Flag is up - get it")
+end)
+
+test("a key given to a flag cell is taken from the button of the islands that had it, and from no other pad", function()
+    opt.darkspearKey2, opt.arathiKey2 = "F2", "F2"
+    ns.Darkspear.SetKey(7, "F2")
+    eq(opt.darkspearKey2, "")
+    eq(opt.darkspearKey7, "F2")
+    eq(opt.arathiKey2, "F2")
+end)
+
+test("the keys of the islands are written on its buttons: the name beside the key, or alone", function()
+    opt.darkspearKey7, opt.darkspearKey14 = "G", "NUMPAD3"
+    local pad = Islands()
+    eq(pad.flags[2].key.text, "G")
+    eq(pad.flags[2].label.text, "FC")
+    eq(pad.flags[2].alone.text, "")
+    eq(pad.flags[1].key.text, "")
+    eq(pad.flags[1].alone.text, "FC")
+    eq(pad.flags[5].alone.text, "Flag up")
+    eq(pad.says[4].key.text, "N3")
+end)
+
+test("the foot of the islands' pad tells to choose a node, and of the flag cells once one is chosen", function()
+    local pad = Islands()
+    eq(pad.strip.text, "Click a node first. Right-click one: enemies come there.")
+    Press(pad.tabs[2])
+    eq(pad.strip.text, "Speaks of Tower. FC: click, theirs goes there. Right-click: ours.")
+    opt.darkspearKey7 = "G"
+    ns.Darkspear.Update()
+    eq(pad.strip.text, "Speaks of Tower. FC key: theirs goes there. With Shift: ours.")
+    -- That of the basin has no flag to tell of
+    local basin = Basin()
+    Press(basin.tabs[3])
+    eq(basin.strip.text, "Speaks of BS. Right-click a node: enemies come there.")
+end)
+
+test("the pad of the islands can be tried outside a battleground: nothing is sent, and one pad is tried at a time", function()
+    Away()
+    ns.Arathi.Test(true)
+    ns.Darkspear.Test(true)
+    eq(ns.Arathi.Testing(), false)
+    eq(Named("BGWinRateArathi").shown, false)
+    local pad = Named("BGWinRateDarkspear")
+    eq(pad.shown, true)
+    Press(pad.flags[2])
+    eq(#sent, 0)
+    eq(pad.strip.text, "Not sent here: EFC going Tower")
+    ns.TestCallouts(true)
+    eq(ns.Darkspear.Testing(), false)
+    eq(pad.shown, false)
+    ns.Darkspear.Test(true)
+    eq(ns.TestingCallouts(), false)
+    ns.Arathi.Test(true)
+    eq(ns.Darkspear.Testing(), false)
+end)
+
+test("the sample of the islands in the settings sends nothing: its flag cells show the words", function()
+    local sample = ns.Darkspear.Pad(UIParent)
+    eq(rawget(sample, "protected"), nil)
+    Click(sample.flags[2])
+    eq(sample.strip.text, "Not sent here: EFC going Tower")
+    Click(sample.flags[2], "RightButton")
+    eq(sample.strip.text, "Not sent here: Our FC going Tower - escort")
+    Click(sample.flags[5])
+    eq(sample.strip.text, "Not sent here: Flag is up - get it")
+    eq(ns.Darkspear.Node(), nil)
+    eq(#sent, 0)
+end)
+
+test("/bgwr say tells of the islands too: what the game sends for a flag cell, by either button", function()
+    local pad = Islands()
+    Press(pad.tabs[3])
+    local lines = {}
+    local say = ns.Say
+    function ns.Say(text, ...) lines[#lines + 1] = text:format(...) end
+    local ok, err = pcall(function()
+        for _, kind in ipairs(ns.NodePads) do kind.Status() end
+    end)
+    ns.Say = say
+    if not ok then error(err, 0) end
+    local all = table.concat(lines, "\n")
+    eq(all:find("in Arathi Basin false", 1, true) ~= nil, true)
+    eq(all:find("in Darkspear Islands true", 1, true) ~= nil, true)
+    eq(all:find("node chosen Camp", 1, true) ~= nil, true)
+    eq(all:find("FC Tower sends: /i EFC going Tower", 1, true) ~= nil, true)
+    eq(all:find("a right click on it: /i Our FC going Tower - escort", 1, true) ~= nil, true)
+end)
+
+test("the settings page shows the pad of the islands whole: its stage is as high as the pad needs", function()
+    local page = Built()
+    Click(page.chips[3])
+    eq(page.views[1].shown, false)
+    eq(page.views[2].shown, false)
+    eq(page.views[3].shown, true)
+    for i = 1, 3 do
+        local view = page.views[i]
+        eq(view.stage.height >= view.sample.height + 10, true)
+    end
+    -- Those of the gulch and of the basin are as they were
+    eq(page.views[1].stage.height, 124)
+    eq(page.views[2].stage.height, 124)
+end)
+
+test("the button of the settings page tries the pad of the islands when they are shown", function()
+    Away()
+    local page = Built()
+    Click(page.chips[3])
+    Click(page.try)
+    eq(ns.Darkspear.Testing(), true)
+    eq(Named("BGWinRateDarkspear").shown, true)
+    Click(page.chips[2])
+    Click(page.try)
+    eq(ns.Arathi.Testing(), true)
+    eq(ns.Darkspear.Testing(), false)
+end)
+
+test("a key of the islands is set on the settings page, and its boxes stand in four columns", function()
+    local theme, boxes = ns.Theme, {}
+    local KeyBox = theme.KeyBox
+    theme.KeyBox = function(parent, width, get, set)
+        boxes[#boxes + 1] = { get = get, set = set, width = width }
+        return KeyBox(parent, width, get, set)
+    end
+    local ok, why = pcall(Built)
+    theme.KeyBox = KeyBox
+    if not ok then error(why, 0) end
+    -- The first of the islands: their first node. The second: the flag cell under it
+    boxes[27].set("F7")
+    eq(opt.darkspearKey1, "F7")
+    boxes[28].set("G")
+    eq(opt.darkspearKey6, "G")
+    -- Four boxes and their names in the width of the page
+    eq(boxes[27].width, 80)
+    eq(boxes[12].width, 130)
 end)
 
 print(("%d tests, %d failed"):format(ran, failed))

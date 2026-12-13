@@ -18,7 +18,14 @@
 --
 -- The keys are set in the settings and are bound while we are in that battleground only.
 --
+-- Where a flag is carried to a node, as in Darkspear Islands, every such node has a cell
+-- under it in the head. A click on it tells that their flag carrier goes there; a right
+-- click, or its key with Shift, that ours does. That is one press, whatever node is
+-- chosen: a carrier seldom goes where we stand guard. The cell under the place the flag
+-- stands at tells that it is up.
+--
 -- /bgwr say test ab   the pad of Arathi Basin on the screen wherever we are, or off it again
+-- /bgwr say test di   that of Darkspear Islands
 
 local _, ns = ...
 local L = ns.L
@@ -32,10 +39,10 @@ local SENTENCES = { L["{node} safe"], L["{node} needs help"], L["{node} taken"],
 local SAYS = #COUNTS + #PHRASES           -- the buttons that speak of the node chosen
 local SAFE = #COUNTS + 1                  -- of them the one that speaks of our team
 
--- From the top: a head with the nodes, of which the one chosen is lit and wears gold; the
--- six that tell how many come, in one row; the four phrases in one row; and a foot that
--- names the node chosen or, for a moment, what was just said. As wide as the team line it
--- stands under.
+-- From the top: a head with the nodes, of which the one chosen is lit and wears gold, and
+-- under each its flag cell where a flag is carried; the six that tell how many come, in
+-- one row; the four phrases in one row; and a foot that names the node chosen or, for a
+-- moment, what was just said. As wide as the team line it stands under.
 local WIDTH, EDGE = K.WIDTH, K.EDGE
 local HEIGHT = 114
 local HEAD = 28                -- the head, and a node in it
@@ -43,6 +50,8 @@ local NODE_WIDTH, NODE_GAP = 72, 1
 local COUNT_TOP, COUNT_WIDTH, COUNT_HEIGHT, COUNT_GAP = 31, 59, 34, 2
 local PHRASE_TOP, PHRASE_WIDTH, PHRASE_HEIGHT, PHRASE_GAP = 68, 88, 24, 4
 local FOOT = 95                -- where the foot begins
+local FLAG_HEIGHT, FLAG_GAP = 20, 2       -- a flag cell, and what parts it from its node
+local FLAG_DROP = FLAG_HEIGHT + 3         -- all under the head stands so much lower for the flag cells
 
 -- Run by the game itself at a click on a node with the left button, or at its key, in a
 -- fight too: the buttons take their words for that node, and the first of them tells which
@@ -61,12 +70,18 @@ ns.NodePads = {}
 -- The pad of one battleground, its keys and all that is asked of them. `spec`: id, which
 -- names its frames; map, as BGWinRate.lua names the battleground; nodes, their names in
 -- the order of the head; option, which with a number names the key of a button in the
--- settings; word, which /bgwr say test takes for it; caption and legend, for the settings
+-- settings; word, which /bgwr say test takes for it; caption and legend, for the settings;
+-- flag, where one is carried: how many of the nodes it is carried to, which are the first
+-- ones; it stands at the others
 local function Kind(spec)
-    local kind = { map = spec.map, option = spec.option, word = spec.word, caption = spec.caption, legend = spec.legend,
-        height = HEIGHT }
+    local kind = { map = spec.map, option = spec.option, word = spec.word, caption = spec.caption, legend = spec.legend }
     local NODES = spec.nodes
-    local SLOTS = #NODES + SAYS               -- a button and a key each: the nodes, then those that speak
+    local BASES = spec.flag or 0              -- the nodes a flag is carried to
+    local FLAGS = spec.flag and #NODES or 0   -- the flag cells: one under each node
+    local DROP = spec.flag and FLAG_DROP or 0
+    -- A button and a key each: the nodes, the flag cells, then those that speak
+    local SLOTS = #NODES + FLAGS + SAYS
+    kind.height = HEIGHT + DROP
     local NAME = "BGWinRate" .. spec.id       -- of the pad on the screen, and the first part of its buttons' names
     kind.slots = SLOTS
 
@@ -81,7 +96,17 @@ local function Kind(spec)
     local boundAs = ""             -- the keys bound now, as one text; nil when not known
 
     function kind.Name(slot)
-        return NODES[slot] or COUNTS[slot - #NODES] or PHRASES[slot - #NODES - #COUNTS]
+        if slot <= #NODES then return NODES[slot] end
+        local n = slot - #NODES
+        if n <= FLAGS then return n <= BASES and L["FC"] .. " " .. NODES[n] or L["Flag up"] end
+        return COUNTS[n - FLAGS] or PHRASES[n - FLAGS - #COUNTS]
+    end
+
+    -- The button of a slot, as the game knows it
+    local function Button(slot)
+        if slot <= #NODES then return NAME .. "Node" .. slot end
+        if slot <= #NODES + FLAGS then return NAME .. "Flag" .. (slot - #NODES) end
+        return NAME .. "Say" .. (slot - #NODES - FLAGS)
     end
 
     local function Key(slot)
@@ -109,7 +134,15 @@ local function Kind(spec)
         return K.Fill(SENTENCES[what - #COUNTS], { node = name })
     end
 
-    -- kind: "their" or "own" for words sent, by the team they speak of; "shown" for words
+    -- Of the flag, by the cell under node `n`: where a carrier goes, theirs or ours (`own`);
+    -- and under the place the flag stands at, that it is up
+    function kind.FlagText(n, own)
+        if n > BASES then return L["Flag is up - get it"] end
+        if own then return K.Fill(L["Our FC going {place} - escort"], { place = NODES[n] }) end
+        return K.Fill(L["EFC going {node}"], { node = NODES[n] })
+    end
+
+    -- how: "their" or "own" for words sent, by the team they speak of; "shown" for words
     -- only shown; "no" for why there are none
     local function Tell(text, how, slot)
         local shown = false
@@ -127,12 +160,17 @@ local function Kind(spec)
         Tell((L["Not sent here: %s"]):format(kind.Text(n, what)), "shown", slot)
     end
 
+    local function ShowFlag(n, own, slot)
+        Tell((L["Not sent here: %s"]):format(kind.FlagText(n, own)), "shown", slot)
+    end
+
     ----------------------------------------------------------------------------------
     -- The words on the buttons of the pad, for the game to send
     ----------------------------------------------------------------------------------
 
-    -- A node says for the right button that enemies come there. Every other button gets its
-    -- words for all the nodes, and of them those of the node chosen are what a click sends.
+    -- A node says for the right button that enemies come there. A flag cell has its words
+    -- for the left button and for the right. Every other button gets its words for all the
+    -- nodes, and of them those of the node chosen are what a click sends.
     local function Bake()
         if not pad or InCombatLockdown() then return end
         local armed = Live() and ns.Call(IsInGroup, LE_PARTY_CATEGORY_INSTANCE or 2) == true
@@ -141,6 +179,14 @@ local function Kind(spec)
         end
         K.Set(pad.says[1], "node", node)
         for n, button in ipairs(pad.tabs) do K.Set(button, K.RIGHT, Line(n, 1)) end
+        for n, button in ipairs(pad.flags) do
+            if n <= BASES then
+                K.Set(button, K.LEFT, armed and K.SLASH .. " " .. kind.FlagText(n, false) or nil)
+                K.Set(button, K.RIGHT, armed and K.SLASH .. " " .. kind.FlagText(n, true) or nil)
+            else
+                K.Set(button, "macrotext", armed and K.SLASH .. " " .. kind.FlagText(n) or nil)
+            end
+        end
         for what, button in ipairs(pad.says) do
             for n = 1, #NODES do K.Set(button, "node" .. n, Line(n, what)) end
             K.Set(button, "macrotext", node and button:GetAttribute("node" .. node) or nil)
@@ -172,8 +218,8 @@ local function Kind(spec)
     ----------------------------------------------------------------------------------
 
     -- Our keys over the game's, while the callouts are of use; the game's own again after.
-    -- A key clicks its button of the pad: with the left button, and for a node with Shift
-    -- held with the right one.
+    -- A key clicks its button of the pad: with the left button, and with Shift held with
+    -- the right one where that says another thing: on a node, and on the flag cell of a base.
     local function Bind()
         local want = {}
         if pad and (Live() or trying or testing) then
@@ -194,10 +240,10 @@ local function Kind(spec)
         for slot = 1, SLOTS do
             local key = Key(slot)
             if key ~= "" then
-                local name = slot <= #NODES and NAME .. "Node" .. slot or NAME .. "Say" .. (slot - #NODES)
+                local name = Button(slot)
                 SetOverrideBindingClick(binder, true, key, name, "LeftButton")
                 -- Not a key the player set for another button
-                local shifted = slot <= #NODES and K.Shifted(key)
+                local shifted = slot <= #NODES + BASES and K.Shifted(key)
                 if shifted and not set[shifted] then SetOverrideBindingClick(binder, true, shifted, name, "RightButton") end
             end
         end
@@ -299,9 +345,77 @@ local function Kind(spec)
         return button
     end
 
+    -- A flag cell, under node `n`. Under a base: where a carrier goes, theirs by the left
+    -- button and ours by the right. Under the place the flag stands at: that it is up.
+    local function FlagButton(parent, n, secure)
+        local base, slot = n <= BASES, #NODES + n
+        local button = CreateFrame("Button", secure and NAME .. "Flag" .. n or nil, parent, secure and "SecureActionButtonTemplate" or nil)
+        button:SetSize(NODE_WIDTH, FLAG_HEIGHT)
+        if secure then
+            button:RegisterForClicks("AnyUp")
+            button:SetAttribute("useOnKeyDown", false)
+            button:SetAttribute("type", "macro")
+        else
+            button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        end
+        -- Smaller than what speaks of the node chosen, and written dim as the nodes are
+        K.Face(button, base and L["FC"] or L["Flag up"], "left", C.cardTop, NODE_WIDTH - 13)
+        for _, text in ipairs({ button.label, button.alone }) do text:SetTextColor(unpack(C.dim)) end
+        if base then
+            -- Along its foot the colours of both teams, as the buttons of the mouse tell of
+            -- them: theirs at the left, ours at the right
+            for _, side in ipairs({ "theirs", "ours" }) do
+                local half = T.Solid(button, C.raised, "ARTWORK")
+                half:SetSize(NODE_WIDTH / 2, 2)
+                half:SetPoint(side == "theirs" and "BOTTOMLEFT" or "BOTTOMRIGHT")
+                button[side] = half
+            end
+        end
+        -- What the game sends for a click on it now, if it sends at all
+        local function Sends(own)
+            local line = secure and button:GetAttribute(base and (own and K.RIGHT or K.LEFT) or "macrotext")
+            return type(line) == "string" and line:sub(#K.SLASH + 2) or nil
+        end
+        button:SetScript("OnEnter", function()
+            button.Over(true)
+            local theirs, ours = K.Colours()
+            GameTooltip:SetOwner(parent, "ANCHOR_BOTTOM", 0, -2)
+            GameTooltip:SetText(kind.Name(slot), 1, 1, 1)
+            GameTooltip:AddLine(L["Click, or the key"], 0.6, 0.6, 0.6)
+            if base then
+                GameTooltip:AddLine(kind.FlagText(n, false), theirs[1], theirs[2], theirs[3])
+                GameTooltip:AddLine(L["Right-click, or Shift and the key"], 0.6, 0.6, 0.6)
+                GameTooltip:AddLine(kind.FlagText(n, true), ours[1], ours[2], ours[3])
+            else
+                GameTooltip:AddLine(kind.FlagText(n), 1, 0.82, 0, true)
+            end
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(KeyLine(slot), 0.6, 0.6, 0.6)
+            GameTooltip:Show()
+        end)
+        button:SetScript("OnLeave", function()
+            button.Over(false)
+            GameTooltip:Hide()
+        end)
+        if secure then
+            -- The click itself is the game's. After it: what was sent, or what would have been.
+            button:SetScript("PostClick", function(_, which, down)
+                if down then return end
+                local own = base and which == "RightButton"
+                local text = Sends(own)
+                if not text then return ShowFlag(n, own, slot) end
+                -- A flag that is up is ours to fetch
+                Tell(text, (own or not base) and "own" or "their", slot)
+            end)
+        else
+            button:SetScript("OnClick", function(_, which) ShowFlag(n, base and which == "RightButton", slot) end)
+        end
+        return button
+    end
+
     -- A button that speaks of the node chosen: how many come, or a phrase
     local function SayButton(parent, what, secure)
-        local count, slot = what <= #COUNTS, #NODES + what
+        local count, slot = what <= #COUNTS, #NODES + FLAGS + what
         local button = CreateFrame("Button", secure and NAME .. "Say" .. what or nil, parent, secure and "SecureActionButtonTemplate" or nil)
         button:SetSize(count and COUNT_WIDTH or PHRASE_WIDTH, count and COUNT_HEIGHT or PHRASE_HEIGHT)
         if secure then
@@ -348,11 +462,12 @@ local function Kind(spec)
     -- A pad of its own each time: the one on the screen, of the game's buttons (`secure`), and
     -- a sample for the settings
     function kind.Pad(parent, name, secure)
-        local new = T.Panel(parent, name, WIDTH, HEIGHT)
-        new.tabs, new.says, new.slots = {}, {}, {}
-        -- The head: a ground of its own from side to side, and the nodes on it
+        local new = T.Panel(parent, name, WIDTH, HEIGHT + DROP)
+        new.tabs, new.flags, new.says, new.slots = {}, {}, {}, {}
+        -- The head: a ground of its own from side to side, and on it the nodes and under
+        -- each its flag cell
         local head = T.Solid(new, C.card, "BACKGROUND", -5)
-        head:SetHeight(HEAD)
+        head:SetHeight(HEAD + DROP)
         head:SetPoint("TOPLEFT", 1, -1)
         head:SetPoint("TOPRIGHT", -1, -1)
         for n = 1, #NODES do
@@ -360,14 +475,19 @@ local function Kind(spec)
             button:SetPoint("TOPLEFT", EDGE + (n - 1) * (NODE_WIDTH + NODE_GAP), -1)
             new.tabs[n], new.slots[n] = button, button
         end
+        for n = 1, FLAGS do
+            local button = FlagButton(new, n, secure)
+            button:SetPoint("TOPLEFT", EDGE + (n - 1) * (NODE_WIDTH + NODE_GAP), -1 - HEAD - FLAG_GAP)
+            new.flags[n], new.slots[#NODES + n] = button, button
+        end
         for what = 1, SAYS do
             local button = SayButton(new, what, secure)
             if what <= #COUNTS then
-                button:SetPoint("TOPLEFT", EDGE + (what - 1) * (COUNT_WIDTH + COUNT_GAP), -COUNT_TOP)
+                button:SetPoint("TOPLEFT", EDGE + (what - 1) * (COUNT_WIDTH + COUNT_GAP), -COUNT_TOP - DROP)
             else
-                button:SetPoint("TOPLEFT", EDGE + (what - #COUNTS - 1) * (PHRASE_WIDTH + PHRASE_GAP), -PHRASE_TOP)
+                button:SetPoint("TOPLEFT", EDGE + (what - #COUNTS - 1) * (PHRASE_WIDTH + PHRASE_GAP), -PHRASE_TOP - DROP)
             end
-            new.says[what], new.slots[#NODES + what] = button, button
+            new.says[what], new.slots[#NODES + FLAGS + what] = button, button
         end
         if secure then
             -- The buttons that speak, for PICK to find; and the first of them tells of the
@@ -382,12 +502,19 @@ local function Kind(spec)
 
         -- The foot: what to do first, then the node the buttons speak of. Of the mouse, until
         -- a node has a key: then of the key
-        local foot = K.Foot(new, FOOT, HEIGHT, function()
+        local foot = K.Foot(new, FOOT + DROP, HEIGHT + DROP, function()
             local keyed = false
             for n = 1, #NODES do keyed = keyed or Key(n) ~= "" end
             if not node then
                 return keyed and L["Press the key of a node first. With Shift: enemies come there."]
                     or L["Click a node first. Right-click one: enemies come there."]
+            end
+            if BASES > 0 then
+                -- With a node chosen: of the flag cells, which no look of theirs explains
+                local flagged = false
+                for n = 1, BASES do flagged = flagged or Key(#NODES + n) ~= "" end
+                return K.Fill(flagged and L["Speaks of {node}. FC key: theirs goes there. With Shift: ours."]
+                    or L["Speaks of {node}. FC: click, theirs goes there. Right-click: ours."], { node = NODES[node] })
             end
             return K.Fill(keyed and L["Speaks of {node}. Shift and the key of a node: enemies come there."]
                 or L["Speaks of {node}. Right-click a node: enemies come there."], { node = NODES[node] })
@@ -410,9 +537,14 @@ local function Kind(spec)
         end
         function new.Sync()
             for slot, button in ipairs(new.slots) do button.Key(K.Short(Key(slot))) end
-            -- Those that tell of enemies who come wear the colour of the other team
-            local theirs = K.Colours()
+            -- Those that tell of enemies who come wear the colour of the other team, and a
+            -- flag cell of a base the colours of both
+            local theirs, ours = K.Colours()
             for what = 1, #COUNTS do new.says[what].Tint(theirs) end
+            for n = 1, BASES do
+                new.flags[n].theirs:SetColorTexture(theirs[1], theirs[2], theirs[3], 1)
+                new.flags[n].ours:SetColorTexture(ours[1], ours[2], ours[3], 1)
+            end
             new.Node()
         end
         new.Sync()
@@ -473,6 +605,10 @@ local function Kind(spec)
         ns.Say("  pad %s; %s sends: %s; a right click on %s sends: %s", pad and "made" or broken and "could not be made" or "not made yet",
             kind.Name(#NODES + 4), tostring(pad and pad.says[4]:GetAttribute("macrotext") or "nothing"),
             NODES[2], tostring(pad and pad.tabs[2]:GetAttribute(K.RIGHT) or "nothing"))
+        if BASES > 0 then
+            ns.Say("  %s sends: %s; a right click on it: %s", kind.Name(#NODES + 2),
+                tostring(pad and pad.flags[2]:GetAttribute(K.LEFT) or "nothing"), tostring(pad and pad.flags[2]:GetAttribute(K.RIGHT) or "nothing"))
+        end
     end
 
     binder:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -507,4 +643,14 @@ ns.Arathi = Kind({
     nodes = { L["ST"], L["LM"], L["BS"], L["GM"], L["Farm"] },
     caption = L["IN ARATHI BASIN"],
     legend = L["Click a node, or press its key: it stays chosen, and the buttons under it speak of it. Right-click a node, or Shift and its key: enemies come there, and the node chosen stays. Click a box and press a key to set it, right-click to clear."],
+})
+
+-- Four bases at the corners of the map, as it is read: Shipwreck Cove and the Abandoned
+-- Tower in the north, Camp and Ruins in the south. The flag stands between them, and is
+-- carried to a base
+ns.Darkspear = Kind({
+    id = "Darkspear", map = "Darkspear Islands", option = "darkspearKey", word = "di",
+    nodes = { L["Cove"], L["Tower"], L["Camp"], L["Ruins"], L["Mid"] }, flag = 4,
+    caption = L["IN DARKSPEAR ISLANDS"],
+    legend = L["Nodes as in Arathi Basin: one is chosen and stays, and a right click on one tells that enemies come there. FC under a base: click, their flag carrier goes there; right-click, or Shift and its key, ours. Click a box and press a key to set it, right-click to clear."],
 })

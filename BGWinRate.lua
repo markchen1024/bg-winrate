@@ -62,7 +62,7 @@ local DEFAULTS = {
     meterReset = true,         -- the game's damage meter is emptied when a battleground begins (see Marks.lua)
     teamMark = false,          -- and get the game's own markers, for everybody
     callouts = true,           -- a key or a click tells the team: in Warsong Gulch where a flag carrier is,
-                               -- in Arathi Basin how many come to a node
+                               -- in Arathi Basin and Darkspear Islands how many come to a node
     calloutPad = true,         -- with its buttons under the team line
     -- The key of each button, as the game writes keys: "" for none (see Callouts.lua)
     calloutKey1 = "", calloutKey2 = "", calloutKey3 = "", calloutKey4 = "", calloutKey5 = "",
@@ -72,6 +72,11 @@ local DEFAULTS = {
     arathiKey1 = "", arathiKey2 = "", arathiKey3 = "", arathiKey4 = "", arathiKey5 = "",
     arathiKey6 = "", arathiKey7 = "", arathiKey8 = "", arathiKey9 = "", arathiKey10 = "",
     arathiKey11 = "", arathiKey12 = "", arathiKey13 = "", arathiKey14 = "", arathiKey15 = "",
+    -- And of Darkspear Islands: the four bases and the middle, the flag cell under each, then the ten
+    darkspearKey1 = "", darkspearKey2 = "", darkspearKey3 = "", darkspearKey4 = "", darkspearKey5 = "",
+    darkspearKey6 = "", darkspearKey7 = "", darkspearKey8 = "", darkspearKey9 = "", darkspearKey10 = "",
+    darkspearKey11 = "", darkspearKey12 = "", darkspearKey13 = "", darkspearKey14 = "", darkspearKey15 = "",
+    darkspearKey16 = "", darkspearKey17 = "", darkspearKey18 = "", darkspearKey19 = "", darkspearKey20 = "",
     minimap = true, angle = 215,
 }
 
@@ -1095,7 +1100,7 @@ SlashCmdList.BGWINRATE = function(msg)
         return Say(ns.TestingCallouts() and "the callout pad is on the screen to be tried: nothing is sent. /bgwr say test again takes it off"
             or "the callout pad is off the screen again")
     elseif msg:match("^say test %a+$") then
-        -- The pad of another battleground, by its word: ab for Arathi Basin
+        -- The pad of another battleground, by its word: ab for Arathi Basin, di for Darkspear Islands
         local word = msg:match("%a+$")
         if not ns.NodePads then return Say("the callouts of that battleground are not loaded: quit the game and start it again") end
         for _, kind in ipairs(ns.NodePads) do
@@ -1105,7 +1110,7 @@ SlashCmdList.BGWINRATE = function(msg)
                     or "the callout pad of %s is off the screen again", kind.map, word)
             end
         end
-        return Say("no pad is called %s: /bgwr say test ab is that of Arathi Basin", word)
+        return Say("no pad is called %s: /bgwr say test ab is that of Arathi Basin, di that of Darkspear Islands", word)
     elseif msg == "clear" then
         ns.Clear()
         return Say("cleared")

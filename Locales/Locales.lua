@@ -203,7 +203,7 @@ local KEYS = {
     "KEYS",
     "ON THE SCREEN",
     "Quick callouts",
-    "The pad and its keys, in Warsong Gulch and Arathi Basin",
+    "The pad and its keys, in each battleground that has one",
     "Show the pad",
     "Under the team line. The keys work without it",
     "Press a key",
@@ -274,6 +274,18 @@ local KEYS = {
     "The buttons speak of this node",
     "IN ARATHI BASIN",
     "Click a node, or press its key: it stays chosen, and the buttons under it speak of it. Right-click a node, or Shift and its key: enemies come there, and the node chosen stays. Click a box and press a key to set it, right-click to clear.",
+    "Cove",
+    "Tower",
+    "Camp",
+    "Ruins",
+    "FC",
+    "Flag up",
+    "EFC going {node}",
+    "Flag is up - get it",
+    "Speaks of {node}. FC: click, theirs goes there. Right-click: ours.",
+    "Speaks of {node}. FC key: theirs goes there. With Shift: ours.",
+    "IN DARKSPEAR ISLANDS",
+    "Nodes as in Arathi Basin: one is chosen and stays, and a right click on one tells that enemies come there. FC under a base: click, their flag carrier goes there; right-click, or Shift and its key, ours. Click a box and press a key to set it, right-click to clear.",
 }
 ns.LOCALE_KEYS = KEYS
 

@@ -1116,11 +1116,14 @@ local function BuildCallouts(page, kit)
     for _, pad in ipairs(ns.NodePads or {}) do
         local kind = {
             map = pad.map, caption = pad.caption, Pad = pad.Pad, legend = pad.legend,
-            Name = pad.Name, option = pad.option, SetKey = pad.SetKey, columns = pad.slots / 5, box = 130,
+            Name = pad.Name, option = pad.option, SetKey = pad.SetKey, columns = pad.slots / 5, height = pad.height,
             Try = pad.Try, Test = pad.Test, Testing = pad.Testing,
-            -- A column of five each: the nodes, those that tell how many come, and the rest
+            -- A column of five each: the nodes, the flag cells where there are any, those
+            -- that tell how many come, and the rest
             order = {},
         }
+        -- Four columns leave a box less room than three: beside the name of a flag cell
+        kind.box = kind.columns > 3 and 80 or 130
         for row = 1, 5 do
             for column = 0, kind.columns - 1 do table.insert(kind.order, column * 5 + row) end
         end
@@ -1134,14 +1137,17 @@ local function BuildCallouts(page, kit)
         view:SetAllPoints(page)
         kind.view, page.views[i] = view, view
         Caption(view, 0, 0, kind.caption)
-        local stage = T.Card(view, 0, -20, kit.width, STAGE)
+        -- As high as the highest pad needs, and no lower than the others
+        local high = math.max(STAGE, (kind.height or 0) + 10)
+        local stage = T.Card(view, 0, -20, kit.width, high)
         T.Gradient(stage, "BACKGROUND", -1, "HORIZONTAL", C.red, 0.16, C.blue, 0.16):SetAllPoints(stage)
         -- The pad as it stands under the team line. Its buttons work here too.
         local sample = kind.Pad(stage)
         sample:SetPoint("CENTER")
         kit.Add(sample)
+        view.stage, view.sample = stage, sample
         local legend = T.Text(view, 12, C.dim)
-        legend:SetPoint("TOPLEFT", 0, -20 - STAGE - 8)
+        legend:SetPoint("TOPLEFT", 0, -20 - high - 8)
         legend:SetWidth(kit.width)
         legend:SetJustifyH("LEFT")
         legend:SetText(kind.legend)
@@ -1160,8 +1166,8 @@ local function BuildCallouts(page, kit)
                 return row
             end
         end
-        -- The page is full to its foot: 474 high, and the longer of the two ends there
-        y = math.min(y, Grid(view, kit, -20 - STAGE - 8 - LEGEND - 12, L["KEYS"], KEYH, cells, kind.columns))
+        -- The page is full to its foot: 474 high, and the longest of them ends there
+        y = math.min(y, Grid(view, kit, -20 - high - 8 - LEGEND - 12, L["KEYS"], KEYH, cells, kind.columns))
     end
 
     -- On the stage, beside the pad. At its left: which battleground. At its right: the pad
@@ -1190,8 +1196,10 @@ local function BuildCallouts(page, kit)
     try:SetFrameLevel(page:GetFrameLevel() + 10)
     page.try = try
     if #kinds > 1 then
+        -- One under the other, 26 high and 6 apart, in the middle of the stage's height
+        local first = (STAGE - (#kinds * 32 - 6)) / 2
         for i, kind in ipairs(kinds) do
-            local chip = TextChip(page, 10, -20 - (STAGE - 58) / 2 - (i - 1) * 32, ns.MapName(kind.map),
+            local chip = TextChip(page, 10, -20 - first - (i - 1) * 32, ns.MapName(kind.map),
                 function() return chosen == i end, function() Choose(i) end)
             chip:SetFrameLevel(page:GetFrameLevel() + 10)
             chips[i] = chip
@@ -1202,7 +1210,7 @@ local function BuildCallouts(page, kit)
     kit.Live({ Sync = Label })
 
     Grid(page, kit, y, L["ON THE SCREEN"], ROWH, {
-        Option(kit, "callouts", L["Quick callouts"], L["The pad and its keys, in Warsong Gulch and Arathi Basin"]),
+        Option(kit, "callouts", L["Quick callouts"], L["The pad and its keys, in each battleground that has one"]),
         Option(kit, "calloutPad", L["Show the pad"], L["Under the team line. The keys work without it"]),
     })
     page:SetScript("OnShow", function()

@@ -60,9 +60,11 @@ Each button can have a key, set on the Callouts page of the window: the key for 
 
 In Arathi Basin the pad is another. In its head stand the five nodes: `ST`, `LM`, `BS`, `GM`, `Farm`. A click on one chooses it, and it stays chosen, lit and with gold along its foot: the buttons under the head speak of it. Six tell that enemies come there, the first without a number and the others with one: `Inc BS`, `Inc BS: 3`, `Inc BS: 5+`. Four say a phrase: `BS safe`, `BS needs help`, `BS taken`, `Attack BS`. So who guards a node chooses it once and then tells of it with one press each time. A right click on a node tells at once that enemies come there, and leaves the node chosen as it is: for what you see on the way. A match begins with no node chosen, and until one is the buttons send nothing: a word about the wrong node is worse than none. Each of the fifteen buttons can have a key, set on the Callouts page under `Arathi Basin`: the key of a node chooses it, the same key with Shift tells that enemies come there. These keys are taken only while you are in Arathi Basin.
 
+In Darkspear Islands the pad is that of Arathi Basin with one row more. Its head has the four bases and the middle, where the flag stands: `Cove`, `Tower`, `Camp`, `Ruins`, `Mid`. Under each base is a small cell, `FC`. A click on it tells that the enemy flag carrier goes to that base (`EFC going Tower`), a right click that ours does (`Our FC going Camp - escort`): one press, whatever node is chosen, and that node stays chosen. The cell under `Mid` tells that the flag is up. All else is as in Arathi Basin. Each of the twenty buttons can have a key; the key of a flag cell tells of their carrier, the same key with Shift of ours.
+
 From the start of a match to its end the game takes no chat message from an addon. So the buttons of the pad are of the game's own kind, each running a macro that writes the words to the battleground, as a macro of yours would. For the same reason the pad is not moved, shown or hidden during a fight: a change of its setting, or the team line dragged elsewhere, shows on it when the fight is over.
 
-To try a pad without a match, the button beside its picture on the Callouts page, or `/bgwr say test` (`/bgwr say test ab` for that of Arathi Basin), puts it on the screen wherever you are, with its keys and with the names of a sample match. Nothing is sent then: the pad shows what would be said. The test ends by the same button, by the one beside the pad, or at the next loading screen.
+To try a pad without a match, the button beside its picture on the Callouts page, or `/bgwr say test` (`/bgwr say test ab` for that of Arathi Basin, `/bgwr say test di` for that of Darkspear Islands), puts it on the screen wherever you are, with its keys and with the names of a sample match. Nothing is sent then: the pad shows what would be said. The test ends by the same button, by the one beside the pad, or at the next loading screen.
 
 **Players met.** Games played with and against a player, in chat once when a match starts and in the tooltip.
 
@@ -95,6 +97,7 @@ The matches you played, with the win rate and the healers of both teams, and how
 | `/bgwr say` | what the callouts find: the keys set, what the game sends for a button, who carries |
 | `/bgwr say test` | the callout pad on the screen wherever you are, to try it; again to take it off |
 | `/bgwr say test ab` | the same for the pad of Arathi Basin |
+| `/bgwr say test di` | the same for the pad of Darkspear Islands |
 | `/bgwr plates` | friendly nameplates on, or back to how they were |
 | `/bgwr clear` | clear the stored win rates |
 
