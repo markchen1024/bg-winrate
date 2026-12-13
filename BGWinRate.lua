@@ -61,6 +61,7 @@ local DEFAULTS = {
     shareMarks = true,         -- healers known are told to teammates with this addon
     meterReset = true,         -- the game's damage meter is emptied when a battleground begins (see Marks.lua)
     teamMark = false,          -- and get the game's own markers, for everybody
+    repLine = true,            -- after a game the chat tells what it gave in reputation (see Reputation.lua)
     callouts = true,           -- a key or a click tells the team: in Warsong Gulch where a flag carrier is,
                                -- in Arathi Basin and Darkspear Islands how many come to a node
     calloutPad = true,         -- with its buttons under the team line
@@ -881,13 +882,14 @@ local function Init()
     C_Timer.NewTicker(0.25, Ask)
     C_Timer.NewTicker(1, Scan)
     if ns.InitMatch then ns.InitMatch(db, opt) end
+    if ns.InitReputation then ns.InitReputation(opt) end
     if ns.InitTalents then ns.InitTalents() end
     if ns.InitMarks then ns.InitMarks(db, opt) end
     if ns.InitCallouts then ns.InitCallouts(opt) end
     for _, kind in ipairs(ns.NodePads or {}) do kind.Init(opt) end
-    if not (ns.InitCallouts and ns.NodePads) then
-        -- Callouts.lua or Nodes.lua came with an update while the game ran, and /reload does not find a new file
-        Say("this version brought new files: quit the game and start it again for the quick callouts")
+    if not (ns.InitCallouts and ns.NodePads and ns.InitReputation) then
+        -- A file that came with an update while the game ran: /reload does not find a new file
+        Say("this version brought new files: quit the game and start it again for the quick callouts and the reputation")
     end
     -- The scoreboard, a match's end and teammates tell of healers at any time
     C_Timer.NewTicker(1, function() for _, info in pairs(visible) do Mark(info) end end)
@@ -1111,6 +1113,9 @@ SlashCmdList.BGWINRATE = function(msg)
             end
         end
         return Say("no pad is called %s: /bgwr say test ab is that of Arathi Basin, di that of Darkspear Islands", word)
+    elseif msg == "rep" then
+        if not ns.RepTell then return Say("the reputation is not loaded: quit the game and start it again") end
+        return ns.RepTell()
     elseif msg == "clear" then
         ns.Clear()
         return Say("cleared")

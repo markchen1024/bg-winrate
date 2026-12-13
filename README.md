@@ -68,6 +68,8 @@ To try a pad without a match, the button beside its picture on the Callouts page
 
 **Players met.** Games played with and against a player, in chat once when a match starts and in the tooltip.
 
+**Reputation.** After a game, a line in the chat tells what it gave with the battleground's faction and how many more games it is to Exalted: `Darkspear Raiders: +99 this game. Neutral 1,468 of 3,000. 40,532 more to Exalted: about 489 games. A win gives 99, a loss 61.` What a game gives is listed nowhere, so the addon measures it: your reputation when you enter a battleground and when you leave it, of every game played to its end. A lost game gives some too, so the games are counted as you win and lose them, not by wins alone. Reputation from quests and Marks of Honor comes outside a game and is not counted: with it, fewer games are needed. The Reputation page of the window has all four battlegrounds, and the switch for the line.
+
 ## The window
 
 `/bgwr options`, or a click on the minimap button.
@@ -98,6 +100,7 @@ The matches you played, with the win rate and the healers of both teams, and how
 | `/bgwr say test` | the callout pad on the screen wherever you are, to try it; again to take it off |
 | `/bgwr say test ab` | the same for the pad of Arathi Basin |
 | `/bgwr say test di` | the same for the pad of Darkspear Islands |
+| `/bgwr rep` | your reputation with the faction of each battleground, and the games left to Exalted |
 | `/bgwr plates` | friendly nameplates on, or back to how they were |
 | `/bgwr clear` | clear the stored win rates |
 

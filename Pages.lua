@@ -276,6 +276,85 @@ local function BuildOverview(page, kit)
 end
 
 --------------------------------------------------------------------------------------
+-- Reputation
+--------------------------------------------------------------------------------------
+
+-- A row for each battleground: its faction, the standing over a bar that fills to Exalted,
+-- what a game gives under it, and at the right the games left
+local function BuildReputation(page, kit)
+    local COUNT, HIGH = 4, 72
+    local LEFT, LENGTH = 214, 320
+    Caption(page, 0, 0, L["REPUTATION IN THE BATTLEGROUNDS"])
+    local card = T.Card(page, 0, -20, kit.width, COUNT * HIGH)
+    local rows = {}
+    for i = 1, COUNT do
+        local row = CreateFrame("Frame", nil, card)
+        row:SetSize(kit.width, HIGH)
+        row:SetPoint("TOPLEFT", 0, -(i - 1) * HIGH)
+        if i % 2 == 0 then T.Stripe(row) end
+        row.place = T.Text(row, 14, C.text, true)
+        row.place:SetPoint("TOPLEFT", 16, -17)
+        row.name = T.Text(row, 12, C.dim)
+        row.name:SetPoint("TOPLEFT", 16, -40)
+        row.standing = T.Text(row, 13)
+        row.standing:SetPoint("TOPLEFT", LEFT, -14)
+        T.Groove(row, LENGTH, 6):SetPoint("TOPLEFT", LEFT, -36)
+        row.bar = T.Solid(row, C.gold, "ARTWORK")
+        row.bar:SetHeight(6)
+        row.bar:SetPoint("TOPLEFT", LEFT, -36)
+        row.gives = T.Text(row, 11, C.dim)
+        row.gives:SetPoint("TOPLEFT", LEFT, -49)
+        row.left = T.Text(row, 24, C.gold, true, "RIGHT")
+        row.left:SetPoint("TOPRIGHT", -18, -12)
+        row.under = T.Text(row, 11, C.dim, false, "RIGHT")
+        row.under:SetPoint("TOPRIGHT", -18, -45)
+        rows[i] = row
+    end
+    kit.Live({ Sync = function()
+        local list = ns.Reputations()
+        for i, row in ipairs(rows) do
+            local info = list[i]
+            row:SetShown(info ~= nil)
+            if info then
+                row.place:SetText(info.place)
+                row.name:SetText(info.name or "")
+                local share, standing, gives, left, under = 0, "", "", "", ""
+                if not info.value then
+                    standing = (L["%s: the game does not tell the reputation."]):format(info.place)
+                elseif info.exalted then
+                    share, standing = 1, ns.RepStanding(info)
+                else
+                    share = math.max(0, info.value) / (info.value + info.need)
+                    standing = ns.RepStanding(info) .. " " .. ns.RepMissing(info)
+                    if info.games then
+                        gives = (ns.RepGives(info) or "") .. " " .. (L["%d games measured"]):format(info.games)
+                    end
+                    left = info.left and tostring(info.left) or "?"
+                    under = info.left and L["games to Exalted"] or L["not measured yet"]
+                end
+                row.standing:SetText(standing)
+                row.gives:SetText(gives)
+                row.left:SetText(left)
+                row.under:SetText(under)
+                row.bar:SetWidth(math.max(1, LENGTH * math.min(1, share)))
+            end
+        end
+    end })
+
+    local y = -20 - COUNT * HIGH - 10
+    local legend = T.Text(page, 12, C.dim)
+    legend:SetPoint("TOPLEFT", 0, y)
+    legend:SetWidth(kit.width)
+    legend:SetJustifyH("LEFT")
+    legend:SetText(L["What a game gives is listed nowhere, so it is measured: your reputation when you enter a battleground and when you leave it, of every game played to its end. A lost game gives some too, so the games are counted as you win and lose them. Reputation from quests and Marks of Honor is not counted: with it, fewer games are needed."])
+
+    local switch = T.Card(page, 0, y - 58, kit.width, 54)
+    local toggle = Option(kit, "repLine", L["Tell after each game"], L["A line in the chat: what the game gave, and how many games are left"])(switch, kit.width, 54)
+    toggle:SetPoint("TOPLEFT", 0, 0)
+    kit.Add(toggle)
+end
+
+--------------------------------------------------------------------------------------
 -- Players
 --------------------------------------------------------------------------------------
 
@@ -1265,6 +1344,7 @@ for _, p in ipairs({
     { L["INSIGHT"], L["Overview"], "IconOverview", L["Overview"], L["What the addon knows, and how you are doing."], BuildOverview },
     { L["INSIGHT"], L["Players"], "IconPlayers", L["Players"], L["Everybody the game has answered about."], BuildPlayers },
     { L["INSIGHT"], L["Matches"], "IconHistory", L["Matches"], L["The battlegrounds you played, and how they ended."], BuildMatches },
+    { L["INSIGHT"], L["Reputation"], "IconRep", L["Reputation"], L["What a game gives with its faction, and how many games are left to Exalted."], BuildReputation },
     { L["SETTINGS"], L["Visibility"], "IconEye", L["Visibility"], L["Where win rates are shown, and whose."], BuildVisibility },
     { L["SETTINGS"], L["Nameplate"], "IconPlate", L["Nameplate"], L["What stands beside the name, and where exactly."], BuildNameplate },
     { L["SETTINGS"], L["Colours"], "IconColours", L["Colours"], L["Which win rates are good, set against real players."], BuildColours },
@@ -1274,8 +1354,8 @@ for _, p in ipairs({
     { L["SETTINGS"], L["Data"], "IconData", L["Data"], L["What is stored on this computer."], BuildData },
 }) do
     -- A file new in this version is not found until the game starts again: after an
-    -- update while it runs there are no callouts yet, and no page for them
-    if p[6] ~= BuildCallouts or ns.CalloutPad then
+    -- update while it runs there are no callouts yet nor reputation, and no page for them
+    if (p[6] ~= BuildCallouts or ns.CalloutPad) and (p[6] ~= BuildReputation or ns.Reputations) then
         Pages[#Pages + 1] = { group = p[1], name = p[2], icon = p[3], title = p[4], about = p[5], Build = p[6] }
     end
 end

@@ -854,15 +854,21 @@ end
 function ns.EnterWorld(same)
     ownKey = ns.UnitKey("player")
     roster, ownSide = {}, nil
-    if not InBattleground() then
+    -- The match we were in is behind us: what it gave in reputation is known now
+    local function Left()
+        if db.match and ns.RepEnd then ns.RepEnd(db.match) end
         db.match = nil
+    end
+    if not InBattleground() then
+        Left()
     else
         local map = ns.Plain((select(8, GetInstanceInfo())))
         if not (same and db.match and db.match.map == map) then
-            db.match = nil
+            Left()
             if not MatchOver() then
                 db.matches = (db.matches or 0) + 1
                 db.match = { id = db.matches, map = map, at = time() }
+                if ns.RepBegin then ns.RepBegin(db.match) end
             end
         end
     end

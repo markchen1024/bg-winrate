@@ -30,6 +30,7 @@ BGWinRate.lua
 Talents.lua
 Theme.lua
 Match.lua
+Reputation.lua
 Marks.lua
 Callouts.lua
 Nodes.lua
