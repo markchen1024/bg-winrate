@@ -868,6 +868,7 @@ local function Init()
     if db.enabled == nil then db.enabled = true end
     db.players = db.players or {}
     db.diag = db.diag or {}
+    db.texts = db.texts or {}
     db.options = db.options or {}
     opt = db.options
     -- Before 0.7 there was a switch between one shape and plain text
@@ -894,6 +895,8 @@ local function Init()
     -- The scoreboard, a match's end and teammates tell of healers at any time
     C_Timer.NewTicker(1, function() for _, info in pairs(visible) do Mark(info) end end)
     if ns.InitOptions then ns.InitOptions(opt) end
+    -- What is found of texts the game draws as nothing is kept, to be read
+    if ns.Theme and ns.Theme.KeepTexts then ns.Theme.KeepTexts(db.texts) end
 end
 
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "NAME_PLATE_UNIT_ADDED", "UPDATE_MOUSEOVER_UNIT",
@@ -1116,6 +1119,9 @@ SlashCmdList.BGWINRATE = function(msg)
     elseif msg == "rep" then
         if not ns.RepTell then return Say("the reputation is not loaded: quit the game and start it again") end
         return ns.RepTell()
+    elseif msg == "texts" or msg:match("^texts %a+$") then
+        if not (ns.Theme and ns.Theme.TellTexts) then return Say("the look is not loaded") end
+        return ns.Theme.TellTexts(msg:match("^texts (%a+)$"))
     elseif msg == "clear" then
         ns.Clear()
         return Say("cleared")

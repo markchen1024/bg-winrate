@@ -323,5 +323,14 @@ test("the order: win rates, no games, waiting, no answer, not nearby", function(
     eq(table.concat(Names(1), " "), "Ivy Anna Cora Erik Bert")
 end)
 
+test("/bgwr texts writes down what it finds where the addon keeps what it knows", function()
+    Start({})
+    strtrim = strtrim or function(text) return (text:gsub("^%s+", ""):gsub("%s+$", "")) end
+    eq(BGWinRateDB.texts.dump, nil)
+    SlashCmdList.BGWINRATE("texts")
+    eq(type(BGWinRateDB.texts.dump), "table")
+    eq(BGWinRateDB.texts.dumpAt, time())
+end)
+
 say(("%d tests, %d failed"):format(ran, failed))
 if failed > 0 then os.exit(1) end

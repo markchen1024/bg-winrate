@@ -14,6 +14,7 @@
 - The pad can be tried without a match: a button on the Callouts page, or `/bgwr say test`, puts it on the screen wherever you are, with its keys and the names of a sample match. Nothing is sent then
 - The callouts speak English, 简体中文 and 繁體中文; the other languages get the English words for now
 - `/bgwr say` tells what the callouts find: the keys set, what the game sends for a button, who carries
+- A text of the settings or of a pad that the game draws as nothing, though its font has the letters, is looked for while the settings are open and laid out anew; what is found is written down, and `/bgwr texts` tells how many there are, so that the cause can be found
 - The list of a team says why a player has no win rate, where it had `...` and `-`: no games, waiting (near, and in the queue), no answer (the game was asked and did not answer), not nearby (the game answers only about players whose nameplate is on your screen), or off in settings. Those players stand in that order under the rest
 
 ## 0.11.0

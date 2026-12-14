@@ -1702,6 +1702,31 @@ test("without the callouts' file the settings are brought up to date all the sam
     bare.SyncOptions()
 end)
 
+test("the texts are looked at when the settings open, and every second while they are open", function()
+    local bare = WithoutCallouts()
+    local looked = {}
+    function bare.Theme.CheckTexts(where) looked[#looked + 1] = where end
+    tinsert, UISpecialFrames = table.insert, {}
+    -- One page with nothing on it: the pages need the whole addon
+    bare.Pages = { { group = "A", name = "Page", icon = "Icon", title = "Page", about = "", Build = function() end } }
+    bare.InitOptions({ minimap = false })
+    local first = #frames + 1
+    bare.ToggleOptions()
+    eq(#looked, 0)
+    Pass(0.2)
+    eq(table.concat(looked, " "), "open")
+    local window
+    for i = first, #frames do
+        if frames[i].name == "BGWinRateOptionsWindow" then window = frames[i] end
+    end
+    window.scripts.OnUpdate(window, 0.6)
+    eq(#looked, 1)
+    window.scripts.OnUpdate(window, 0.6)
+    eq(table.concat(looked, " "), "open window")
+    window.scripts.OnUpdate(window, 1.1)
+    eq(table.concat(looked, " "), "open window window")
+end)
+
 --------------------------------------------------------------------------------------
 -- The pad is made of the game's own buttons: when the game lets it be
 --------------------------------------------------------------------------------------

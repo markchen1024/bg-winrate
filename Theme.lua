@@ -39,6 +39,10 @@ local C = T.color
 --------------------------------------------------------------------------------------
 
 local texts = {}
+local began = GetTime and GetTime() or 0
+local kept                     -- where what was found of the texts is kept, from one session to the next
+local LAST = 40                -- so many notes of them
+local TRIES = 3                -- so often one text is laid out anew
 
 function T.Font(text, size, strong)
     -- Our font has Latin letters only
@@ -53,19 +57,161 @@ function T.Text(parent, size, color, strong, justify)
     T.Font(text, size, strong)
     text:SetTextColor(unpack(color or C.text))
     text:SetJustifyH(justify or "LEFT")
-    texts[#texts + 1] = { text = text, size = size }
+    -- The width it is given is remembered: the game does not tell a width that was given
+    -- from the width of what is written
+    local entry = { text = text, size = size, SetWidth = text.SetWidth }
+    function text:SetWidth(width)
+        entry.room = width
+        return entry.SetWidth(self, width)
+    end
+    texts[#texts + 1] = entry
     return text
 end
 
--- A text the client could not draw in our font is shown in the game's own
-function T.CheckTexts()
+function T.KeepTexts(store)
+    kept = store
+end
+
+local function Tenth(value)
+    return type(value) == "number" and math.floor(value * 10 + 0.5) / 10 or nil
+end
+
+-- What the game tells of a text: how it begins, its font, and how it is measured. wide: as
+-- it is drawn; full: as it would be with all the room; room: the width it was given.
+local function Measured(entry)
+    local text = entry.text
+    local words = ns.Call(text.GetText, text)
+    local ok, file, size = pcall(text.GetFont, text)
+    return {
+        text = type(words) == "string" and words:sub(1, 40) or "?",
+        font = ok and type(file) == "string" and file:match("[^\\/]+$") or "?",
+        size = ok and Tenth(size) or nil,
+        wide = Tenth(ns.Call(text.GetStringWidth, text)),
+        full = Tenth(ns.Call(text.GetUnboundedStringWidth, text)),
+        room = Tenth(entry.room),
+        high = Tenth(ns.Call(text.GetStringHeight, text)),
+        lines = ns.Call(text.GetNumLines, text),
+        cut = ns.Call(text.IsTruncated, text) and true or nil,
+    }
+end
+
+local function Drawn(text)
+    local width = ns.Call(text.GetStringWidth, text)
+    return type(width) == "number" and width >= 1
+end
+
+-- Three ways to have the game lay a text out anew. Each tells whether it could be tried.
+local ANEW = {
+    text = function(entry, words)
+        entry.text:SetText("")
+        entry.text:SetText(words)
+        return true
+    end,
+    width = function(entry)
+        if not entry.room then return false end
+        entry.SetWidth(entry.text, entry.room + 1)
+        entry.SetWidth(entry.text, entry.room)
+        return true
+    end,
+    font = function(entry)
+        local text = entry.text
+        local ok, file, size, flags = pcall(text.GetFont, text)
+        if not ok or type(file) ~= "string" or type(size) ~= "number" then return false end
+        text:SetFont(file, size + 1, flags or "")
+        text:SetFont(file, size, flags or "")
+        return true
+    end,
+}
+local ORDER = { "text", "width", "font" }
+
+local function Note(note, where)
+    if not kept then return end
+    note.at, note.up, note.where = time(), math.floor((GetTime and GetTime() or 0) - began), where
+    kept.log = kept.log or {}
+    kept.count = (kept.count or 0) + 1
+    table.insert(kept.log, note)
+    while #kept.log > LAST do table.remove(kept.log, 1) end
+end
+
+local function InGameFont(text)
+    local ok, file = pcall(text.GetFont, text)
+    return ok and file == STANDARD_TEXT_FONT
+end
+
+-- A text the client could not draw in our font is shown in the game's own. And a text on
+-- the screen of which nothing is drawn, though its font has the letters, is laid out anew:
+-- written again, given its width again, given its font again, until one of them brings it
+-- back, and at last written in the game's own font. Which of them brought it back, or that
+-- none did, is written down with how the game measured the text, for the cause to be found.
+-- `where`: what had the texts looked at. Returns how many texts are on the screen, how many
+-- of them were drawn as nothing, and how many were put right.
+function T.CheckTexts(where)
+    local seen, blank, cured = 0, 0, 0
     for _, entry in ipairs(texts) do
-        local shown = ns.Call(entry.text.GetText, entry.text)
-        local width = ns.Call(entry.text.GetStringWidth, entry.text)
-        if type(shown) == "string" and shown ~= "" and type(width) == "number" and width < 1 then
-            entry.text:SetFont(STANDARD_TEXT_FONT, entry.size, "")
+        local text = entry.text
+        local words = ns.Call(text.GetText, text)
+        if type(words) == "string" and words ~= "" then
+            local visible = ns.Call(text.IsVisible, text) and true or false
+            if visible then seen = seen + 1 end
+            local width = ns.Call(text.GetStringWidth, text)
+            if type(width) == "number" and width < 1 then
+                local full = ns.Call(text.GetUnboundedStringWidth, text)
+                if type(full) ~= "number" or full < 1 then
+                    -- Our font has not the letters
+                    if not InGameFont(text) then text:SetFont(STANDARD_TEXT_FONT, entry.size, "") end
+                elseif visible then
+                    blank = blank + 1
+                    if (entry.tries or 0) < TRIES then
+                        entry.tries = (entry.tries or 0) + 1
+                        local note = Measured(entry)
+                        note.cure = "none"
+                        for _, way in ipairs(ORDER) do
+                            if ANEW[way](entry, words) and Drawn(text) then
+                                note.cure = way
+                                break
+                            end
+                        end
+                        if note.cure == "none" then
+                            text:SetFont(STANDARD_TEXT_FONT, entry.size, "")
+                            if Drawn(text) then note.cure = "game" end
+                        end
+                        if note.cure ~= "none" then cured = cured + 1 end
+                        Note(note, where)
+                    end
+                end
+            end
         end
     end
+    return seen, blank, cured
+end
+
+local WAY = { again = "text", width = "width", font = "font" }
+local SAID = { again = "written again", width = "given its width again", font = "given its font again" }
+
+-- /bgwr texts: how many texts are on the screen and how many of them the game draws as
+-- nothing, and all of them written down as the game measures them. With a word, every text
+-- on the screen is laid out anew in that one way, to see which brings a text back.
+function T.TellTexts(word)
+    local function OnScreen(entry)
+        local words = ns.Call(entry.text.GetText, entry.text)
+        if type(words) == "string" and words ~= "" and ns.Call(entry.text.IsVisible, entry.text) then return words end
+    end
+    if WAY[word] then
+        local count = 0
+        for _, entry in ipairs(texts) do
+            local words = OnScreen(entry)
+            if words and ANEW[WAY[word]](entry, words) then count = count + 1 end
+        end
+        return ns.Say("texts: %d on the screen " .. SAID[word], count)
+    end
+    local seen, blank, cured = T.CheckTexts("asked")
+    if kept then
+        kept.dump, kept.dumpAt = {}, time()
+        for _, entry in ipairs(texts) do
+            if #kept.dump < 400 and OnScreen(entry) then kept.dump[#kept.dump + 1] = Measured(entry) end
+        end
+    end
+    ns.Say("texts: %d on the screen, %d drawn as nothing, %d of them put right. Written down: /reload, and they can be read", seen, blank, cured)
 end
 
 function T.Solid(parent, color, layer, sub, alpha)

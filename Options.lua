@@ -316,6 +316,8 @@ local function BuildWindow()
         if since < 1 then return end
         since = 0
         for _, widget in ipairs(live) do widget.Sync() end
+        -- A page turned to, a pad chosen: a text may come to the screen at any time
+        T.CheckTexts("window")
     end)
 end
 
@@ -337,7 +339,7 @@ function ns.ToggleOptions()
     if not window:IsShown() then return end
     ns.SyncOptions()
     -- Once everything has been drawn
-    C_Timer.After(0.1, T.CheckTexts)
+    C_Timer.After(0.1, function() T.CheckTexts("open") end)
 end
 
 function ns.InitOptions(options)
