@@ -43,6 +43,8 @@ local began = GetTime and GetTime() or 0
 local kept                     -- where what was found of the texts is kept, from one session to the next
 local LAST = 40                -- so many notes of them
 local TRIES = 3                -- so often one text is laid out anew
+local LOOKS = 3                -- at so many looks on end a text must be odd, to be written down
+local APART = 3                -- seconds from one try of /bgwr texts to the next
 
 function T.Font(text, size, strong)
     -- Our font has Latin letters only
@@ -76,13 +78,52 @@ local function Tenth(value)
     return type(value) == "number" and math.floor(value * 10 + 0.5) / 10 or nil
 end
 
+local function Secret(value)
+    return issecretvalue ~= nil and issecretvalue(value) == true
+end
+
+-- How much of a text is let through: by the text itself, by its colour, and by its frame
+-- with all that frame stands in. 1 is all of it, 0 none; nil where the game does not tell.
+local function Seen(text)
+    local own = ns.Call(text.GetAlpha, text)
+    local ok, r, g, b, a = pcall(text.GetTextColor, text)
+    if not ok or Secret(r) or Secret(g) or Secret(b) or Secret(a) then r, g, b, a = nil, nil, nil, nil end
+    local parent = ns.Call(text.GetParent, text)
+    local through = type(parent) == "table" and ns.Call(parent.GetEffectiveAlpha, parent) or nil
+    return type(own) == "number" and own or nil, type(a) == "number" and a or nil,
+        type(through) == "number" and through or nil, r, g, b
+end
+
+-- Why a text that measures as drawn may yet not be seen: "rect", it has no place on the
+-- screen; "unloaded", its font is not there yet; "clear", nothing of it is let through.
+local function Odd(text)
+    if ns.Call(text.IsRectValid, text) == false then return "rect" end
+    if ns.Call(text.IsObjectLoaded, text) == false then return "unloaded" end
+    local own, ink, through = Seen(text)
+    if own == 0 or ink == 0 or through == 0 then return "clear" end
+end
+
 -- What the game tells of a text: how it begins, its font, and how it is measured. wide: as
--- it is drawn; full: as it would be with all the room; room: the width it was given.
+-- it is drawn; full: as it would be with all the room; room: the width it was given. And
+-- what may keep it from being seen: alpha, ink (its colour) and through (its frame), whether
+-- it has a place on the screen (valid) and where, and whether its font is loaded.
 local function Measured(entry)
     local text = entry.text
     local words = ns.Call(text.GetText, text)
     local ok, file, size = pcall(text.GetFont, text)
+    local own, ink, through, r, g, b = Seen(text)
+    local valid, loaded = ns.Call(text.IsRectValid, text), ns.Call(text.IsObjectLoaded, text)
+    if type(valid) ~= "boolean" then valid = nil end
+    if type(loaded) ~= "boolean" then loaded = nil end
     return {
+        alpha = own and math.floor(own * 100 + 0.5) / 100,
+        through = through and math.floor(through * 100 + 0.5) / 100,
+        ink = ink and type(r) == "number" and type(g) == "number" and type(b) == "number"
+            and ("%.2f %.2f %.2f %.2f"):format(r, g, b, ink) or nil,
+        valid = valid,
+        loaded = loaded,
+        left = Tenth(ns.Call(text.GetLeft, text)),
+        top = Tenth(ns.Call(text.GetTop, text)),
         text = type(words) == "string" and words:sub(1, 40) or "?",
         font = ok and type(file) == "string" and file:match("[^\\/]+$") or "?",
         size = ok and Tenth(size) or nil,
@@ -100,8 +141,19 @@ local function Drawn(text)
     return type(width) == "number" and width >= 1
 end
 
--- Three ways to have the game lay a text out anew. Each tells whether it could be tried.
+local function Fighting()
+    return InCombatLockdown ~= nil and InCombatLockdown() and true or false
+end
+
+-- Four ways to have the game draw a text anew, from the least done to it to the most. Each
+-- tells whether it could be tried. None is for a fight: a text may stand on a button of the
+-- game's own kind, of which nothing is shown, hidden or sized in one.
 local ANEW = {
+    show = function(entry)
+        entry.text:Hide()
+        entry.text:Show()
+        return true
+    end,
     text = function(entry, words)
         entry.text:SetText("")
         entry.text:SetText(words)
@@ -122,15 +174,18 @@ local ANEW = {
         return true
     end,
 }
-local ORDER = { "text", "width", "font" }
+local ORDER = { "show", "text", "width", "font" }
 
-local function Note(note, where)
+-- Written down: in `list` of what is kept, the last of them, and in `count` how many in all.
+-- What was drawn as nothing and what is odd are kept apart: the one may be much, and is
+-- not to drive out the other.
+local function Note(note, where, list, count)
     if not kept then return end
     note.at, note.up, note.where = time(), math.floor((GetTime and GetTime() or 0) - began), where
-    kept.log = kept.log or {}
-    kept.count = (kept.count or 0) + 1
-    table.insert(kept.log, note)
-    while #kept.log > LAST do table.remove(kept.log, 1) end
+    kept[list] = kept[list] or {}
+    kept[count] = (kept[count] or 0) + 1
+    table.insert(kept[list], note)
+    while #kept[list] > LAST do table.remove(kept[list], 1) end
 end
 
 local function InGameFont(text)
@@ -140,13 +195,17 @@ end
 
 -- A text the client could not draw in our font is shown in the game's own. And a text on
 -- the screen of which nothing is drawn, though its font has the letters, is laid out anew:
--- written again, given its width again, given its font again, until one of them brings it
--- back, and at last written in the game's own font. Which of them brought it back, or that
--- none did, is written down with how the game measured the text, for the cause to be found.
--- `where`: what had the texts looked at. Returns how many texts are on the screen, how many
--- of them were drawn as nothing, and how many were put right.
+-- taken off the screen and put back, written again, given its width again, given its font
+-- again, until one of them brings it back, and at last written in the game's own font.
+-- Which of them brought it back, or that none did, is written down with how the game
+-- measured the text, for the cause to be found. A text that measures as drawn and is odd
+-- all the same (see Odd) is written down too, once, and left as it is: whether it is seen
+-- the addon cannot tell. `where`: what had the texts looked at. Returns how many texts are
+-- on the screen, how many of them were drawn as nothing, how many of those were put right,
+-- and how many are odd.
 function T.CheckTexts(where)
-    local seen, blank, cured = 0, 0, 0
+    local seen, blank, cured, odd = 0, 0, 0, 0
+    local fight = Fighting()
     for _, entry in ipairs(texts) do
         local text = entry.text
         local words = ns.Call(text.GetText, text)
@@ -161,7 +220,7 @@ function T.CheckTexts(where)
                     if not InGameFont(text) then text:SetFont(STANDARD_TEXT_FONT, entry.size, "") end
                 elseif visible then
                     blank = blank + 1
-                    if (entry.tries or 0) < TRIES then
+                    if (entry.tries or 0) < TRIES and not fight then
                         entry.tries = (entry.tries or 0) + 1
                         local note = Measured(entry)
                         note.cure = "none"
@@ -176,42 +235,82 @@ function T.CheckTexts(where)
                             if Drawn(text) then note.cure = "game" end
                         end
                         if note.cure ~= "none" then cured = cured + 1 end
-                        Note(note, where)
+                        Note(note, where, "log", "count")
+                    end
+                end
+            elseif visible and type(width) == "number" then
+                local why = Odd(text)
+                entry.odd = why and (entry.odd or 0) + 1 or 0
+                if why then
+                    odd = odd + 1
+                    -- For a moment, as a window opens, is nothing: only what stays so
+                    if entry.odd == LOOKS and not entry.noted then
+                        entry.noted = true
+                        local note = Measured(entry)
+                        note.odd = why
+                        Note(note, where, "odd", "odds")
                     end
                 end
             end
         end
     end
-    return seen, blank, cured
+    return seen, blank, cured, odd
 end
 
-local WAY = { again = "text", width = "width", font = "font" }
-local SAID = { again = "written again", width = "given its width again", font = "given its font again" }
+local WAY = { show = "show", again = "text", width = "width", font = "font" }
+local SAID = { show = "taken off it and put back", text = "written again", width = "given its width again", font = "given its font again" }
+local asked = 0                -- how often /bgwr texts was asked: its tries end with the next
 
--- /bgwr texts: how many texts are on the screen and how many of them the game draws as
--- nothing, and all of them written down as the game measures them. With a word, every text
--- on the screen is laid out anew in that one way, to see which brings a text back.
+-- What a text on the screen says, where it says anything
+local function OnScreen(entry)
+    local words = ns.Call(entry.text.GetText, entry.text)
+    if type(words) == "string" and words ~= "" and ns.Call(entry.text.IsVisible, entry.text) then return words end
+end
+
+-- Every text on the screen drawn anew in one way. Returns how many.
+local function Anew(way)
+    local count = 0
+    for _, entry in ipairs(texts) do
+        local words = OnScreen(entry)
+        if words and ANEW[way](entry, words) then count = count + 1 end
+    end
+    return count
+end
+
+-- One try after the other, each said as it is made: which of them brings a missing text
+-- back is for the player to see, where the addon cannot
+local function Try(step, mine)
+    if mine ~= asked then return end
+    if Fighting() then return ns.Say("texts: a fight began, no more is tried") end
+    local way = ORDER[step]
+    ns.Say("texts, try %d of %d: %d on the screen %s", step, #ORDER, Anew(way), SAID[way])
+    if step == #ORDER then return ns.Say("texts: which try brought it back? Then /reload") end
+    C_Timer.After(APART, function() Try(step + 1, mine) end)
+end
+
+-- /bgwr texts: how many texts are on the screen, how many of them the game draws as nothing
+-- and how many are odd, and all of them written down as the game measures them. Then every
+-- text on the screen is drawn anew in four ways, one after the other, for the player to
+-- watch which brings a missing text back. With a word, in that one way and at once.
 function T.TellTexts(word)
-    local function OnScreen(entry)
-        local words = ns.Call(entry.text.GetText, entry.text)
-        if type(words) == "string" and words ~= "" and ns.Call(entry.text.IsVisible, entry.text) then return words end
-    end
+    asked = asked + 1
     if WAY[word] then
-        local count = 0
-        for _, entry in ipairs(texts) do
-            local words = OnScreen(entry)
-            if words and ANEW[WAY[word]](entry, words) then count = count + 1 end
-        end
-        return ns.Say("texts: %d on the screen " .. SAID[word], count)
+        if Fighting() then return ns.Say("texts: nothing is tried in a fight") end
+        return ns.Say("texts: %d on the screen " .. SAID[WAY[word]], Anew(WAY[word]))
     end
-    local seen, blank, cured = T.CheckTexts("asked")
+    local seen, blank, cured, odd = T.CheckTexts("asked")
     if kept then
         kept.dump, kept.dumpAt = {}, time()
         for _, entry in ipairs(texts) do
             if #kept.dump < 400 and OnScreen(entry) then kept.dump[#kept.dump + 1] = Measured(entry) end
         end
     end
-    ns.Say("texts: %d on the screen, %d drawn as nothing, %d of them put right. Written down: /reload, and they can be read", seen, blank, cured)
+    ns.Say("texts: %d on the screen, %d drawn as nothing, %d of them put right, %d odd. Written down: /reload, and they can be read", seen, blank, cured, odd)
+    if Fighting() then return ns.Say("texts: nothing is tried in a fight. Ask again after it") end
+    if not (C_Timer and C_Timer.After) then return end
+    ns.Say("texts: four tries follow, %d seconds apart. Watch the missing text: which try brings it back?", APART)
+    local mine = asked
+    C_Timer.After(APART, function() Try(1, mine) end)
 end
 
 function T.Solid(parent, color, layer, sub, alpha)

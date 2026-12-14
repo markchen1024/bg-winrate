@@ -10,14 +10,18 @@
 local now = 500                 -- seconds the game has run
 local clock = 1800000000        -- the time of day
 local said                      -- what the addon wrote to the chat
-local cure                      -- what puts right a text drawn as nothing: "text", "width", "font", "game" for the game's own font, or nil for nothing
+local cure                      -- what puts right a text drawn as nothing: "show", "text", "width", "font", "game" for the game's own font, or nil for nothing
+local fight = false             -- are we in a fight?
+local through = 1               -- how much of a text its frame lets be seen: 1 all, 0 none
+local timers = {}               -- what the addon asked to be done later
 
 local say = print
 
 -- A text. `stuck`: the game draws nothing of it, though its font has the letters. `none`:
 -- no font has its letters.
 local function Text()
-    local text = { text = "", written = 0, fonted = 0, visible = true, stuck = false, none = false }
+    local text = { text = "", written = 0, fonted = 0, shows = 0, visible = true, stuck = false, none = false,
+        alpha = 1, valid = true, loaded = true }
     -- Our font has Latin letters only, the game's has all but those
     local function Has()
         return not text.none and not (text.file:find("BGWR", 1, true) and text.text:find("[\128-\255]"))
@@ -49,22 +53,58 @@ local function Text()
     function text:GetNumLines() return self.stuck and 0 or 1 end
     function text:IsTruncated() return self.room ~= nil and self:GetUnboundedStringWidth() > self.room end
     function text:IsVisible() return self.visible end
-    function text:SetTextColor() end
+    function text:Hide() self.visible = false end
+    function text:Show()
+        self.visible = true
+        self.shows = self.shows + 1
+        if cure == "show" then self.stuck = false end
+    end
+    function text:SetTextColor(r, g, b, a) self.ink = { r, g, b, a or 1 } end
+    function text:GetTextColor() return unpack(self.ink) end
+    function text:GetAlpha() return self.alpha end
+    function text:IsRectValid() return self.valid end
+    function text:IsObjectLoaded() return self.loaded end
+    function text:GetLeft() return 100.04 end
+    function text:GetTop() return 400 end
+    function text:GetParent() return self.parent end
     function text:SetJustifyH() end
     return text
 end
 
-local parent = { CreateFontString = function() return Text() end }
+local parent = { GetEffectiveAlpha = function() return through end }
+function parent:CreateFontString()
+    local text = Text()
+    text.parent = self
+    return text
+end
 
 STANDARD_TEXT_FONT = "Fonts\\GAME.TTF"
 function GetLocale() return "enUS" end
 function GetTime() return now end
 function time() return clock end
+function InCombatLockdown() return fight end
+C_Timer = { After = function(delay, fn) timers[#timers + 1] = { at = now + delay, fn = fn } end }
+
+-- So many seconds go by, and what was to be done in them is done, in its order
+local function Pass(seconds)
+    local goal = now + seconds
+    while true do
+        local first
+        for i, timer in ipairs(timers) do
+            if timer.at <= goal and (not first or timer.at < timers[first].at) then first = i end
+        end
+        if not first then break end
+        local timer = table.remove(timers, first)
+        now = timer.at
+        timer.fn()
+    end
+    now = goal
+end
 
 -- The look of the addon, as after the game was started; and where it keeps what it knows
 local function Fresh(keep)
     local ns = {}
-    said, cure = {}, nil
+    said, cure, fight, through, timers, now = {}, nil, false, 1, {}, 500
     function ns.Call(fn, ...)
         if type(fn) ~= "function" then return nil end
         local ok, a, b = pcall(fn, ...)
@@ -157,7 +197,22 @@ test("and that is written down: which text, how the game measured it, and what p
     eq(note.full, 56)
     eq(note.room, 75)
     eq(note.lines, 0)
+    eq(note.up, 30)
     eq(store.count, 1)
+end)
+
+test("a text drawn as nothing is first taken off the screen and put back", function()
+    local T, store = Fresh()
+    local text = Written(T, "Healers")
+    text.stuck = true
+    cure = "show"
+    local written, fonted = text.written, text.fonted
+    T.CheckTexts("open")
+    eq(text:GetStringWidth() > 0, true)
+    eq(text.visible, true)
+    eq(text.written, written)
+    eq(text.fonted, fonted)
+    eq(store.log[1].cure, "show")
 end)
 
 test("what writing it again does not put right is given its width again", function()
@@ -225,7 +280,29 @@ test("/bgwr texts counts a text that was left to be", function()
     Written(T, "Healers").stuck = true
     for _ = 1, 5 do T.CheckTexts("window") end
     T.TellTexts()
-    eq(said[1], "texts: 1 on the screen, 1 drawn as nothing, 0 of them put right. Written down: /reload, and they can be read")
+    eq(said[1], "texts: 1 on the screen, 1 drawn as nothing, 0 of them put right, 0 odd. Written down: /reload, and they can be read")
+end)
+
+test("in a fight nothing is laid out anew: the text waits for its end", function()
+    local T, store = Fresh()
+    local text = Written(T, "Healers")
+    text:SetWidth(75)
+    text.stuck = true
+    cure = "text"
+    fight = true
+    local written, fonted, shows = text.written, text.fonted, text.shows
+    local _, blank, cured = T.CheckTexts("window")
+    eq(blank, 1)
+    eq(cured, 0)
+    eq(text.written, written)
+    eq(text.fonted, fonted)
+    eq(text.shows, shows)
+    eq(text.room, 75)
+    eq(#(store.log or {}), 0)
+    fight = false
+    for _ = 1, 3 do T.CheckTexts("window") end
+    eq(text:GetStringWidth() > 0, true)
+    eq(#store.log, 1)
 end)
 
 test("a text no font has the letters for is given the game's font once, not again and again", function()
@@ -266,6 +343,100 @@ test("a text that is not on the screen waits until it is", function()
     eq(#store.log, 1)
 end)
 
+test("a text that measures as drawn but has no place on the screen is written down at the third look, once", function()
+    local T, store = Fresh()
+    local text = Written(T, "Players", true)
+    text.valid = false
+    local written, fonted, shows = text.written, text.fonted, text.shows
+    T.CheckTexts("open")
+    T.CheckTexts("window")
+    eq(#(store.odd or {}), 0)
+    local _, blank, cured, odd = T.CheckTexts("window")
+    eq(blank, 0)
+    eq(cured, 0)
+    eq(odd, 1)
+    eq(#store.odd, 1)
+    local note = store.odd[1]
+    eq(note.text, "Players")
+    eq(note.odd, "rect")
+    eq(note.cure, nil)
+    eq(note.valid, false)
+    eq(note.wide, 56)
+    eq(note.where, "window")
+    for _ = 1, 4 do T.CheckTexts("window") end
+    eq(#store.odd, 1)
+    -- Looked at, not laid out anew: what brings it back is for the player to see
+    eq(text.written, written)
+    eq(text.fonted, fonted)
+    eq(text.shows, shows)
+end)
+
+test("so is a text whose font is not loaded", function()
+    local T, store = Fresh()
+    Written(T, "Players").loaded = false
+    for _ = 1, 3 do T.CheckTexts("window") end
+    eq(store.odd[1].odd, "unloaded")
+    eq(store.odd[1].loaded, false)
+end)
+
+test("and a text that is clear as glass: by itself, by its colour, or by its frame", function()
+    local T, store = Fresh()
+    Written(T, "Players").alpha = 0
+    for _ = 1, 3 do T.CheckTexts("window") end
+    eq(store.odd[1].odd, "clear")
+    eq(store.odd[1].alpha, 0)
+
+    T, store = Fresh()
+    Written(T, "Players"):SetTextColor(1, 1, 1, 0)
+    for _ = 1, 3 do T.CheckTexts("window") end
+    eq(store.odd[1].odd, "clear")
+    eq(store.odd[1].ink, "1.00 1.00 1.00 0.00")
+
+    T, store = Fresh()
+    Written(T, "Players")
+    through = 0
+    for _ = 1, 3 do T.CheckTexts("window") end
+    eq(store.odd[1].odd, "clear")
+    eq(store.odd[1].through, 0)
+end)
+
+test("a text that is so for a look or two, and then as it should be, is not written down", function()
+    local T, store = Fresh()
+    local text = Written(T, "Players")
+    text.loaded = false
+    T.CheckTexts("open")
+    T.CheckTexts("window")
+    text.loaded = true
+    T.CheckTexts("window")
+    text.loaded = false
+    T.CheckTexts("window")
+    T.CheckTexts("window")
+    eq(#(store.odd or {}), 0)
+end)
+
+test("nor one that is not on the screen", function()
+    local T, store = Fresh()
+    local text = Written(T, "Players")
+    text.valid, text.visible = false, false
+    for _ = 1, 4 do T.CheckTexts("window") end
+    eq(#(store.odd or {}), 0)
+end)
+
+test("what is odd is kept apart, the last forty of it: it does not drive out what was drawn as nothing", function()
+    local T, store = Fresh()
+    cure = "text"
+    Written(T, "Healers").stuck = true
+    for i = 1, 45 do Written(T, "Text " .. i).loaded = false end
+    for _ = 1, 3 do T.CheckTexts("window") end
+    eq(#store.log, 1)
+    eq(store.log[1].text, "Healers")
+    eq(store.count, 1)
+    eq(#store.odd, 40)
+    eq(store.odd[1].text, "Text 6")
+    eq(store.odd[40].text, "Text 45")
+    eq(store.odds, 45)
+end)
+
 test("of what was written down the last forty are kept, and how many there were in all", function()
     local T, store = Fresh()
     cure = "text"
@@ -296,8 +467,9 @@ test("/bgwr texts tells how many texts are on the screen and how many were drawn
     Written(T, "FC help").stuck = true
     Written(T, "Kill EFC").visible = false
     Written(T, "")
+    Written(T, "Need D").valid = false
     T.TellTexts()
-    eq(said[1], "texts: 2 on the screen, 1 drawn as nothing, 0 of them put right. Written down: /reload, and they can be read")
+    eq(said[1], "texts: 3 on the screen, 1 drawn as nothing, 0 of them put right, 1 odd. Written down: /reload, and they can be read")
 end)
 
 test("and writes down all that are on the screen, as the game measures them", function()
@@ -316,6 +488,14 @@ test("and writes down all that are on the screen, as the game measures them", fu
     eq(row.full, 56)
     eq(row.room, 75)
     eq(row.lines, 1)
+    -- And what may keep a text that measures as drawn from being seen
+    eq(row.alpha, 1)
+    eq(row.through, 1)
+    eq(row.ink, "0.95 0.93 0.91 1.00")
+    eq(row.valid, true)
+    eq(row.loaded, true)
+    eq(row.left, 100)
+    eq(row.top, 400)
 end)
 
 test("a long text is written down by how it begins", function()
@@ -363,6 +543,125 @@ test("/bgwr texts width gives every text on the screen that has a width that wid
     eq(wide.room, 75)
     eq(free.room, nil)
     eq(said[1], "texts: 1 on the screen given its width again")
+end)
+
+test("/bgwr texts show takes every text on the screen off it and puts it back", function()
+    local T = Fresh()
+    local seen, unseen = Written(T, "Healers"), Written(T, "Kill EFC")
+    seen.stuck, unseen.visible = true, false
+    cure = "show"
+    T.TellTexts("show")
+    eq(seen.stuck, false)
+    eq(seen.visible, true)
+    eq(seen.shows, 1)
+    eq(unseen.visible, false)
+    eq(unseen.shows, 0)
+    eq(said[1], "texts: 1 on the screen taken off it and put back")
+end)
+
+test("in a fight /bgwr texts again lays nothing out anew, and says so", function()
+    local T = Fresh()
+    local text = Written(T, "Healers")
+    fight = true
+    local written = text.written
+    T.TellTexts("again")
+    eq(text.written, written)
+    eq(said[1], "texts: nothing is tried in a fight")
+end)
+
+--------------------------------------------------------------------------------------
+-- /bgwr texts, and then: four tries, one after the other, for the player to watch
+--------------------------------------------------------------------------------------
+
+test("after /bgwr texts every text on the screen is laid out anew in four ways, three seconds apart", function()
+    local T = Fresh()
+    local text, free = Written(T, "Players", true), Written(T, "Matches", true)
+    text:SetWidth(75)
+    T.TellTexts()
+    eq(#said, 2)
+    eq(said[2], "texts: four tries follow, 3 seconds apart. Watch the missing text: which try brings it back?")
+    local written, fonted = text.written, text.fonted
+    Pass(2.9)
+    eq(#said, 2)
+    eq(text.shows, 0)
+
+    Pass(0.2)
+    eq(said[3], "texts, try 1 of 4: 2 on the screen taken off it and put back")
+    eq(text.shows, 1)
+    eq(text.visible, true)
+    eq(text.written, written)
+
+    Pass(3)
+    eq(said[4], "texts, try 2 of 4: 2 on the screen written again")
+    eq(text.written, written + 2)
+    eq(text.text, "Players")
+    eq(text.fonted, fonted)
+
+    Pass(3)
+    eq(said[5], "texts, try 3 of 4: 1 on the screen given its width again")
+    eq(text.room, 75)
+    eq(free.room, nil)
+    eq(text.fonted, fonted)
+
+    Pass(3)
+    eq(said[6], "texts, try 4 of 4: 2 on the screen given its font again")
+    eq(text.fonted, fonted + 2)
+    eq(text.size, 13)
+    eq(said[7], "texts: which try brought it back? Then /reload")
+    eq(text.shows, 1)
+
+    Pass(60)
+    eq(#said, 7)
+end)
+
+test("asked again before the tries are through, they begin anew: one row of them, not two", function()
+    local T = Fresh()
+    local text = Written(T, "Players")
+    T.TellTexts()
+    Pass(4)
+    eq(text.shows, 1)
+    T.TellTexts()
+    Pass(60)
+    eq(text.shows, 2)
+    local tries = 0
+    for _, line in ipairs(said) do
+        if line:find("^texts, try ") then tries = tries + 1 end
+    end
+    eq(tries, 5)
+end)
+
+test("a word of its own ends the tries as well", function()
+    local T = Fresh()
+    local text = Written(T, "Players")
+    T.TellTexts()
+    T.TellTexts("font")
+    Pass(60)
+    eq(text.shows, 0)
+end)
+
+test("in a fight /bgwr texts writes the texts down and tries nothing", function()
+    local T, store = Fresh()
+    local text = Written(T, "Players")
+    fight = true
+    T.TellTexts()
+    eq(#store.dump, 1)
+    eq(said[2], "texts: nothing is tried in a fight. Ask again after it")
+    Pass(60)
+    eq(#said, 2)
+    eq(text.shows, 0)
+end)
+
+test("a fight that begins before the tries are through ends them", function()
+    local T = Fresh()
+    local text = Written(T, "Players")
+    T.TellTexts()
+    Pass(4)
+    local written = text.written
+    fight = true
+    Pass(60)
+    eq(text.written, written)
+    eq(said[#said], "texts: a fight began, no more is tried")
+    eq(#said, 4)
 end)
 
 say(("%d tests, %d failed"):format(ran, failed))

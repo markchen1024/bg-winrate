@@ -101,7 +101,7 @@ The matches you played, with the win rate and the healers of both teams, and how
 | `/bgwr say test ab` | the same for the pad of Arathi Basin |
 | `/bgwr say test di` | the same for the pad of Darkspear Islands |
 | `/bgwr rep` | your reputation with the faction of each battleground, and the games left to Exalted |
-| `/bgwr texts` | the texts on the screen that the game draws as nothing: how many, and all of them written down as the game measures them, to be read after `/reload` |
+| `/bgwr texts` | for a text that is missing: all texts on the screen written down as the game measures them, to be read after `/reload`; then four tries to bring it back, three seconds apart, each said in chat, to see which does |
 | `/bgwr plates` | friendly nameplates on, or back to how they were |
 | `/bgwr clear` | clear the stored win rates |
 
