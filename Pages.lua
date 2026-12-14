@@ -1285,6 +1285,10 @@ local function BuildCallouts(page, kit)
             chip:SetFrameLevel(page:GetFrameLevel() + 10)
             chips[i] = chip
         end
+        -- One under the other they are of one width: that of the longest name
+        local wide = 0
+        for _, chip in ipairs(chips) do wide = math.max(wide, chip:GetWidth()) end
+        for _, chip in ipairs(chips) do chip:SetWidth(wide) end
     end
     page.chips = chips
     -- The test also ends by the button beside the pad, by /bgwr say test, by a loading screen

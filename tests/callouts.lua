@@ -48,6 +48,9 @@ do
     function methods.GetBottom(self) return rawget(self, "bottom") or 100 end
     function methods.EnableKeyboard(self, on) self.keyboard = on and true or false end
     function methods.SetSize(self, width, height) Touch(self, "SetSize") self.width, self.height = width, height end
+    function methods.SetWidth(self, width) Touch(self, "SetWidth") self.width = width end
+    -- As wide as it was made, else as wide as any
+    function methods.GetWidth(self) return rawget(self, "width") or 100 end
     function methods.SetPoint(self, ...) Touch(self, "SetPoint") self.point = { ... } end
     function methods.ClearAllPoints(self) Touch(self, "ClearAllPoints") self.point = nil end
     -- What a button of the game's kind does at a click is written on it
@@ -62,7 +65,7 @@ do
     for _, name in ipairs({ "CreateTexture", "CreateFontString", "CreateMaskTexture", "GetThumbTexture" }) do
         methods[name] = function() return Widget() end
     end
-    for _, name in ipairs({ "GetWidth", "GetHeight", "GetStringWidth", "GetEffectiveScale", "GetLeft", "GetFrameLevel" }) do
+    for _, name in ipairs({ "GetHeight", "GetStringWidth", "GetEffectiveScale", "GetLeft", "GetFrameLevel" }) do
         methods[name] = function() return 100 end
     end
     -- How wide a text is: what a test says of it, else as wide as any
@@ -2197,6 +2200,16 @@ test("the settings page shows one battleground at a time: the gulch first, and a
     Click(page.chips[1])
     eq(page.views[1].shown, true)
     eq(page.views[2].shown, false)
+end)
+
+test("the chips of the battlegrounds stand one under the other, all as wide as the widest", function()
+    world.measure = function(text) return #(text.text or "") * 7 end
+    local page = Built()
+    -- "Darkspear Islands" is the longest: 17 letters of 7, and 24 around them
+    for i = 1, 3 do
+        eq(page.chips[i].width, 143)
+        eq(page.chips[i].height, 26)
+    end
 end)
 
 test("the button of the settings page tries the pad of the battleground shown", function()
