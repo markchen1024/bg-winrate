@@ -36,6 +36,7 @@ do
     function methods.SetSize(self, width, height) self.width, self.height = width, height end
     function methods.GetWidth(self) return rawget(self, "width") or 100 end
     function methods.SetFont() return true end
+    function methods.SetGradient(self, way, foot, head) self.gradient = { way, foot, head } end
     function methods.SetTexture() return true end
     function methods.GetCenter() return 500, 100 end
     for _, name in ipairs({ "CreateTexture", "CreateFontString", "CreateMaskTexture" }) do
@@ -708,6 +709,71 @@ test("the page of a player at Exalted says Exalted, and no games", function()
     has(text, "Exalted")
     lacks(text, "games to Exalted")
     lacks(text, "not measured yet")
+end)
+
+-- The bars of the page in this colour: at the foot the colour made deeper, at the head no
+-- darker than it is, and lighter than the foot
+local function Wearing(r, g, b)
+    local function Near(a, c) return math.abs(a - c) < 1e-9 end
+    local count = 0
+    for _, widget in ipairs(made) do
+        local way, foot, head = unpack(rawget(widget, "gradient") or {})
+        if way == "VERTICAL" then
+            local deep = (foot[1] + foot[2] + foot[3]) / (r + g + b)
+            if deep <= 1 and Near(foot[1], deep * r) and Near(foot[2], deep * g) and Near(foot[3], deep * b)
+                and head[1] >= r and head[2] >= g and head[3] >= b and head[2] > foot[2] then
+                count = count + 1
+            end
+        end
+    end
+    return count
+end
+
+test("the bar of a standing has the colour of the game's own: yellow at Neutral, green from Friendly on", function()
+    Start()
+    local r, g, b = ns.RepColor({ standing = 4 })
+    eq(r, 0.9) eq(g, 0.7) eq(b, 0)
+    for standing = 5, 8 do
+        r, g, b = ns.RepColor({ standing = standing })
+        eq(r, 0) eq(g, 0.6) eq(b, 0.1)
+    end
+    eq(ns.RepColor({}), nil)
+end)
+
+test("a game that tells the colours of its bar is believed, standing by standing", function()
+    Start()
+    FACTION_BAR_COLORS = { [6] = { r = 0.1, g = 0.2, b = 0.3 }, [7] = "green" }
+    local ok, err = pcall(function()
+        local r, g, b = ns.RepColor({ standing = 6 })
+        eq(r, 0.1) eq(g, 0.2) eq(b, 0.3)
+        r, g, b = ns.RepColor({ standing = 7 })
+        eq(r, 0) eq(g, 0.6) eq(b, 0.1)
+        r, g, b = ns.RepColor({ standing = 4 })
+        eq(r, 0.9) eq(g, 0.7) eq(b, 0)
+    end)
+    FACTION_BAR_COLORS = nil
+    if not ok then error(err, 0) end
+end)
+
+test("the bars of the page wear the colour of the standing, and change it with the standing", function()
+    Start(0, { "Pages.lua" })
+    local _, synced = PageTexts()
+    eq(Wearing(0.9, 0.7, 0), 4)
+    eq(Wearing(0, 0.6, 0.1), 0)
+    local raiders = rep[2798]
+    raiders.value, raiders.reaction, raiders.low, raiders.high = 10000, 6, 9000, 21000
+    for _, control in ipairs(synced) do control.Sync() end
+    eq(Wearing(0.9, 0.7, 0), 3)
+    eq(Wearing(0, 0.6, 0.1), 1)
+end)
+
+test("the bar of a battleground the game tells no reputation of stays gold", function()
+    Start(0, { "Pages.lua" })
+    rep[2798] = nil
+    PageTexts()
+    eq(Wearing(0.9, 0.7, 0), 3)
+    eq(Wearing(0, 0.6, 0.1), 0)
+    eq(Wearing(232 / 255, 176 / 255, 74 / 255), 1)
 end)
 
 test("the switch of the page turns the line of the chat off", function()

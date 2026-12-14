@@ -25,6 +25,12 @@ local FACTIONS = {
     { "Alterac Valley", 729, 730 },         -- Frostwolf Clan, Stormpike Guard
 }
 
+-- The colours of the game's own reputation bar by the number of a standing, for a game that
+-- does not tell them: red to Hostile, orange at Unfriendly, yellow at Neutral, green from
+-- Friendly on
+local RED, GREEN = { 0.8, 0.3, 0.22 }, { 0, 0.6, 0.1 }
+local BAR = { RED, RED, { 0.75, 0.27, 0 }, { 0.9, 0.7, 0 }, GREEN, GREEN, GREEN, GREEN }
+
 local opt
 
 -- The faction our side earns with in the battleground of this instance, and the battleground
@@ -134,6 +140,18 @@ function ns.Reputations()
         end
     end
     return list
+end
+
+-- The colour the game's own bar has at the standing: what the game tells of it
+-- (FACTION_BAR_COLORS), else as it is known. Nothing where no standing is known.
+function ns.RepColor(info)
+    local told = type(FACTION_BAR_COLORS) == "table" and FACTION_BAR_COLORS[info.standing]
+    if type(told) == "table" and type(told.r) == "number" and type(told.g) == "number" and type(told.b) == "number" then
+        return told.r, told.g, told.b
+    end
+    local known = BAR[info.standing]
+    if known then return known[1], known[2], known[3] end
+    return nil
 end
 
 --------------------------------------------------------------------------------------

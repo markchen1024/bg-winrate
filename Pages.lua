@@ -280,10 +280,19 @@ end
 --------------------------------------------------------------------------------------
 
 -- A row for each battleground: its faction, the standing over a bar that fills to Exalted,
--- what a game gives under it, and at the right the games left
+-- what a game gives under it, and at the right the games left. The bar wears the colour of
+-- the game's own bar at that standing, deeper at its foot and lighter at its head, as the
+-- light falls on a card; gold where the game tells no standing.
 local function BuildReputation(page, kit)
     local COUNT, HIGH = 4, 72
     local LEFT, LENGTH = 214, 320
+    local DEEP, LIGHT = 0.8, 0.35       -- of the colour at the foot; of the way to white at the head
+    local function Wear(row, r, g, b)
+        if row.r == r and row.g == g and row.b == b then return end
+        row.r, row.g, row.b = r, g, b
+        row.bar:SetGradient("VERTICAL", CreateColor(r * DEEP, g * DEEP, b * DEEP, 1),
+            CreateColor(r + (1 - r) * LIGHT, g + (1 - g) * LIGHT, b + (1 - b) * LIGHT, 1))
+    end
     Caption(page, 0, 0, L["REPUTATION IN THE BATTLEGROUNDS"])
     local card = T.Card(page, 0, -20, kit.width, COUNT * HIGH)
     local rows = {}
@@ -299,7 +308,7 @@ local function BuildReputation(page, kit)
         row.standing = T.Text(row, 13)
         row.standing:SetPoint("TOPLEFT", LEFT, -14)
         T.Groove(row, LENGTH, 6):SetPoint("TOPLEFT", LEFT, -36)
-        row.bar = T.Solid(row, C.gold, "ARTWORK")
+        row.bar = T.Solid(row, C.white, "ARTWORK")
         row.bar:SetHeight(6)
         row.bar:SetPoint("TOPLEFT", LEFT, -36)
         row.gives = T.Text(row, 11, C.dim)
@@ -337,6 +346,9 @@ local function BuildReputation(page, kit)
                 row.left:SetText(left)
                 row.under:SetText(under)
                 row.bar:SetWidth(math.max(1, LENGTH * math.min(1, share)))
+                local r, g, b = ns.RepColor(info)
+                if not r then r, g, b = C.gold[1], C.gold[2], C.gold[3] end
+                Wear(row, r, g, b)
             end
         end
     end })
