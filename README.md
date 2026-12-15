@@ -56,19 +56,29 @@ A player without a win rate has the reason in its place:
 
 **Quick callouts.** In Warsong Gulch a pad under the team line has both bases on it, laid out as the map is: the Alliance's at the top, the Horde's at the bottom, the middle between them. Each base has its five places as buttons, standing as they lie: before it the graveyard, the tunnel and the ramp, behind the tunnel the flag room, and the roof on the side of the ramp. A click on a place tells the battleground chat that the enemy flag carrier is there, a right click that ours goes there, and the words say whose the place is: `EFC: their roof`. The places of a base wear the colour of its faction along their foot, blue for the Alliance and red for the Horde, and in the corner they leave stands its banner with whose the base is, `Ours` or `Theirs`. A button just pressed is lit for a moment in the colour of the team that was spoken of, and the foot of the pad shows what was said. Who carries is named when the addon knows, the enemy with their class: `EFC Tunnelrat (Druid): our ramp`. In a fight the names are left out, `EFC: our ramp`: the game lets the buttons be changed only out of one, and the carrier may be another before it ends. Four more buttons say a whole sentence: the enemy healers by name, our carrier needs help, kill their carrier so that we can capture, defend the flag room.
 
+![The pad of Warsong Gulch](.github/screenshots/callouts-wsg.png)
+
 Each button can have a key, set on the Callouts page of the window: the key for the enemy carrier, the same key with Shift for ours. A place has one key for both bases, and the keys speak of one base at a time: that base is marked, with gold under its name, and the keys are written on its places. A click on the name of the other base goes to it, and so does one more key, the first on the Callouts page. The mouse needs none of this: every place of both bases is a button. The keys are taken only while you are in Warsong Gulch, and do what they always did everywhere else. Nothing is said by itself: one press, one message.
 
 In Arathi Basin the pad is another. In its head stand the five nodes: `ST`, `LM`, `BS`, `GM`, `Farm`. A click on one chooses it, and it stays chosen, lit and with gold along its foot: the buttons under the head speak of it. Six tell that enemies come there, the first without a number and the others with one: `Inc BS`, `Inc BS: 3`, `Inc BS: 5+`. Four say a phrase: `BS safe`, `BS needs help`, `BS taken`, `Attack BS`. So who guards a node chooses it once and then tells of it with one press each time. A right click on a node tells at once that enemies come there, and leaves the node chosen as it is: for what you see on the way. A match begins with no node chosen, and until one is the buttons send nothing: a word about the wrong node is worse than none. Each of the fifteen buttons can have a key, set on the Callouts page under `Arathi Basin`: the key of a node chooses it, the same key with Shift tells that enemies come there. These keys are taken only while you are in Arathi Basin.
 
+![The pad of Arathi Basin](.github/screenshots/callouts-ab.png)
+
 In Darkspear Islands the pad is that of Arathi Basin with one row more. Its head has the four bases and the middle, where the flag stands: `Cove`, `Tower`, `Camp`, `Ruins`, `Mid`. The row under the phrases is of the flag, and speaks of the node chosen as all else does: `EFC` tells that the enemy flag carrier goes there (`EFC going Tower`), `Our FC` that ours does (`Our FC going Tower - escort`). Both name the node on their face, `EFC: Tower`, so that what a press will say is read before it. With `Mid` chosen they tell that the carrier is there (`EFC: Mid`), for no flag is carried to the middle. `Flag up` tells that the flag is up, and needs no node chosen. All else is as in Arathi Basin. Each of the eighteen buttons can have a key.
+
+![The pad of Darkspear Islands](.github/screenshots/callouts-di.png)
 
 From the start of a match to its end the game takes no chat message from an addon. So the buttons of the pad are of the game's own kind, each running a macro that writes the words to the battleground, as a macro of yours would. For the same reason the pad is not moved, shown or hidden during a fight: a change of its setting, or the team line dragged elsewhere, shows on it when the fight is over.
 
 To try a pad without a match, the button beside its picture on the Callouts page, or `/bgwr say test` (`/bgwr say test ab` for that of Arathi Basin, `/bgwr say test di` for that of Darkspear Islands), puts it on the screen wherever you are, with its keys and with the names of a sample match. Nothing is sent then: the pad shows what would be said. The test ends by the same button, by the one beside the pad, or at the next loading screen.
 
+![The Callouts page of the settings](.github/screenshots/callouts-settings.png)
+
 **Players met.** Games played with and against a player, in chat once when a match starts and in the tooltip.
 
 **Reputation.** After a game, a line in the chat tells what it gave with the battleground's faction and how many more games it is to Exalted: `Darkspear Raiders: +99 this game. Neutral 1,468 of 3,000. 40,532 more to Exalted: about 489 games. A win gives 99, a loss 61.` What a game gives is listed nowhere, so the addon measures it: your reputation when you enter a battleground and when you leave it, of every game played to its end. A lost game gives some too, so the games are counted as you win and lose them, not by wins alone. Reputation from quests and Marks of Honor comes outside a game and is not counted: with it, fewer games are needed. The Reputation page of the window has all four battlegrounds, and the switch for the line.
+
+![The Reputation page](.github/screenshots/reputation.png)
 
 ## The window
 
