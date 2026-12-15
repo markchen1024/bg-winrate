@@ -12,10 +12,12 @@
 - In a match the game takes no chat message from an addon, so the buttons of the pad are of the game's own kind and run a macro, as one of yours would. The game lets such buttons be changed only out of a fight: the words are laid on them beforehand, and the pad is not moved, shown or hidden until a fight is over
 - Nothing is sent outside the battleground a pad is of: there it shows what would be said, as the sample on the settings page always does
 - The pad can be tried without a match: a button on the Callouts page, or `/bgwr say test`, puts it on the screen wherever you are, with its keys and the names of a sample match. Nothing is sent then
+- The pads can be made smaller: `Size` on the Callouts page, from 100 down to 60 of a hundred, for all three and for their samples on the page. A smaller pad stays under the middle of the team line
 - The callouts speak English, 简体中文 and 繁體中文; the other languages get the English words for now
 - `/bgwr say` tells what the callouts find: the keys set, what the game sends for a button, who carries
 - The game now and then draws nothing of a text of the settings, though it measures it as drawn. So while the settings are open every text is laid out anew as it comes to the screen, and one the game measures as nothing until it is drawn. `/bgwr texts` writes down every text on the screen and then tries four ways to bring a missing one back, one after the other, so that the cause can be found
 - The list of a team says why a player has no win rate, where it had `...` and `-`: no games, waiting (near, and in the queue), no answer (the game was asked and did not answer), not nearby (the game answers only about players whose nameplate is on your screen), or off in settings. Those players stand in that order under the rest
+- The list of a team lets nothing through: it is the game's tooltip, and the pad under the team line showed through it, its words among the names
 
 ## 0.11.0
 

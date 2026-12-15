@@ -64,7 +64,7 @@ A pad under the team line, in the three battlegrounds that have one. Every butto
 
 ![The pad of Darkspear Islands](https://raw.githubusercontent.com/markchen1024/bg-winrate/main/.github/screenshots/callouts-di.png)
 
-Every button can have a key, set on the Callouts page of the settings. The keys are taken only inside the battleground they belong to, and do what they always did everywhere else. To try a pad without a match, use the button on that page or `/bgwr say test`: nothing is sent then, the pad shows what would be said.
+Every button can have a key, set on the Callouts page of the settings. The keys are taken only inside the battleground they belong to, and do what they always did everywhere else. To try a pad without a match, use the button on that page or `/bgwr say test`: nothing is sent then, the pad shows what would be said. The `Size` under that button makes the pads smaller.
 
 ![The Callouts page of the settings](https://raw.githubusercontent.com/markchen1024/bg-winrate/main/.github/screenshots/callouts-settings.png)
 

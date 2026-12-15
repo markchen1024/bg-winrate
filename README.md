@@ -72,6 +72,8 @@ From the start of a match to its end the game takes no chat message from an addo
 
 To try a pad without a match, the button beside its picture on the Callouts page, or `/bgwr say test` (`/bgwr say test ab` for that of Arathi Basin, `/bgwr say test di` for that of Darkspear Islands), puts it on the screen wherever you are, with its keys and with the names of a sample match. Nothing is sent then: the pad shows what would be said. The test ends by the same button, by the one beside the pad, or at the next loading screen.
 
+A pad is as wide as the team line it stands under. If that is too much of your screen, the `Size` under the button on the Callouts page makes all three smaller, down to 60 of a hundred. A size changed in a fight is taken when the fight is over.
+
 ![The Callouts page of the settings](.github/screenshots/callouts-settings.png)
 
 **Players met.** Games played with and against a player, in chat once when a match starts and in the tooltip.
