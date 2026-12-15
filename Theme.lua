@@ -45,6 +45,7 @@ local LAST = 40                -- so many notes of them
 local TRIES = 3                -- so often one text is laid out anew
 local LOOKS = 3                -- at so many looks on end a text must be odd, to be written down
 local APART = 3                -- seconds from one try of /bgwr texts to the next
+local GONE = 2                 -- seconds not looked at on the screen, and a text has come to it anew
 
 function T.Font(text, size, strong)
     -- Our font has Latin letters only
@@ -199,13 +200,18 @@ end
 -- again, until one of them brings it back, and at last written in the game's own font.
 -- Which of them brought it back, or that none did, is written down with how the game
 -- measured the text, for the cause to be found. A text that measures as drawn and is odd
--- all the same (see Odd) is written down too, once, and left as it is: whether it is seen
--- the addon cannot tell. `where`: what had the texts looked at. Returns how many texts are
--- on the screen, how many of them were drawn as nothing, how many of those were put right,
--- and how many are odd.
-function T.CheckTexts(where)
-    local seen, blank, cured, odd = 0, 0, 0, 0
+-- all the same (see Odd) is written down too, once: whether it is seen the addon cannot
+-- tell. For the game has measured texts as drawn, in every way it tells, and drawn nothing
+-- of them. So every other text is laid out anew as well, in all four ways, each time it
+-- comes to the screen: not looked at there for GONE seconds, or never. `where`: what had
+-- the texts looked at. `only`: looked at and written down as they are, none laid out anew
+-- for having come to the screen. Returns how many texts are on the screen, how many of
+-- them were drawn as nothing, how many of those were put right, how many are odd, and how
+-- many were laid out anew for having come to the screen.
+function T.CheckTexts(where, only)
+    local seen, blank, cured, odd, anew, dark = 0, 0, 0, 0, 0, 0
     local fight = Fighting()
+    local at = GetTime and GetTime() or 0
     for _, entry in ipairs(texts) do
         local text = entry.text
         local words = ns.Call(text.GetText, text)
@@ -213,7 +219,8 @@ function T.CheckTexts(where)
             local visible = ns.Call(text.IsVisible, text) and true or false
             if visible then seen = seen + 1 end
             local width = ns.Call(text.GetStringWidth, text)
-            if type(width) == "number" and width < 1 then
+            local measured = type(width) == "number"
+            if measured and width < 1 then
                 local full = ns.Call(text.GetUnboundedStringWidth, text)
                 if type(full) ~= "number" or full < 1 then
                     -- Our font has not the letters
@@ -238,7 +245,17 @@ function T.CheckTexts(where)
                         Note(note, where, "log", "count")
                     end
                 end
-            elseif visible and type(width) == "number" then
+            elseif visible then
+                -- What the game will not measure may be drawn or not: laid out anew all the same
+                if not measured then dark = dark + 1 end
+                -- In a fight it waits: it has not been looked at until the fight is over
+                if not only and not fight then
+                    if not entry.lookedAt or at - entry.lookedAt > GONE then
+                        for _, way in ipairs(ORDER) do ANEW[way](entry, words) end
+                        anew = anew + 1
+                    end
+                    entry.lookedAt = at
+                end
                 local why = Odd(text)
                 entry.odd = why and (entry.odd or 0) + 1 or 0
                 if why then
@@ -254,7 +271,13 @@ function T.CheckTexts(where)
             end
         end
     end
-    return seen, blank, cured, odd
+    -- That the texts are looked at, and what the last look found, can be read afterwards
+    if kept and not only then
+        kept.looks = (kept.looks or 0) + 1
+        kept.anew = (kept.anew or 0) + anew
+        kept.look = { at = time(), where = where, seen = seen, blank = blank, odd = odd, anew = anew, unmeasured = dark }
+    end
+    return seen, blank, cured, odd, anew
 end
 
 local WAY = { show = "show", again = "text", width = "width", font = "font" }
@@ -298,7 +321,8 @@ function T.TellTexts(word)
         if Fighting() then return ns.Say("texts: nothing is tried in a fight") end
         return ns.Say("texts: %d on the screen " .. SAID[WAY[word]], Anew(WAY[word]))
     end
-    local seen, blank, cured, odd = T.CheckTexts("asked")
+    -- As they are: what the four tries do is for the player to watch
+    local seen, blank, cured, odd = T.CheckTexts("asked", true)
     if kept then
         kept.dump, kept.dumpAt = {}, time()
         for _, entry in ipairs(texts) do

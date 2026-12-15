@@ -20,7 +20,7 @@ local say = print
 -- A text. `stuck`: the game draws nothing of it, though its font has the letters. `none`:
 -- no font has its letters.
 local function Text()
-    local text = { text = "", written = 0, fonted = 0, shows = 0, visible = true, stuck = false, none = false,
+    local text = { text = "", written = 0, fonted = 0, shows = 0, sized = 0, visible = true, stuck = false, none = false,
         alpha = 1, valid = true, loaded = true }
     -- Our font has Latin letters only, the game's has all but those
     local function Has()
@@ -41,6 +41,7 @@ local function Text()
     function text:GetFont() return self.file, self.size, self.flags end
     function text:SetWidth(width)
         self.room = width
+        self.sized = self.sized + 1
         if cure == "width" then self.stuck = false end
     end
     function text:GetUnboundedStringWidth() return Has() and 8 * #self.text or 0 end
@@ -155,14 +156,131 @@ test("a text our font has no letters for is written in the game's own", function
     eq(#(store.log or {}), 0)
 end)
 
-test("a text that is drawn is left as it is", function()
+-- The game may measure a text as drawn and draw nothing of it all the same: nothing tells the
+-- addon of that. So every text is laid out anew as it comes to the screen, drawn or not.
+test("a text that comes to the screen is laid out anew, in all four ways", function()
     local T, store = Fresh()
-    local text = Written(T, "Healers")
-    local written, fonted = text.written, text.fonted
+    local text = Written(T, "Players", true)
+    text:SetWidth(75)
+    local written, fonted, sized = text.written, text.fonted, text.sized
+    local _, blank, _, _, anew = T.CheckTexts("open")
+    eq(blank, 0)
+    eq(anew, 1)
+    eq(text.shows, 1)
+    eq(text.visible, true)
+    eq(text.written, written + 2)
+    eq(text.text, "Players")
+    eq(text.sized, sized + 2)
+    eq(text.room, 75)
+    eq(text.fonted, fonted + 2)
+    eq(text.size, 13)
+    eq(text.file:find("BGWR-SemiBold.ttf", 1, true) ~= nil, true)
+    -- Nothing was found wrong with it: nothing is written down of it
+    eq(#(store.log or {}), 0)
+    eq(#(store.odd or {}), 0)
+end)
+
+test("while it stays on the screen it is left as it is", function()
+    local T = Fresh()
+    local text = Written(T, "Players")
     T.CheckTexts("open")
+    local written, fonted, shows = text.written, text.fonted, text.shows
+    for _ = 1, 5 do
+        Pass(1)
+        local _, _, _, _, anew = T.CheckTexts("window")
+        eq(anew, 0)
+    end
     eq(text.written, written)
     eq(text.fonted, fonted)
-    eq(#(store.log or {}), 0)
+    eq(text.shows, shows)
+end)
+
+test("a text that was off the screen and comes back to it is laid out anew again", function()
+    local T = Fresh()
+    local text = Written(T, "Players")
+    T.CheckTexts("open")
+    -- Another page for a while
+    text.visible = false
+    for _ = 1, 5 do
+        Pass(1)
+        T.CheckTexts("window")
+    end
+    eq(text.shows, 1)
+    text.visible = true
+    Pass(1)
+    T.CheckTexts("window")
+    eq(text.shows, 2)
+    -- The window shut for a while: nothing is looked at then
+    Pass(30)
+    T.CheckTexts("open")
+    eq(text.shows, 3)
+end)
+
+test("in a fight a text that comes to the screen waits, and is laid out anew after it", function()
+    local T = Fresh()
+    local text = Written(T, "Players")
+    fight = true
+    local written, fonted = text.written, text.fonted
+    for _ = 1, 3 do
+        Pass(1)
+        local _, _, _, _, anew = T.CheckTexts("window")
+        eq(anew, 0)
+    end
+    eq(text.written, written)
+    eq(text.fonted, fonted)
+    eq(text.shows, 0)
+    fight = false
+    Pass(1)
+    T.CheckTexts("window")
+    eq(text.shows, 1)
+    eq(text.written, written + 2)
+end)
+
+test("a text the game will not measure is laid out anew all the same, and counted", function()
+    local T, store = Fresh()
+    local text = Written(T, "Players")
+    function text:GetStringWidth() error("secret") end
+    local seen, blank, _, _, anew = T.CheckTexts("open")
+    eq(seen, 1)
+    eq(blank, 0)
+    eq(anew, 1)
+    eq(text.shows, 1)
+    eq(store.look.unmeasured, 1)
+end)
+
+test("what a look found is written down, and how many looks there were: that they are had can be read", function()
+    local T, store = Fresh()
+    Written(T, "Players")
+    Written(T, "Matches").visible = false
+    Written(T, "Healers").valid = false
+    T.CheckTexts("open")
+    eq(store.looks, 1)
+    eq(store.anew, 2)
+    eq(store.look.where, "open")
+    eq(store.look.at, clock)
+    eq(store.look.seen, 2)
+    eq(store.look.anew, 2)
+    eq(store.look.blank, 0)
+    eq(store.look.odd, 1)
+    eq(store.look.unmeasured, 0)
+    Pass(1)
+    T.CheckTexts("window")
+    eq(store.looks, 2)
+    eq(store.anew, 2)
+    eq(store.look.where, "window")
+    eq(store.look.anew, 0)
+end)
+
+test("/bgwr texts is no such look: it writes the texts down as they are, before anything is done to them", function()
+    local T, store = Fresh()
+    local text = Written(T, "Players")
+    local written, fonted = text.written, text.fonted
+    T.TellTexts()
+    eq(text.written, written)
+    eq(text.fonted, fonted)
+    eq(text.shows, 0)
+    eq(store.looks, nil)
+    eq(store.look, nil)
 end)
 
 test("a text drawn as nothing though its font has the letters is written again", function()
@@ -365,10 +483,10 @@ test("a text that measures as drawn but has no place on the screen is written do
     eq(note.where, "window")
     for _ = 1, 4 do T.CheckTexts("window") end
     eq(#store.odd, 1)
-    -- Looked at, not laid out anew: what brings it back is for the player to see
-    eq(text.written, written)
-    eq(text.fonted, fonted)
-    eq(text.shows, shows)
+    -- Laid out anew when it came to the screen, as every text is, and not again for being odd
+    eq(text.written, written + 2)
+    eq(text.fonted, fonted + 2)
+    eq(text.shows, shows + 1)
 end)
 
 test("so is a text whose font is not loaded", function()
