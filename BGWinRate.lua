@@ -66,6 +66,7 @@ local DEFAULTS = {
                                -- in Arathi Basin and Darkspear Islands how many come to a node
     calloutPad = true,         -- with its buttons under the team line
     calloutScale = 100,        -- how large the pad is, of a hundred: 60 to 100
+    calloutAt = "",            -- where the pad was dragged to; "" for under the team line (see Callouts.lua)
     -- The key of each button, as the game writes keys: "" for none (see Callouts.lua)
     calloutKey1 = "", calloutKey2 = "", calloutKey3 = "", calloutKey4 = "", calloutKey5 = "",
     calloutKey6 = "", calloutKey7 = "", calloutKey8 = "", calloutKey9 = "", calloutKey10 = "",

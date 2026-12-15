@@ -54,6 +54,14 @@ do
     function methods.SetPoint(self, ...) Touch(self, "SetPoint") self.point = { ... } end
     function methods.ClearAllPoints(self) Touch(self, "ClearAllPoints") self.point = nil end
     function methods.SetScale(self, scale) Touch(self, "SetScale") self.scale = scale end
+    -- A frame counts in its own measure: the screen's, times its size
+    function methods.GetEffectiveScale(self) return 100 * (rawget(self, "scale") or 1) end
+    function methods.StartMoving(self) Touch(self, "StartMoving") self.moving = true end
+    function methods.StopMovingOrSizing(self) Touch(self, "StopMovingOrSizing") self.moving = false end
+    function methods.SetUserPlaced(self, on) self.userPlaced = on end
+    function methods.RegisterForDrag(self, button) self.drag = button end
+    function methods.EnableMouse(self, on) self.mouse = on end
+    function methods.SetHeight(self, height) Touch(self, "SetHeight") self.height = height end
     function methods.GetScale(self) return rawget(self, "scale") or 1 end
     function methods.SetMinMaxValues(self, low, high) self.low, self.high = low, high end
     function methods.SetValueStep(self, step) self.step = step end
@@ -70,7 +78,7 @@ do
     for _, name in ipairs({ "CreateTexture", "CreateFontString", "CreateMaskTexture", "GetThumbTexture" }) do
         methods[name] = function() return Widget() end
     end
-    for _, name in ipairs({ "GetHeight", "GetStringWidth", "GetEffectiveScale", "GetLeft", "GetFrameLevel" }) do
+    for _, name in ipairs({ "GetHeight", "GetStringWidth", "GetLeft", "GetFrameLevel" }) do
         methods[name] = function() return 100 end
     end
     -- How wide a text is: what a test says of it, else as wide as any
@@ -2971,6 +2979,176 @@ test("the samples follow the size in a fight too: they are of the addon's own ma
     Sync()
     eq(#blocked, 0)
     for i = 1, 3 do about(page.views[i].sample.scale, 0.7) end
+end)
+
+--------------------------------------------------------------------------------------
+-- Where the pad stands: under the team line, until it is dragged elsewhere
+--------------------------------------------------------------------------------------
+
+-- The pad taken by its foot, carried to where its middle is `x` across and its top `top`
+-- up, both in its own measure, and let go
+local function Drag(pad, x, top)
+    local grip = pad.grip
+    grip.scripts.OnDragStart(grip)
+    pad.x, pad.top = x, top
+    grip.scripts.OnDragStop(grip)
+end
+
+test("the pad on the screen has a grip over its foot, taken with the left button", function()
+    local pad = Screen()
+    eq(pad.grip ~= nil, true)
+    eq(pad.grip.drag, "LeftButton")
+    eq(pad.grip.mouse, true)
+    eq(pad.grip.height, pad.footHeight)
+    eq(pad.footHeight > 0, true)
+end)
+
+test("the pad stands under the team line until it is dragged: its place is written down as none", function()
+    Line()
+    eq(opt.calloutAt, nil)
+    eq(Screen().point[4], 400)
+end)
+
+test("dragged by its foot, the pad stays where it is let go, tied to the screen", function()
+    Line()
+    local pad = Screen()
+    Drag(pad, 640, 512)
+    eq(opt.calloutAt, "640.0 512.0")
+    eq(pad.moving, false)
+    eq(pad.point[1], "TOP")
+    eq(pad.point[2], UIParent)
+    eq(pad.point[3], "BOTTOMLEFT")
+    about(pad.point[4], 640)
+    about(pad.point[5], 512)
+    -- The place is the addon's own, not the game's memory of frames moved
+    eq(pad.userPlaced, false)
+end)
+
+test("a pad with a place of its own does not follow the team line", function()
+    local line = Line()
+    local pad = Screen()
+    Drag(pad, 640, 512)
+    line.x = 900
+    ns.UpdateCallouts()
+    about(pad.point[4], 640)
+    line.shown = false
+    ns.UpdateCallouts()
+    about(pad.point[5], 512)
+end)
+
+test("a smaller pad dragged: its place is written in the screen's measure, and it stays there at any size", function()
+    opt.calloutScale = 80
+    local pad = Screen()
+    -- 500 across and 400 up of its own are 400 and 320 of the screen's
+    Drag(pad, 500, 400)
+    eq(opt.calloutAt, "400.0 320.0")
+    about(pad.point[4], 500)
+    about(pad.point[5], 400)
+    opt.calloutScale = 100
+    ns.UpdateCallouts()
+    about(pad.point[4], 400)
+    about(pad.point[5], 320)
+end)
+
+test("a right click on the foot brings the pad back under the team line", function()
+    Line()
+    local pad = Screen()
+    Drag(pad, 640, 512)
+    pad.grip.scripts.OnMouseUp(pad.grip, "RightButton")
+    eq(opt.calloutAt, "")
+    about(pad.point[4], 400)
+    about(pad.point[5], 246)
+end)
+
+test("a left click on the foot moves nothing", function()
+    Line()
+    local pad = Screen()
+    Drag(pad, 640, 512)
+    pad.grip.scripts.OnMouseUp(pad.grip, "LeftButton")
+    eq(opt.calloutAt, "640.0 512.0")
+end)
+
+test("in a fight the pad is not moved: the game would not let it, and the foot says so", function()
+    local pad = Screen()
+    Fight()
+    local grip = pad.grip
+    grip.scripts.OnDragStart(grip)
+    eq(rawget(pad, "moving") == true, false)
+    eq(#blocked, 0)
+    eq(pad.strip.text, "It cannot be moved in a fight")
+    grip.scripts.OnDragStop(grip)
+    eq(opt.calloutAt, nil)
+    eq(#blocked, 0)
+end)
+
+test("in a fight a right click on the foot is taken after it", function()
+    Line()
+    local pad = Screen()
+    Drag(pad, 640, 512)
+    Fight()
+    pad.grip.scripts.OnMouseUp(pad.grip, "RightButton")
+    eq(#blocked, 0)
+    about(pad.point[4], 640)
+    Peace()
+    about(pad.point[4], 400)
+end)
+
+test("a fight that begins while the pad is carried lets it go where it is", function()
+    local pad = Screen()
+    local grip = pad.grip
+    grip.scripts.OnDragStart(grip)
+    eq(pad.moving, true)
+    pad.x, pad.top = 640, 512
+    Fight()
+    eq(pad.moving, false)
+    eq(opt.calloutAt, "640.0 512.0")
+    eq(#blocked, 0)
+    -- The mouse let go in the fight does nothing more
+    grip.scripts.OnDragStop(grip)
+    eq(#blocked, 0)
+    eq(opt.calloutAt, "640.0 512.0")
+end)
+
+test("the pads of the basin and of the islands stand where that of the gulch was let go", function()
+    Drag(Screen(), 640, 512)
+    about(Basin().point[4], 640)
+    about(Islands().point[5], 512)
+end)
+
+test("the pad of the basin is dragged by its foot too, and the others follow", function()
+    local pad = Basin()
+    eq(pad.grip ~= nil, true)
+    Drag(pad, 300, 700)
+    eq(opt.calloutAt, "300.0 700.0")
+    world.map = 489
+    about(Screen().point[4], 300)
+end)
+
+test("a place that is none is no place: the pad stands under the team line", function()
+    Line()
+    opt.calloutAt = "somewhere"
+    about(Screen().point[4], 400)
+    opt.calloutAt = 12
+    ns.UpdateCallouts()
+    about(Screen().point[4], 400)
+end)
+
+test("the samples of the settings have no grip: they stand on their stage", function()
+    local page = Synced()
+    for i = 1, 3 do eq(rawget(page.views[i].sample, "grip"), nil) end
+end)
+
+test("pointing at the foot tells how the pad is moved, and how it comes back", function()
+    local pad = Screen()
+    local lines = {}
+    local AddLine, SetText = GameTooltip.AddLine, GameTooltip.SetText
+    function GameTooltip:SetText(text) lines[#lines + 1] = text end
+    function GameTooltip:AddLine(text) lines[#lines + 1] = text end
+    local ok, why = pcall(pad.grip.scripts.OnEnter, pad.grip)
+    GameTooltip.AddLine, GameTooltip.SetText = AddLine, SetText
+    if not ok then error(why, 0) end
+    eq(lines[1], "Drag to move")
+    eq(lines[2], "Right-click: back under the team line")
 end)
 
 print(("%d tests, %d failed"):format(ran, failed))

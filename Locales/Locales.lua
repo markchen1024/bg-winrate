@@ -304,6 +304,8 @@ local KEYS = {
     "What a game gives is listed nowhere, so it is measured: your reputation when you enter a battleground and when you leave it, of every game played to its end. A lost game gives some too, so the games are counted as you win and lose them. Reputation from quests and Marks of Honor is not counted: with it, fewer games are needed.",
     "Tell after each game",
     "A line in the chat: what the game gave, and how many games are left",
+    "Right-click: back under the team line",
+    "It cannot be moved in a fight",
 }
 ns.LOCALE_KEYS = KEYS
 

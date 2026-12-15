@@ -393,6 +393,11 @@ test("the pad of the callouts is of its whole size until the settings say otherw
     eq(BGWinRateDB.options.calloutScale, 100)
 end)
 
+test("the pad of the callouts has no place of its own until it is dragged", function()
+    Start({})
+    eq(BGWinRateDB.options.calloutAt, "")
+end)
+
 test("/bgwr texts writes down what it finds where the addon keeps what it knows", function()
     Start({})
     strtrim = strtrim or function(text) return (text:gsub("^%s+", ""):gsub("%s+$", "")) end

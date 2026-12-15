@@ -74,6 +74,8 @@ To try a pad without a match, the button beside its picture on the Callouts page
 
 A pad is as wide as the team line it stands under. If that is too much of your screen, the `Size` under the button on the Callouts page makes all three smaller, down to 60 of a hundred. A size changed in a fight is taken when the fight is over.
 
+A pad stands under the team line and goes where that is dragged. To give it a place of its own, drag it by its foot, the line of text under its buttons: it stays where you let it go, and the other two pads stand there too. A right click on the foot sends it back under the team line. Out of a fight only: in one the game holds the pad where it is. The pad tried without a match is dragged the same way, so the place can be chosen before a match.
+
 ![The Callouts page of the settings](.github/screenshots/callouts-settings.png)
 
 **Players met.** Games played with and against a player, in chat once when a match starts and in the tooltip.

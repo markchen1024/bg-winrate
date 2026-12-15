@@ -788,6 +788,7 @@ local function Foot(pad, top, height, Hint)
     strip:SetWordWrap(false)
     strip:SetText(Hint())
     local foot = { strip = strip }
+    pad.footHeight = height - top
     local quiet, told = true, 0    -- quiet: the strip shows the hint, not what was said
     function foot.Tell(text, color)
         told = told + 1
@@ -908,13 +909,24 @@ function ns.CalloutScale()
     return math.max(SMALLEST, math.min(100, percent)) / 100
 end
 
--- Under the team line, or in its place while that is not shown: worked out from where the
--- line is on the screen, and the pad tied to the screen there, as large as the settings say
+-- The place of its own a pad was dragged to: the middle of its top, across and up in the
+-- screen's measure. None until it is dragged, and none again when it is sent back.
+local function Own()
+    local at = opt and opt.calloutAt
+    if type(at) ~= "string" then return end
+    local x, y = at:match("^(%-?[%d.]+) (%-?[%d.]+)$")
+    x, y = tonumber(x), tonumber(y)
+    if x and y then return x, y end
+end
+
+-- Where it was dragged to; else under the team line, or in its place while that is not
+-- shown: worked out from where the line is on the screen. The pad is tied to the screen
+-- there, as large as the settings say.
 local function Place(frame)
     local line = ns.TeamLine and ns.TeamLine()
     local scale = ns.CalloutScale()
-    local x, y
-    if line then
+    local x, y = Own()
+    if not x and line then
         local whole = UIParent:GetEffectiveScale()
         local ratio = (line:GetEffectiveScale() or 1) / (whole and whole > 0 and whole or 1)
         local centre, top, bottom = line:GetCenter(), line:GetTop(), line:GetBottom()
@@ -938,9 +950,63 @@ local function Place(frame)
     end
 end
 
+-- The pad that is carried by the mouse now, if one is
+local carried
+
+-- Let go: where it is, is its place from now on, and that of the other pads
+local function Drop()
+    local frame = carried
+    if not frame then return end
+    carried = nil
+    doing, ns.callingAt = "pad", GetTime()
+    frame:StopMovingOrSizing()
+    -- Our own saved place, not the game's layout cache
+    frame:SetUserPlaced(false)
+    local whole = UIParent:GetEffectiveScale()
+    local ratio = (frame:GetEffectiveScale() or 1) / (whole and whole > 0 and whole or 1)
+    local x, top = frame:GetCenter(), frame:GetTop()
+    if x and top then opt.calloutAt = ("%.1f %.1f"):format(x * ratio, top * ratio) end
+    frame.placed = nil
+    Place(frame)
+end
+
+-- A pad on the screen is carried by its foot, the one part of it that is no button, and a
+-- right click there sends it back under the team line. Not in a fight: the game holds a
+-- frame of its kind then.
+local function Movable(frame)
+    local grip = CreateFrame("Frame", nil, frame)
+    grip:SetPoint("BOTTOMLEFT")
+    grip:SetPoint("BOTTOMRIGHT")
+    grip:SetHeight(frame.footHeight)
+    grip:EnableMouse(true)
+    grip:RegisterForDrag("LeftButton")
+    frame:SetMovable(true)
+    grip:SetScript("OnDragStart", function()
+        if InCombatLockdown() then return frame.Tell(L["It cannot be moved in a fight"], "no") end
+        carried = frame
+        doing, ns.callingAt = "pad", GetTime()
+        frame:StartMoving()
+    end)
+    grip:SetScript("OnDragStop", Drop)
+    grip:SetScript("OnMouseUp", function(_, button)
+        if button ~= "RightButton" then return end
+        opt.calloutAt = ""
+        -- In a fight it goes back when the fight is over
+        if not InCombatLockdown() then Place(frame) end
+    end)
+    grip:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(grip, "ANCHOR_BOTTOM", 0, -2)
+        GameTooltip:SetText(L["Drag to move"], 1, 1, 1)
+        GameTooltip:AddLine(L["Right-click: back under the team line"], 0.6, 0.6, 0.6)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    frame.grip = grip
+end
+
 -- What the pad of another battleground takes from this one
 ns.PadKit = { Fill = Fill, Set = Set, Short = Short, Shifted = Shifted, Colours = Colours, Face = Face, Foot = Foot,
-    Place = Place, WIDTH = WIDTH, EDGE = EDGE, SLASH = SLASH, LEFT = LEFT, RIGHT = RIGHT }
+    Place = Place, Movable = Movable, WIDTH = WIDTH, EDGE = EDGE, SLASH = SLASH, LEFT = LEFT, RIGHT = RIGHT }
 
 function ns.UpdateCallouts()
     if not opt then return end
@@ -960,6 +1026,7 @@ function ns.UpdateCallouts()
         -- Beside it while it is tried: ends the test
         pad.close = T.IconButton(pad, "Close", 22, function() ns.TestCallouts(false) end)
         pad.close:SetPoint("TOPLEFT", pad, "TOPRIGHT", 4, 0)
+        Movable(pad)
     end
     if not pad then return end
     -- Its texts and colours are the addon's own
@@ -1038,7 +1105,11 @@ binder:RegisterEvent("PLAYER_REGEN_ENABLED")
 binder:SetScript("OnEvent", function(_, event)
     -- A fight begins, and the game tells of it before it closes the buttons: the last
     -- moment to change them. The words lose their names until the fight is over.
-    if event == "PLAYER_REGEN_DISABLED" then return Bake(true) end
+    -- And a pad carried by the mouse is let go: in the fight the game would hold it
+    if event == "PLAYER_REGEN_DISABLED" then
+        Drop()
+        return Bake(true)
+    end
     -- A test of the pad ends with the place it was begun in, and a match begins at home
     if event == "PLAYER_ENTERING_WORLD" then
         testing = false
