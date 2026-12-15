@@ -77,6 +77,24 @@ UIParent, GameTooltip = Widget(), Widget()
 function GameTooltip:SetOwner() tip = {} end
 function GameTooltip:AddDoubleLine(left, right) tip[#tip + 1] = { left, right } end
 function GameTooltip:AddLine(text) tip[#tip + 1] = { text } end
+-- What the addon lays behind the tooltip, and what it asked to be told of it
+local grounds, hooked
+function GameTooltip:CreateTexture(_, layer)
+    local ground = Widget()
+    ground.layer, ground.shown, ground.points = layer, true, {}
+    function ground:SetColorTexture(_, _, _, alpha) self.alpha = alpha end
+    function ground:SetPoint(...) self.points[#self.points + 1] = { ... } end
+    function ground:Show() self.shown = true end
+    function ground:Hide() self.shown = false end
+    function ground:SetShown(on) self.shown = on and true or false end
+    grounds[#grounds + 1] = ground
+    return ground
+end
+function GameTooltip:HookScript(name, fn) hooked[name] = fn end
+-- The game tells whoever asked that the tooltip is gone
+function GameTooltip:Hide()
+    if hooked.OnHide then hooked.OnHide(self) end
+end
 
 STANDARD_TEXT_FONT = "font"
 function wipe(t) for key in pairs(t) do t[key] = nil end return t end
@@ -162,6 +180,7 @@ function ClearAchievementComparisonUnit() compared = nil end
 local function Start(others)
     now, timers, tickers, frames = 1000, {}, {}, {}
     me, players, shown, plates, compared, cursor, tip = "Mark", others, {}, {}, nil, 0, {}
+    grounds, hooked = {}, {}
     BGWinRateDB = { platesDone = true }     -- the friendly nameplates were switched on long ago
     SlashCmdList = {}
     ns = {}
@@ -321,6 +340,57 @@ test("the order: win rates, no games, waiting, no answer, not nearby", function(
     Pass(9)
     Show("Cora")
     eq(table.concat(Names(1), " "), "Ivy Anna Cora Erik Bert")
+end)
+
+--------------------------------------------------------------------------------------
+-- Behind the list
+--------------------------------------------------------------------------------------
+
+test("nothing is laid behind the tooltip until the list is shown", function()
+    Start({ Anna = { side = 1 } })
+    eq(#grounds, 0)
+end)
+
+test("behind the list lies a ground that lets nothing through: under the team line stands the pad", function()
+    Start({ Anna = { side = 1 } })
+    List(1)
+    eq(#grounds, 1)
+    eq(grounds[1].layer, "BACKGROUND")
+    eq(grounds[1].alpha, 1)
+    eq(grounds[1].shown, true)
+end)
+
+test("the ground lies within the border of the tooltip, whose corners are round", function()
+    Start({ Anna = { side = 1 } })
+    List(1)
+    local points = grounds[1].points
+    eq(#points, 2)
+    eq(table.concat(points[1], " "), "TOPLEFT 4 -4")
+    eq(table.concat(points[2], " "), "BOTTOMRIGHT -4 4")
+end)
+
+test("the ground is laid once, however often the list is shown", function()
+    Start({ Anna = { side = 1 } })
+    List(1)
+    List(0)
+    List(1)
+    eq(#grounds, 1)
+    eq(grounds[1].shown, true)
+end)
+
+test("the ground goes with the list: the tooltip of anything else is the game's own", function()
+    Start({ Anna = { side = 1 } })
+    List(1)
+    local line = ns.TeamLine()
+    line.scripts.OnLeave(line)
+    eq(grounds[1].shown, false)
+    List(1)
+    eq(grounds[1].shown, true)
+end)
+
+test("the pad of the callouts is of its whole size until the settings say otherwise", function()
+    Start({})
+    eq(BGWinRateDB.options.calloutScale, 100)
 end)
 
 test("/bgwr texts writes down what it finds where the addon keeps what it knows", function()

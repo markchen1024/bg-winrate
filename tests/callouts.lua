@@ -53,6 +53,11 @@ do
     function methods.GetWidth(self) return rawget(self, "width") or 100 end
     function methods.SetPoint(self, ...) Touch(self, "SetPoint") self.point = { ... } end
     function methods.ClearAllPoints(self) Touch(self, "ClearAllPoints") self.point = nil end
+    function methods.SetScale(self, scale) Touch(self, "SetScale") self.scale = scale end
+    function methods.GetScale(self) return rawget(self, "scale") or 1 end
+    function methods.SetMinMaxValues(self, low, high) self.low, self.high = low, high end
+    function methods.SetValueStep(self, step) self.step = step end
+    function methods.SetValue(self, value) self.value = value end
     -- What a button of the game's kind does at a click is written on it
     function methods.SetAttribute(self, name, value)
         Touch(self, "SetAttribute")
@@ -2786,6 +2791,186 @@ test("the keys of the islands stand in four columns on the settings page: the no
     -- column's 180 less 16 at either edge
     eq(boxes[1].width, 68)
     eq(boxes[11].width, 68)
+end)
+
+--------------------------------------------------------------------------------------
+-- How large the pad is
+--------------------------------------------------------------------------------------
+
+-- Near enough: a size is a share, and a share is no whole number
+local function about(got, want)
+    if type(got) ~= "number" or math.abs(got - want) > 0.001 then
+        error(("got %s, wanted %s"):format(tostring(got), tostring(want)), 2)
+    end
+end
+
+-- A team line on the screen: its middle 400 across, from 250 to 300 up
+local function Line()
+    local line = Widget()
+    line.x, line.top, line.bottom = 400, 300, 250
+    function ns.TeamLine() return line end
+    return line
+end
+
+-- The page of the settings built, and all of it that is brought up to date
+local function Synced()
+    local page, widgets = Widget(), {}
+    local kit = { width = 720, opt = opt, changed = 0 }
+    function kit.Changed() kit.changed = kit.changed + 1 end
+    function kit.Add(widget) widgets[#widgets + 1] = widget return widget end
+    kit.Live = kit.Add
+    CalloutsPage().Build(page, kit)
+    local function Sync()
+        for _, widget in ipairs(widgets) do widget.Sync() end
+    end
+    Sync()
+    return page, kit, Sync
+end
+
+test("the pad is of its whole size until the settings say otherwise", function()
+    eq(ns.CalloutScale(), 1)
+    about(Screen().scale, 1)
+end)
+
+test("the pad is as large as the settings say", function()
+    opt.calloutScale = 80
+    about(Screen().scale, 0.8)
+end)
+
+test("a smaller pad stands where the whole one stood: under the middle of the team line, 4 under its foot", function()
+    Line()
+    opt.calloutScale = 80
+    local point = Screen().point
+    eq(point[1], "TOP")
+    eq(point[2], UIParent)
+    eq(point[3], "BOTTOMLEFT")
+    -- The game counts the way to a frame in the frame's own measure: 400 across and 246 up
+    -- of the screen's are more of a smaller frame's
+    about(point[4], 500)
+    about(point[5], 307.5)
+end)
+
+test("with no team line a smaller pad keeps the place of its own", function()
+    opt.calloutScale = 80
+    local point = Screen().point
+    eq(point[3], "TOP")
+    about(point[5], -232.5)
+end)
+
+test("a size changed while the pad stands is taken at once, and the pad stays where it was", function()
+    Line()
+    local pad = Screen()
+    about(pad.scale, 1)
+    opt.calloutScale = 70
+    ns.UpdateCallouts()
+    about(pad.scale, 0.7)
+    about(pad.point[4], 400 / 0.7)
+end)
+
+test("a size changed in a fight is taken after it: the game lets a frame of its kind be sized only out of one", function()
+    local pad = Screen()
+    Fight()
+    opt.calloutScale = 70
+    ns.UpdateCallouts()
+    Tick()
+    about(pad.scale, 1)
+    eq(#blocked, 0)
+    Peace()
+    about(pad.scale, 0.7)
+    eq(#blocked, 0)
+end)
+
+test("the size is held between 60 and 100 of a hundred, whatever the settings hold", function()
+    opt.calloutScale = 20
+    eq(ns.CalloutScale(), 0.6)
+    opt.calloutScale = 250
+    eq(ns.CalloutScale(), 1)
+    opt.calloutScale = "large"
+    eq(ns.CalloutScale(), 1)
+    opt.calloutScale = nil
+    eq(ns.CalloutScale(), 1)
+end)
+
+test("the pads of the basin and of the islands are as large as that of the gulch", function()
+    opt.calloutScale = 80
+    about(Basin().scale, 0.8)
+    about(Islands().scale, 0.8)
+end)
+
+test("the pad of the basin takes a size changed in a fight after it", function()
+    local pad = Basin()
+    about(pad.scale, 1)
+    Fight()
+    opt.calloutScale = 70
+    All()
+    about(pad.scale, 1)
+    eq(#blocked, 0)
+    Peace()
+    about(pad.scale, 0.7)
+    eq(#blocked, 0)
+end)
+
+test("the settings page has the size under the button that tries the pad: from 60 to 100, by fives", function()
+    local page = Synced()
+    local slider = page.size.slider
+    eq(slider.low, 60)
+    eq(slider.high, 100)
+    eq(slider.step, 5)
+    eq(slider.value, 100)
+    eq(page.size.value.text, "100%")
+end)
+
+test("the size moved is written down, by fives, and the pads are told", function()
+    local page, kit = Synced()
+    local slider = page.size.slider
+    slider.scripts.OnValueChanged(slider, 80)
+    eq(opt.calloutScale, 80)
+    eq(kit.changed, 1)
+    slider.scripts.OnValueChanged(slider, 73.4)
+    eq(opt.calloutScale, 75)
+    eq(kit.changed, 2)
+    -- Put where it stands, it changes nothing
+    slider.scripts.OnValueChanged(slider, 75)
+    eq(kit.changed, 2)
+end)
+
+test("the size shows what the settings hold", function()
+    opt.calloutScale = 85
+    local page = Synced()
+    eq(page.size.value.text, "85%")
+    eq(page.size.slider.value, 85)
+end)
+
+test("the size stands under the button that tries the pad, as wide as it, and within the lowest stage", function()
+    local page = Synced()
+    local try, size = page.try, page.size
+    eq(size.point[1], "TOPRIGHT")
+    eq(size.point[4], try.point[4])
+    eq(size.width, try.width)
+    -- Down the page: the button's foot, then the size
+    local foot = -try.point[5] + try.height / 2
+    eq(-size.point[5] >= foot + 6, true)
+    -- The stage begins 20 down the page, and the lowest is 124 high
+    eq(-try.point[5] - try.height / 2 >= 20 + 8, true)
+    eq(-size.point[5] + size.height <= 20 + 124 - 8, true)
+end)
+
+test("the samples of the settings are as large as the pad on the screen", function()
+    opt.calloutScale = 80
+    local page, _, Sync = Synced()
+    for i = 1, 3 do about(page.views[i].sample.scale, 0.8) end
+    opt.calloutScale = 100
+    Sync()
+    for i = 1, 3 do about(page.views[i].sample.scale, 1) end
+end)
+
+test("the samples follow the size in a fight too: they are of the addon's own making", function()
+    local page, _, Sync = Synced()
+    Fight()
+    opt.calloutScale = 70
+    Sync()
+    eq(#blocked, 0)
+    for i = 1, 3 do about(page.views[i].sample.scale, 0.7) end
 end)
 
 print(("%d tests, %d failed"):format(ran, failed))

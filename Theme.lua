@@ -547,25 +547,13 @@ function T.Toggle(parent, width, height, label, about, get, set)
     return row
 end
 
-function T.Slider(parent, width, height, label, low, high, get, set)
-    local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(width, height)
-    Words(row, label)
-    local box = CreateFrame("Frame", nil, row)
-    box:SetSize(44, 24)
-    box:SetPoint("RIGHT", -16, 0)
-    T.Inset(box)
-    T.Border(box, C.line)
-    local value = T.Text(box, 13, C.text, true, "CENTER")
-    value:SetPoint("CENTER")
-
-    local length = 130
-    local slider = CreateFrame("Slider", nil, row)
+-- The rail of a slider with its knob, gold up to the knob. slider.At(v) puts the knob at v.
+local function Rail(parent, length, low, high, step)
+    local slider = CreateFrame("Slider", nil, parent)
     slider:SetOrientation("HORIZONTAL")
     slider:SetSize(length, 20)
-    slider:SetPoint("RIGHT", -72, 0)
     slider:SetMinMaxValues(low, high)
-    slider:SetValueStep(1)
+    slider:SetValueStep(step)
     slider:SetObeyStepOnDrag(true)
     T.Groove(slider, length, 4):SetPoint("LEFT")
     local fill = T.Gradient(slider, "BORDER", 0, "VERTICAL", C.goldDeep, 1, C.goldLight, 1)
@@ -578,17 +566,63 @@ function T.Slider(parent, width, height, label, low, high, get, set)
     thumb:SetVertexColor(C.text[1], C.text[2], C.text[3], 1)
     slider:SetScript("OnEnter", function() thumb:SetVertexColor(C.goldLight[1], C.goldLight[2], C.goldLight[3], 1) end)
     slider:SetScript("OnLeave", function() thumb:SetVertexColor(C.text[1], C.text[2], C.text[3], 1) end)
+    function slider.At(v)
+        fill:SetWidth(math.max(1, 7 + (length - 14) * (v - low) / (high - low)))
+        slider:SetValue(v)
+    end
+    return slider
+end
+
+function T.Slider(parent, width, height, label, low, high, get, set)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetSize(width, height)
+    Words(row, label)
+    local box = CreateFrame("Frame", nil, row)
+    box:SetSize(44, 24)
+    box:SetPoint("RIGHT", -16, 0)
+    T.Inset(box)
+    T.Border(box, C.line)
+    local value = T.Text(box, 13, C.text, true, "CENTER")
+    value:SetPoint("CENTER")
+
+    local slider = Rail(row, 130, low, high, 1)
+    slider:SetPoint("RIGHT", -72, 0)
 
     row.Sync = function()
         local v = get()
         value:SetText(tostring(v))
-        fill:SetWidth(math.max(1, 7 + (length - 14) * (v - low) / (high - low)))
-        slider:SetValue(v)
+        slider.At(v)
     end
     slider:SetScript("OnValueChanged", function(_, v)
         v = math.floor(v + 0.5)
         if v ~= get() then set(v) end
     end)
+    return row
+end
+
+-- A slider for a narrow place: its name and its value over the rail, which is as wide as
+-- all of it. The value goes by `step`, and show(v) writes it.
+function T.Gauge(parent, width, label, low, high, step, get, set, show)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetSize(width, 34)
+    local name = T.Text(row, 12, C.dim)
+    name:SetPoint("TOPLEFT")
+    name:SetText(label)
+    local value = T.Text(row, 12, C.text, true, "RIGHT")
+    value:SetPoint("TOPRIGHT")
+    local slider = Rail(row, width, low, high, step)
+    slider:SetPoint("BOTTOMLEFT")
+
+    row.Sync = function()
+        local v = get()
+        value:SetText(show(v))
+        slider.At(v)
+    end
+    slider:SetScript("OnValueChanged", function(_, v)
+        v = math.floor(v / step + 0.5) * step
+        if v ~= get() then set(v) end
+    end)
+    row.slider, row.value = slider, value
     return row
 end
 

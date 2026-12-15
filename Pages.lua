@@ -1291,9 +1291,28 @@ local function BuildCallouts(page, kit)
         kind.Test(not kind.Testing())
         Label()
     end)
-    try:SetPoint("RIGHT", page, "TOPLEFT", kit.width - 10, -20 - STAGE / 2)
+    -- With the size under it, the two in the middle of the lowest stage's height: the
+    -- button 34 high, 8 between them, the size 34
+    local top = (STAGE - (34 + 8 + 34)) / 2
+    try:SetPoint("RIGHT", page, "TOPLEFT", kit.width - 10, -20 - top - 17)
     try:SetFrameLevel(page:GetFrameLevel() + 10)
     page.try = try
+    -- How large the pad is, on the screen and here
+    local size = T.Gauge(page, 150, L["Size"], ns.CALLOUT_SMALLEST, 100, 5,
+        function() return math.floor(ns.CalloutScale() * 100 + 0.5) end,
+        function(v)
+            kit.opt.calloutScale = v
+            kit.Changed()
+        end,
+        function(v) return v .. "%" end)
+    size:SetPoint("TOPRIGHT", page, "TOPLEFT", kit.width - 10, -20 - top - 34 - 8)
+    size:SetFrameLevel(page:GetFrameLevel() + 10)
+    size.slider:SetFrameLevel(page:GetFrameLevel() + 11)
+    kit.Add(size)
+    kit.Add({ Sync = function()
+        for _, view in ipairs(page.views) do view.sample:SetScale(ns.CalloutScale()) end
+    end })
+    page.size = size
     if #kinds > 1 then
         -- One under the other, 26 high and 6 apart, in the middle of the stage's height
         local first = (STAGE - (#kinds * 32 - 6)) / 2

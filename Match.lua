@@ -629,6 +629,21 @@ local function TeamList(side)
     return list
 end
 
+-- Behind the list: the game's tooltip lets through what lies under it, and under the team
+-- line lies the pad of the callouts, whose words would then stand among the names. A ground
+-- of the tooltip's own, under its texts and within its border, that goes when the tooltip does.
+local ground
+local function Ground()
+    if not ground then
+        ground = GameTooltip:CreateTexture(nil, "BACKGROUND", nil, -8)
+        ground:SetColorTexture(0.05, 0.045, 0.04, 1)
+        ground:SetPoint("TOPLEFT", 4, -4)
+        ground:SetPoint("BOTTOMRIGHT", -4, 4)
+        GameTooltip:HookScript("OnHide", function() ground:Hide() end)
+    end
+    ground:Show()
+end
+
 -- The half of the line the mouse is over tells which team is listed
 local function TeamTip(self)
     local first = ownSide or 0
@@ -670,6 +685,7 @@ local function TeamTip(self)
     if ns.Blocked() then GameTooltip:AddLine(L["The game blocked the queries. /reload to try again."], 0.89, 0.34, 0.29, true) end
     GameTooltip:AddLine(L["Drag to move"], 0.6, 0.6, 0.6)
     GameTooltip:Show()
+    Ground()
     return side
 end
 

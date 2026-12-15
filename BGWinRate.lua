@@ -65,6 +65,7 @@ local DEFAULTS = {
     callouts = true,           -- a key or a click tells the team: in Warsong Gulch where a flag carrier is,
                                -- in Arathi Basin and Darkspear Islands how many come to a node
     calloutPad = true,         -- with its buttons under the team line
+    calloutScale = 100,        -- how large the pad is, of a hundred: 60 to 100
     -- The key of each button, as the game writes keys: "" for none (see Callouts.lua)
     calloutKey1 = "", calloutKey2 = "", calloutKey3 = "", calloutKey4 = "", calloutKey5 = "",
     calloutKey6 = "", calloutKey7 = "", calloutKey8 = "", calloutKey9 = "", calloutKey10 = "",

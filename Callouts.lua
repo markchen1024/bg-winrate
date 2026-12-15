@@ -899,10 +899,20 @@ function ns.CalloutPad(parent, name, secure)
     return new
 end
 
+-- How large a pad is, as a share of the size it was made in: as the settings say, and not
+-- so small that it cannot be read. Never larger: whole, it is as wide as the team line.
+local SMALLEST = 60
+ns.CALLOUT_SMALLEST = SMALLEST
+function ns.CalloutScale()
+    local percent = opt and tonumber(opt.calloutScale) or 100
+    return math.max(SMALLEST, math.min(100, percent)) / 100
+end
+
 -- Under the team line, or in its place while that is not shown: worked out from where the
--- line is on the screen, and the pad tied to the screen there
+-- line is on the screen, and the pad tied to the screen there, as large as the settings say
 local function Place(frame)
     local line = ns.TeamLine and ns.TeamLine()
+    local scale = ns.CalloutScale()
     local x, y
     if line then
         local whole = UIParent:GetEffectiveScale()
@@ -912,16 +922,19 @@ local function Place(frame)
             x, y = centre * ratio, line:IsShown() and bottom * ratio - 4 or top * ratio
         end
     end
-    -- Where it stands, as one text
-    local at = x and ("%.1f %.1f"):format(x, y) or "its own"
+    -- Where it stands and how large it is, as one text
+    local at = (x and ("%.1f %.1f"):format(x, y) or "its own") .. (" of %.2f"):format(scale)
     if at == frame.placed then return end
     frame.placed = at
     doing, ns.callingAt = "pad", GetTime()
+    frame:SetScale(scale)
     frame:ClearAllPoints()
+    -- The game counts the way to a frame in the frame's own measure: of a smaller frame
+    -- more of it leads to the same place
     if x then
-        frame:SetPoint("TOP", UIParent, "BOTTOMLEFT", x, y)
+        frame:SetPoint("TOP", UIParent, "BOTTOMLEFT", x / scale, y / scale)
     else
-        frame:SetPoint("TOP", UIParent, "TOP", 0, -186)
+        frame:SetPoint("TOP", UIParent, "TOP", 0, -186 / scale)
     end
 end
 
