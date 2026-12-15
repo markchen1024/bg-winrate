@@ -238,7 +238,7 @@ local function Reset()
     opt.callouts, opt.calloutPad = true, true
     for slot = 1, SLOTS do opt["calloutKey" .. slot] = "" end
     for slot = 1, 15 do opt["arathiKey" .. slot] = "" end
-    for slot = 1, 20 do opt["darkspearKey" .. slot] = "" end
+    for slot = 1, 18 do opt["darkspearKey" .. slot] = "" end
     function ns.TeamLine() return nil end
     ns.TestCallouts(false)
     ns.TryCallouts(false)
@@ -1557,12 +1557,17 @@ test("on the settings page the key of the switch stands first, as the switch doe
     -- And after those of the gulch the fifteen of the basin, the nodes down the first column
     eq(words[12], "ST")
     eq(words[15], "LM")
-    -- And then the twenty of the islands: a base, the flag cell under it, and so across
+    -- And then the eighteen of the islands: a base, "Inc", "5+", the first of the flag, and
+    -- so across; the column of the flag ends with its third
     eq(words[27], "Cove")
-    eq(words[28], "FC Cove")
-    eq(words[29], "Inc")
+    eq(words[28], "Inc")
+    eq(words[29], "5+")
+    eq(words[30], "EFC")
     eq(words[31], "Tower")
-    eq(#words, 11 + 15 + 20)
+    eq(words[34], "Our FC")
+    eq(words[38], "Flag up")
+    eq(words[41], "Taken")
+    eq(#words, 11 + 15 + 18)
 end)
 
 test("a key given to a second button is taken from the first", function()
@@ -2273,7 +2278,7 @@ test("a key of the basin is set on the settings page", function()
     local ok, why = pcall(Built)
     theme.KeyBox = KeyBox
     if not ok then error(why, 0) end
-    eq(#boxes, 11 + 15 + 20)
+    eq(#boxes, 11 + 15 + 18)
     -- The first of the basin: its first node
     boxes[12].set("F7")
     eq(opt.arathiKey1, "F7")
@@ -2300,9 +2305,12 @@ test("after an update that brought Nodes.lua, until the game starts again, the s
 end)
 
 --------------------------------------------------------------------------------------
--- Darkspear Islands: four bases and the middle, where a flag stands. The nodes are as in
--- Arathi Basin, and under each is a cell that tells where a flag carrier goes
+-- Darkspear Islands: four bases and the middle, where a flag stands. Its pad is that of
+-- Arathi Basin with one row more, of the flag, which speaks of the node chosen as the
+-- other buttons do
 --------------------------------------------------------------------------------------
+
+local EFC, OURS, UP = 11, 12, 13       -- of the buttons that speak, the three of the flag
 
 -- A match of Darkspear Islands just begun: its pad on the screen
 local function Islands()
@@ -2311,26 +2319,32 @@ local function Islands()
     return Named("BGWinRateDarkspear")
 end
 
-test("what is said in the islands: of a node as in Arathi Basin, and where a flag carrier goes", function()
+test("what is said in the islands: of a node as in Arathi Basin, and of the flag by the node chosen", function()
     eq(ns.Darkspear.Text(2, 4), "Inc Tower: 3")
     eq(ns.Darkspear.Text(1, 1), "Inc Cove")
     eq(ns.Darkspear.Text(5, 8), "Mid needs help")
     eq(ns.Darkspear.Text(4, 9), "Ruins taken")
-    eq(ns.Darkspear.FlagText(2, false), "EFC going Tower")
-    eq(ns.Darkspear.FlagText(3, true), "Our FC going Camp - escort")
-    eq(ns.Darkspear.FlagText(5, false), "Flag is up - get it")
-    eq(ns.Darkspear.FlagText(5, true), "Flag is up - get it")
+    eq(ns.Darkspear.Text(2, EFC), "EFC going Tower")
+    eq(ns.Darkspear.Text(3, OURS), "Our FC going Camp - escort")
+    eq(ns.Darkspear.Text(2, UP), "Flag is up - get it")
+    eq(ns.Darkspear.Text(nil, UP), "Flag is up - get it")
 end)
 
-test("a button of the islands has a name for the settings: a node, a flag cell by its base, a number, a phrase", function()
-    eq(ns.Darkspear.slots, 20)
+test("no flag is carried to the middle, where it stands: a carrier spoken of with the middle is there", function()
+    eq(ns.Darkspear.Text(5, EFC), "EFC: Mid")
+    eq(ns.Darkspear.Text(5, OURS), "Our FC at Mid - help")
+end)
+
+test("a button of the islands has a name for the settings: a node, a number, a phrase, and three of the flag", function()
+    eq(ns.Darkspear.slots, 18)
     eq(ns.Darkspear.Name(2), "Tower")
     eq(ns.Darkspear.Name(5), "Mid")
-    eq(ns.Darkspear.Name(7), "FC Tower")
-    eq(ns.Darkspear.Name(10), "Flag up")
-    eq(ns.Darkspear.Name(11), "Inc")
-    eq(ns.Darkspear.Name(14), "3")
-    eq(ns.Darkspear.Name(20), "Attack")
+    eq(ns.Darkspear.Name(6), "Inc")
+    eq(ns.Darkspear.Name(9), "3")
+    eq(ns.Darkspear.Name(15), "Attack")
+    eq(ns.Darkspear.Name(16), "EFC")
+    eq(ns.Darkspear.Name(17), "Our FC")
+    eq(ns.Darkspear.Name(18), "Flag up")
     -- Arathi Basin has no flag: its buttons are numbered as they were
     eq(ns.Arathi.slots, 15)
     eq(ns.Arathi.Name(6), "Inc")
@@ -2363,100 +2377,161 @@ test("a node of the islands is chosen as one of the basin is, and a number tells
     eq(ns.Darkspear.Node(), 3)
 end)
 
-test("a click on the flag cell under a base tells that their carrier goes there, and a right click that ours does", function()
+test("the buttons of the flag speak of the node chosen: that their carrier goes there, and that ours does", function()
     local pad = Islands()
-    Press(pad.flags[2])
+    Press(pad.tabs[2])
+    Press(pad.says[EFC])
     eq(#sent, 1)
     eq(sent[1][1], "EFC going Tower")
     eq(sent[1][2], "INSTANCE_CHAT")
     eq(pad.strip.text, "EFC going Tower")
-    Press(pad.flags[3], "RightButton")
+    Press(pad.tabs[3])
+    Press(pad.says[OURS])
     eq(sent[2][1], "Our FC going Camp - escort")
     eq(pad.strip.text, "Our FC going Camp - escort")
-end)
-
-test("a flag cell needs no node chosen, and leaves the one chosen as it is", function()
-    local pad = Islands()
-    Press(pad.flags[1])
-    eq(sent[1][1], "EFC going Cove")
-    eq(ns.Darkspear.Node(), nil)
-    Press(pad.tabs[3])
-    Press(pad.flags[2])
     eq(ns.Darkspear.Node(), 3)
-    Press(pad.says[2])
-    eq(sent[3][1], "Inc Camp: 1")
 end)
 
-test("the cell under the middle tells that the flag is up, by either button of the mouse", function()
+test("before a node is chosen a button of a carrier sends nothing, and the pad tells to choose one", function()
     local pad = Islands()
-    Press(pad.flags[5])
-    Press(pad.flags[5], "RightButton")
-    eq(#sent, 2)
-    eq(sent[1][1], "Flag is up - get it")
-    eq(sent[2][1], "Flag is up - get it")
+    Press(pad.says[EFC])
+    eq(#sent, 0)
+    eq(pad.strip.text, "Choose a node first")
+    Press(pad.says[OURS])
+    eq(#sent, 0)
 end)
 
-test("in a fight a flag cell sends all the same, and nothing is forbidden", function()
+test("that the flag is up is told with no node chosen, and with any", function()
+    local pad = Islands()
+    Press(pad.says[UP])
+    eq(#sent, 1)
+    eq(sent[1][1], "Flag is up - get it")
+    eq(pad.strip.text, "Flag is up - get it")
+    eq(ns.Darkspear.Node(), nil)
+    Press(pad.tabs[4])
+    Press(pad.says[UP])
+    eq(sent[2][1], "Flag is up - get it")
+    eq(ns.Darkspear.Node(), 4)
+end)
+
+test("with the middle chosen the buttons of a carrier tell that it is there", function()
+    local pad = Islands()
+    Press(pad.tabs[5])
+    Press(pad.says[EFC])
+    eq(sent[1][1], "EFC: Mid")
+    Press(pad.says[OURS])
+    eq(sent[2][1], "Our FC at Mid - help")
+end)
+
+test("in a fight a node is chosen and the buttons of the flag send of it, and nothing is forbidden", function()
     local pad = Islands()
     Fight()
-    Press(pad.flags[4])
-    Press(pad.flags[4], "RightButton")
+    Press(pad.tabs[4])
+    Press(pad.says[EFC])
+    Press(pad.says[OURS])
+    Press(pad.says[UP])
     eq(#blocked, 0)
     eq(sent[1][1], "EFC going Ruins")
     eq(sent[2][1], "Our FC going Ruins - escort")
-end)
-
-test("a click on a flag cell with a key held sends as one without", function()
-    local pad = Islands()
-    Press(pad.flags[2], "LeftButton", "ctrl-")
-    eq(sent[1][1], "EFC going Tower")
-    Press(pad.flags[2], "RightButton", "shift-")
-    eq(sent[2][1], "Our FC going Tower - escort")
-    Press(pad.flags[5], "LeftButton", "alt-")
     eq(sent[3][1], "Flag is up - get it")
 end)
 
-test("outside the group of the battleground a flag cell sends nothing: the pad shows what would be", function()
+test("a button of the flag sends by either button of the mouse, and with a key held", function()
+    local pad = Islands()
+    Press(pad.tabs[2])
+    Press(pad.says[EFC], "RightButton")
+    eq(sent[1][1], "EFC going Tower")
+    Press(pad.says[OURS], "LeftButton", "ctrl-")
+    eq(sent[2][1], "Our FC going Tower - escort")
+    Press(pad.says[UP], "RightButton", "shift-")
+    eq(sent[3][1], "Flag is up - get it")
+end)
+
+test("outside the group of the battleground a button of the flag sends nothing: the pad shows what would be", function()
     world.group = false
     local pad = Islands()
-    Press(pad.flags[2], "RightButton")
+    Press(pad.says[UP])
+    eq(#sent, 0)
+    eq(pad.strip.text, "Not sent here: Flag is up - get it")
+    Press(pad.tabs[2])
+    Press(pad.says[OURS])
     eq(#sent, 0)
     eq(pad.strip.text, "Not sent here: Our FC going Tower - escort")
-    Press(pad.flags[5])
-    eq(pad.strip.text, "Not sent here: Flag is up - get it")
 end)
 
-test("a flag cell just pressed is lit for a moment: in their colour for their carrier, in ours for ours", function()
+test("a button of a carrier names the node it speaks of, and none while none is chosen", function()
+    local pad = Islands()
+    eq(pad.says[EFC].alone.text, "EFC")
+    eq(pad.says[OURS].alone.text, "Our FC")
+    eq(pad.says[UP].alone.text, "Flag up")
+    Press(pad.tabs[2])
+    eq(pad.says[EFC].alone.text, "EFC: Tower")
+    eq(pad.says[OURS].alone.text, "Our FC: Tower")
+    eq(pad.says[UP].alone.text, "Flag up")
+    -- A match that begins has none again
+    ns.Darkspear.SetNode(nil)
+    eq(pad.says[EFC].alone.text, "EFC")
+end)
+
+test("in a fight too a button of a carrier names the node the game chose, and nothing is forbidden", function()
+    local pad = Islands()
+    Fight()
+    Press(pad.tabs[4])
+    eq(pad.says[EFC].alone.text, "EFC: Ruins")
+    eq(pad.says[OURS].alone.text, "Our FC: Ruins")
+    eq(#blocked, 0)
+end)
+
+test("the name of a button of a carrier is written so small that the longest it comes to has its room", function()
+    world.measure = function(text) return #(text.text or "") * 7 end
+    local pad = ns.Darkspear.Pad(UIParent)
+    -- "Our FC: Tower" and "Our FC: Ruins" are the longest: 13 letters of 7, in a room of 107
+    -- alone and of 86 beside a key
+    eq(pad.flags[2].alone.fontSize, 13)
+    eq(pad.flags[2].label.fontSize, 12)
+    -- "EFC: Tower" has its room beside a key too, and "Flag up" never changes
+    eq(pad.flags[1].label.fontSize, 13)
+    eq(pad.flags[3].label.fontSize, 13)
+    -- What it was measured with is not left written on it
+    eq(pad.flags[2].alone.text, "Our FC")
+    eq(pad.flags[2].label.text, "")
+end)
+
+test("a button of the flag just pressed is lit for a moment: in their colour for their carrier, in ours for ours and for a flag that is up", function()
     world.faction = "Horde"
     local pad = Islands()
-    Press(pad.flags[2])
-    eq(pad.flags[2].lit.shown, true)
-    eq(Hue(pad.flags[2].lit), BLUE)
-    Press(pad.flags[2], "RightButton")
-    eq(Hue(pad.flags[2].lit), RED)
+    Press(pad.tabs[2])
+    Press(pad.says[EFC])
+    eq(pad.says[EFC].lit.shown, true)
+    eq(Hue(pad.says[EFC].lit), BLUE)
+    Press(pad.says[OURS])
+    eq(Hue(pad.says[OURS].lit), RED)
+    Press(pad.says[UP])
+    eq(Hue(pad.says[UP].lit), RED)
     Pass(1)
-    eq(pad.flags[2].lit.shown, false)
+    eq(pad.says[EFC].lit.shown, false)
+    eq(pad.says[UP].lit.shown, false)
 end)
 
-test("a flag cell under a base wears their colour at its left and ours at its right, and the one under the middle none", function()
+test("the button of their carrier wears their colour along its foot and that of ours ours; that the flag is up wears none", function()
     world.faction = "Horde"
     local pad = Islands()
-    eq(Hue(pad.flags[1].theirs), BLUE)
-    eq(Hue(pad.flags[1].ours), RED)
-    eq(rawget(pad.flags[5], "theirs"), nil)
+    eq(Worn(pad.flags[1]), BLUE)
+    eq(Worn(pad.flags[2]), RED)
+    eq(Worn(pad.flags[3]), "none")
     world.faction = "Alliance"
     ns.Darkspear.Update()
-    eq(Hue(pad.flags[1].theirs), RED)
-    eq(Hue(pad.flags[1].ours), BLUE)
+    eq(Worn(pad.flags[1]), RED)
+    eq(Worn(pad.flags[2]), BLUE)
 end)
 
-test("the flag cells stand under the nodes, each under its own, and over the numbers: inside the pad and none on another", function()
+test("the row of the flag stands under the phrases and over the foot: inside the pad, and no button on another", function()
     local pad = ns.Darkspear.Pad(UIParent)
     eq(pad.width, 380)
     eq(#pad.tabs, 5)
-    eq(#pad.flags, 5)
-    eq(#pad.says, 10)
-    eq(#pad.slots, 20)
+    eq(#pad.says, 13)
+    eq(#pad.flags, 3)
+    eq(#pad.slots, 18)
     local boxes = {}
     for i, button in ipairs(pad.slots) do
         local left, top, right, bottom = Lies(button)
@@ -2468,50 +2543,55 @@ test("the flag cells stand under the nodes, each under its own, and over the num
         end
         boxes[i] = { left, top, right, bottom }
     end
-    for n = 1, 5 do
-        eq(pad.slots[n], pad.tabs[n])
-        eq(pad.slots[5 + n], pad.flags[n])
-        -- Under its node, as wide as it
-        eq(boxes[5 + n][1], boxes[n][1])
-        eq(boxes[5 + n][3], boxes[n][3])
-        eq(boxes[5 + n][2] >= boxes[n][4], true)
+    for n = 1, 5 do eq(pad.slots[n], pad.tabs[n]) end
+    eq(pad.slots[6], pad.says[1])
+    -- The numbers stand right under the head, as in the basin: no row between them
+    eq(boxes[6][2] - boxes[1][4] < 10, true)
+    for n = 1, 3 do
+        eq(pad.says[10 + n], pad.flags[n])
+        eq(pad.slots[15 + n], pad.flags[n])
+        -- One row, under the phrases
+        eq(boxes[15 + n][2], boxes[16][2])
+        eq(boxes[15 + n][2] >= boxes[15][4], true)
     end
-    eq(pad.slots[11], pad.says[1])
-    eq(boxes[11][2] >= boxes[6][4], true)
-    -- The foot has its room under the phrases
-    eq(pad.height - boxes[20][4] >= 19, true)
+    -- From edge to edge, as the rows over it
+    eq(boxes[16][1], boxes[6][1])
+    eq(boxes[18][3], boxes[11][3])
+    -- The foot has its room under it
+    eq(pad.height - boxes[18][4] >= 19, true)
 end)
 
-test("the pad of the basin has no flag cells, and is as high as it was", function()
+test("the pad of the basin has no row of the flag, and is as high as it was", function()
     local basin, islands = ns.Arathi.Pad(UIParent), ns.Darkspear.Pad(UIParent)
     eq(basin.height, 114)
     eq(#basin.slots, 15)
+    eq(#basin.says, 10)
     eq(#basin.flags, 0)
     eq(islands.height > basin.height, true)
     eq(ns.Arathi.height, 114)
     eq(ns.Darkspear.height, islands.height)
 end)
 
-test("a flag cell is large enough to hit", function()
+test("a button of the flag is as large as a phrase, and larger than the cells it stands for were", function()
     local pad = ns.Darkspear.Pad(UIParent)
-    for n = 1, 5 do
-        eq(pad.flags[n].width >= 44, true)
-        eq(pad.flags[n].height >= 20, true)
+    for n = 1, 3 do
+        eq(pad.flags[n].width >= 88, true)
+        eq(pad.flags[n].height, pad.says[7].height)
     end
 end)
 
-test("the keys of the islands are bound there only: a flag cell by its key, and with Shift by the right button", function()
-    opt.darkspearKey2, opt.darkspearKey7, opt.darkspearKey10, opt.darkspearKey14 = "F2", "G", "B", "N3"
+test("the keys of the islands are bound there only, and Shift with the key of a node alone", function()
+    opt.darkspearKey2, opt.darkspearKey9, opt.darkspearKey16, opt.darkspearKey18 = "F2", "N3", "G", "B"
     opt.arathiKey3 = "F3"
     Islands()
     eq(bound.F2, "BGWinRateDarkspearNode2:LeftButton")
     eq(bound["SHIFT-F2"], "BGWinRateDarkspearNode2:RightButton")
-    eq(bound.G, "BGWinRateDarkspearFlag2:LeftButton")
-    eq(bound["SHIFT-G"], "BGWinRateDarkspearFlag2:RightButton")
-    eq(bound.B, "BGWinRateDarkspearFlag5:LeftButton")
-    eq(bound["SHIFT-B"], nil)
     eq(bound.N3, "BGWinRateDarkspearSay4:LeftButton")
     eq(bound["SHIFT-N3"], nil)
+    eq(bound.G, "BGWinRateDarkspearSay11:LeftButton")
+    eq(bound["SHIFT-G"], nil)
+    eq(bound.B, "BGWinRateDarkspearSay13:LeftButton")
+    eq(bound["SHIFT-B"], nil)
     eq(bound.F3, nil)
     Basin()
     eq(bound.G, nil)
@@ -2519,49 +2599,53 @@ test("the keys of the islands are bound there only: a flag cell by its key, and 
     eq(bound.F3, "BGWinRateArathiNode3:LeftButton")
 end)
 
-test("the key of a flag cell tells that their carrier goes there, and with Shift that ours does", function()
-    opt.darkspearKey7, opt.darkspearKey10 = "G", "B"
-    Islands()
-    Key("G")
-    eq(sent[1][1], "EFC going Tower")
-    Key("SHIFT-G")
-    eq(sent[2][1], "Our FC going Tower - escort")
+test("the key of a button of the flag does what a click on it does", function()
+    opt.darkspearKey2, opt.darkspearKey16, opt.darkspearKey17, opt.darkspearKey18 = "F2", "G", "H", "B"
+    local pad = Islands()
     Key("B")
-    eq(sent[3][1], "Flag is up - get it")
+    eq(sent[1][1], "Flag is up - get it")
+    Key("G")
+    eq(#sent, 1)
+    eq(pad.strip.text, "Choose a node first")
+    Key("F2")
+    Key("G")
+    eq(sent[2][1], "EFC going Tower")
+    Key("H")
+    eq(sent[3][1], "Our FC going Tower - escort")
 end)
 
-test("a key given to a flag cell is taken from the button of the islands that had it, and from no other pad", function()
+test("a key given to a button of the flag is taken from the button of the islands that had it, and from no other pad", function()
     opt.darkspearKey2, opt.arathiKey2 = "F2", "F2"
-    ns.Darkspear.SetKey(7, "F2")
+    ns.Darkspear.SetKey(16, "F2")
     eq(opt.darkspearKey2, "")
-    eq(opt.darkspearKey7, "F2")
+    eq(opt.darkspearKey16, "F2")
     eq(opt.arathiKey2, "F2")
 end)
 
 test("the keys of the islands are written on its buttons: the name beside the key, or alone", function()
-    opt.darkspearKey7, opt.darkspearKey14 = "G", "NUMPAD3"
+    opt.darkspearKey16, opt.darkspearKey9 = "G", "NUMPAD3"
     local pad = Islands()
-    eq(pad.flags[2].key.text, "G")
-    eq(pad.flags[2].label.text, "FC")
-    eq(pad.flags[2].alone.text, "")
-    eq(pad.flags[1].key.text, "")
-    eq(pad.flags[1].alone.text, "FC")
-    eq(pad.flags[5].alone.text, "Flag up")
+    eq(pad.says[EFC].key.text, "G")
+    eq(pad.says[EFC].label.text, "EFC")
+    eq(pad.says[EFC].alone.text, "")
+    eq(pad.says[OURS].key.text, "")
+    eq(pad.says[OURS].alone.text, "Our FC")
     eq(pad.says[4].key.text, "N3")
+    -- The node it speaks of stands beside the key as the name did
+    Press(pad.tabs[2])
+    eq(pad.says[EFC].label.text, "EFC: Tower")
+    eq(pad.says[EFC].alone.text, "")
+    eq(pad.says[OURS].alone.text, "Our FC: Tower")
 end)
 
-test("the foot of the islands' pad tells to choose a node, and of the flag cells once one is chosen", function()
+test("the foot of the islands' pad is that of the basin's: to choose a node, and then which it speaks of", function()
     local pad = Islands()
     eq(pad.strip.text, "Click a node first. Right-click one: enemies come there.")
     Press(pad.tabs[2])
-    eq(pad.strip.text, "Speaks of Tower. FC: click, theirs goes there. Right-click: ours.")
-    opt.darkspearKey7 = "G"
+    eq(pad.strip.text, "Speaks of Tower. Right-click a node: enemies come there.")
+    opt.darkspearKey2 = "F2"
     ns.Darkspear.Update()
-    eq(pad.strip.text, "Speaks of Tower. FC key: theirs goes there. With Shift: ours.")
-    -- That of the basin has no flag to tell of
-    local basin = Basin()
-    Press(basin.tabs[3])
-    eq(basin.strip.text, "Speaks of BS. Right-click a node: enemies come there.")
+    eq(pad.strip.text, "Speaks of Tower. Shift and the key of a node: enemies come there.")
 end)
 
 test("the pad of the islands can be tried outside a battleground: nothing is sent, and one pad is tried at a time", function()
@@ -2572,7 +2656,8 @@ test("the pad of the islands can be tried outside a battleground: nothing is sen
     eq(Named("BGWinRateArathi").shown, false)
     local pad = Named("BGWinRateDarkspear")
     eq(pad.shown, true)
-    Press(pad.flags[2])
+    Press(pad.tabs[2])
+    Press(pad.says[EFC])
     eq(#sent, 0)
     eq(pad.strip.text, "Not sent here: EFC going Tower")
     ns.TestCallouts(true)
@@ -2584,20 +2669,23 @@ test("the pad of the islands can be tried outside a battleground: nothing is sen
     eq(ns.Darkspear.Testing(), false)
 end)
 
-test("the sample of the islands in the settings sends nothing: its flag cells show the words", function()
+test("the sample of the islands in the settings sends nothing: its buttons of the flag show the words", function()
     local sample = ns.Darkspear.Pad(UIParent)
     eq(rawget(sample, "protected"), nil)
-    Click(sample.flags[2])
-    eq(sample.strip.text, "Not sent here: EFC going Tower")
-    Click(sample.flags[2], "RightButton")
-    eq(sample.strip.text, "Not sent here: Our FC going Tower - escort")
-    Click(sample.flags[5])
+    Click(sample.says[UP])
     eq(sample.strip.text, "Not sent here: Flag is up - get it")
-    eq(ns.Darkspear.Node(), nil)
+    Click(sample.says[EFC])
+    eq(sample.strip.text, "Choose a node first")
+    Click(sample.tabs[2])
+    eq(sample.says[EFC].alone.text, "EFC: Tower")
+    Click(sample.says[EFC])
+    eq(sample.strip.text, "Not sent here: EFC going Tower")
+    Click(sample.says[OURS], "RightButton")
+    eq(sample.strip.text, "Not sent here: Our FC going Tower - escort")
     eq(#sent, 0)
 end)
 
-test("/bgwr say tells of the islands too: what the game sends for a flag cell, by either button", function()
+test("/bgwr say tells of the islands too: what the game sends for the button of their carrier", function()
     local pad = Islands()
     Press(pad.tabs[3])
     local lines = {}
@@ -2612,8 +2700,8 @@ test("/bgwr say tells of the islands too: what the game sends for a flag cell, b
     eq(all:find("in Arathi Basin false", 1, true) ~= nil, true)
     eq(all:find("in Darkspear Islands true", 1, true) ~= nil, true)
     eq(all:find("node chosen Camp", 1, true) ~= nil, true)
-    eq(all:find("FC Tower sends: /i EFC going Tower", 1, true) ~= nil, true)
-    eq(all:find("a right click on it: /i Our FC going Tower - escort", 1, true) ~= nil, true)
+    eq(all:find("3 sends: /i Inc Camp: 3", 1, true) ~= nil, true)
+    eq(all:find("EFC sends: /i EFC going Camp", 1, true) ~= nil, true)
 end)
 
 test("the settings page shows the pad of the islands whole: its stage is as high as the pad needs", function()
@@ -2631,6 +2719,22 @@ test("the settings page shows the pad of the islands whole: its stage is as high
     eq(page.views[2].stage.height, 124)
 end)
 
+test("the settings page of the islands ends within the window: its keys, and under them the switches", function()
+    local theme, cards = ns.Theme, {}
+    local Card = theme.Card
+    theme.Card = function(parent, x, y, width, height)
+        cards[#cards + 1] = { y = y, height = height }
+        return Card(parent, x, y, width, height)
+    end
+    local ok, why = pcall(Built)
+    theme.Card = Card
+    if not ok then error(why, 0) end
+    -- The lowest card of the page is that of the switches: it ends in the 474 the page has
+    local foot = 0
+    for _, card in ipairs(cards) do foot = math.max(foot, card.height - card.y) end
+    eq(foot <= 474, true)
+end)
+
 test("the button of the settings page tries the pad of the islands when they are shown", function()
     Away()
     local page = Built()
@@ -2644,21 +2748,36 @@ test("the button of the settings page tries the pad of the islands when they are
     eq(ns.Darkspear.Testing(), false)
 end)
 
-test("a key of the islands is set on the settings page, and its boxes stand in four columns", function()
+test("the keys of the islands stand in four columns on the settings page: the nodes, the numbers, the phrases, the flag", function()
     local theme, boxes = ns.Theme, {}
     local KeyBox = theme.KeyBox
     theme.KeyBox = function(parent, width, get, set)
-        boxes[#boxes + 1] = { get = get, set = set, width = width }
+        boxes[#boxes + 1] = { get = get, set = set, width = width, row = parent }
         return KeyBox(parent, width, get, set)
     end
     local ok, why = pcall(Built)
     theme.KeyBox = KeyBox
     if not ok then error(why, 0) end
-    -- The first of the islands: their first node. The second: the flag cell under it
+    eq(#boxes, 11 + 15 + 18)
+    -- The first row of the islands: their first node, "Inc", "5+", and their carrier
     boxes[27].set("F7")
     eq(opt.darkspearKey1, "F7")
     boxes[28].set("G")
     eq(opt.darkspearKey6, "G")
+    boxes[29].set("J")
+    eq(opt.darkspearKey11, "J")
+    boxes[30].set("H")
+    eq(opt.darkspearKey16, "H")
+    -- The flag has three buttons: its column ends with the third row, at "Flag up"
+    boxes[38].set("B")
+    eq(opt.darkspearKey18, "B")
+    boxes[41].set("N")
+    eq(opt.darkspearKey14, "N")
+    boxes[44].set("M")
+    eq(opt.darkspearKey15, "M")
+    -- The rows under it keep their columns: "Attack" stands under "Taken", in the third column
+    eq(boxes[44].row.point[2], boxes[37].row.point[2])
+    eq(boxes[44].row.point[3] < boxes[41].row.point[3], true)
     -- Four boxes and their names in the width of the page
     eq(boxes[27].width, 80)
     eq(boxes[12].width, 130)

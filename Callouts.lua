@@ -431,10 +431,20 @@ local AT = {
 local Short = T.ShortKey
 
 -- A text wider than its room is written smaller, down to 10, and has that room and no
--- more: what is still too long ends in dots
-local function Fit(text, size, room)
-    local width = text:GetStringWidth()
-    if type(width) == "number" and width > room then T.Font(text, math.max(10, math.floor(size * room / width)), true) end
+-- more: what is still too long ends in dots. `names`: all it comes to say, where that
+-- changes: the widest of them has its room, so that only the words change after
+local function Fit(text, size, room, names)
+    local widest = 0
+    local function Measure()
+        local width = text:GetStringWidth()
+        if type(width) == "number" and width > widest then widest = width end
+    end
+    Measure()
+    for _, name in ipairs(names or {}) do
+        text:SetText(name)
+        Measure()
+    end
+    if widest > room then T.Font(text, math.max(10, math.floor(size * room / widest)), true) end
     text:SetWidth(room)
     text:SetWordWrap(false)
 end
@@ -442,10 +452,12 @@ end
 -- The look of a button of a pad, which has no box: a flat field, a band along its foot
 -- where it wears a colour, a bright line there under the mouse, and for a moment after a
 -- press the colour of the team that was spoken of. `shape`: where the name stands by the
--- key, "over" it, "left" of it, or "beside" it in the middle. `field`: the ground, or nil
--- for none. `room`: what a name left of its key has between the edges. `large`: how large
--- a name beside its key is written, where not as the nodes are.
-local function Face(button, name, shape, field, room, large)
+-- key, "over" it, "left" of it, "lined" as left of it and over a band, or "beside" it in
+-- the middle. `field`: the ground, or nil for none. `room`: what a name left of its key
+-- has between the edges. `large`: how large a name beside its key is written, where not as
+-- the nodes are. `names`: all the names a button comes to have, where its name left of
+-- the key changes.
+local function Face(button, name, shape, field, room, large, names)
     local ground = T.Solid(button, field or C.raised, "BACKGROUND", 1)
     ground:SetAllPoints(button)
     local lit = T.Solid(button, C.gold, "BACKGROUND", 2, 0.4)
@@ -480,14 +492,14 @@ local function Face(button, name, shape, field, room, large)
         button.alone:SetPoint("CENTER", 0, 1)
         button.key = T.Text(button, 10, C.dim, false, "CENTER")
         button.key:SetPoint("CENTER", 0, -10)
-    elseif shape == "left" then
+    elseif shape == "left" or shape == "lined" then
         local size = ns.latin and 13 or 12
         button.label = T.Text(button, size, C.text, true, "LEFT")
         button.alone = T.Text(button, size, C.text, true, "LEFT")
         for _, text in ipairs({ button.label, button.alone }) do
             text:SetPoint("LEFT", 7, 0)
             text:SetText(name)
-            Fit(text, size, text == button.label and room - KEY_ROOM or room)
+            Fit(text, size, text == button.label and room - KEY_ROOM or room, names)
         end
         button.key = T.Text(button, 9, C.dim, false, "RIGHT")
         button.key:SetPoint("RIGHT", -6, 0)
@@ -506,10 +518,17 @@ local function Face(button, name, shape, field, room, large)
         button.key:SetPoint("LEFT", button, "CENTER", split + 5, 0)
     end
     -- The key as the pad writes it, or "" for none
-    function button.Key(key)
+    local key = ""
+    function button.Key(new)
+        key = new
         button.key:SetText(key)
         button.label:SetText(key ~= "" and name or "")
         button.alone:SetText(key == "" and name or "")
+    end
+    -- Another name, where it changes with what the button speaks of
+    function button.Name(new)
+        name = new
+        button.Key(key)
     end
     button.Key("")
 

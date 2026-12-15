@@ -63,7 +63,7 @@ local function Caption(page, x, y, label)
 end
 
 -- A captioned card of two columns, or of `columns`; cells are made by functions
--- (parent, width, height). Returns the y under it.
+-- (parent, width, height), and false stands for a place left empty. Returns the y under it.
 local function Grid(page, kit, y, caption, height, cells, columns)
     columns = columns or 2
     Caption(page, 0, y, caption)
@@ -85,9 +85,11 @@ local function Grid(page, kit, y, caption, height, cells, columns)
         divider:SetPoint("TOP", (c - columns / 2) * wide, 0)
     end
     for i, make in ipairs(cells) do
-        local cell = make(card, wide, height)
-        cell:SetPoint("TOPLEFT", (i - 1) % columns * wide, -math.floor((i - 1) / columns) * height)
-        kit.Add(cell)
+        if make then
+            local cell = make(card, wide, height)
+            cell:SetPoint("TOPLEFT", (i - 1) % columns * wide, -math.floor((i - 1) / columns) * height)
+            kit.Add(cell)
+        end
     end
     return y - rows * height - GAP
 end
@@ -1209,16 +1211,20 @@ local function BuildCallouts(page, kit)
     for _, pad in ipairs(ns.NodePads or {}) do
         local kind = {
             map = pad.map, caption = pad.caption, Pad = pad.Pad, legend = pad.legend,
-            Name = pad.Name, option = pad.option, SetKey = pad.SetKey, columns = pad.slots / 5, height = pad.height,
+            Name = pad.Name, option = pad.option, SetKey = pad.SetKey, columns = math.ceil(pad.slots / 5), height = pad.height,
             Try = pad.Try, Test = pad.Test, Testing = pad.Testing,
-            -- A column of five each: the nodes, the flag cells where there are any, those
-            -- that tell how many come, and the rest
+            -- A column of five each: the nodes, those that tell how many come, and the
+            -- rest that speak of a node. Where a flag is carried, a column more for the
+            -- three of the flag: under them it is empty
             order = {},
         }
-        -- Four columns leave a box less room than three: beside the name of a flag cell
+        -- Four columns leave a box less room than three
         kind.box = kind.columns > 3 and 80 or 130
         for row = 1, 5 do
-            for column = 0, kind.columns - 1 do table.insert(kind.order, column * 5 + row) end
+            for column = 0, kind.columns - 1 do
+                local slot = column * 5 + row
+                table.insert(kind.order, slot <= pad.slots and slot or false)
+            end
         end
         kinds[#kinds + 1] = kind
     end
@@ -1246,7 +1252,7 @@ local function BuildCallouts(page, kit)
         legend:SetText(kind.legend)
         local cells = {}
         for c, slot in ipairs(kind.order) do
-            cells[c] = function(parent, width, height)
+            cells[c] = slot and function(parent, width, height)
                 local row = CreateFrame("Frame", nil, parent)
                 row:SetSize(width, height)
                 T.Words(row, kind.Name(slot))

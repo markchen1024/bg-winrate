@@ -60,7 +60,7 @@ A pad under the team line, in the three battlegrounds that have one. Every butto
 
 ![The pad of Arathi Basin](https://raw.githubusercontent.com/markchen1024/bg-winrate/main/.github/screenshots/callouts-ab.png)
 
-**Darkspear Islands.** The pad of Arathi Basin with the four bases and the middle in its head, and a cell under each base for the flag: `EFC going Tower`, `Our FC going Camp - escort`.
+**Darkspear Islands.** The pad of Arathi Basin with the four bases and the middle in its head, and one row more for the flag, which speaks of the node chosen too: `EFC going Tower`, `Our FC going Tower - escort`, `Flag is up - get it`.
 
 ![The pad of Darkspear Islands](https://raw.githubusercontent.com/markchen1024/bg-winrate/main/.github/screenshots/callouts-di.png)
 

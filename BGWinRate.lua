@@ -73,11 +73,11 @@ local DEFAULTS = {
     arathiKey1 = "", arathiKey2 = "", arathiKey3 = "", arathiKey4 = "", arathiKey5 = "",
     arathiKey6 = "", arathiKey7 = "", arathiKey8 = "", arathiKey9 = "", arathiKey10 = "",
     arathiKey11 = "", arathiKey12 = "", arathiKey13 = "", arathiKey14 = "", arathiKey15 = "",
-    -- And of Darkspear Islands: the four bases and the middle, the flag cell under each, then the ten
+    -- And of Darkspear Islands: the four bases and the middle, the ten, then the three of the flag
     darkspearKey1 = "", darkspearKey2 = "", darkspearKey3 = "", darkspearKey4 = "", darkspearKey5 = "",
     darkspearKey6 = "", darkspearKey7 = "", darkspearKey8 = "", darkspearKey9 = "", darkspearKey10 = "",
     darkspearKey11 = "", darkspearKey12 = "", darkspearKey13 = "", darkspearKey14 = "", darkspearKey15 = "",
-    darkspearKey16 = "", darkspearKey17 = "", darkspearKey18 = "", darkspearKey19 = "", darkspearKey20 = "",
+    darkspearKey16 = "", darkspearKey17 = "", darkspearKey18 = "",
     minimap = true, angle = 215,
 }
 
