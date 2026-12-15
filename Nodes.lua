@@ -486,6 +486,26 @@ local function Kind(spec)
             end
             new.Node()
         end
+        -- Its words `by` times as large as made, where there is room: row by row
+        function new.Grow(by)
+            local counts, phrases = {}, {}
+            for what = 1, TOLD do
+                local row = what <= #COUNTS and counts or phrases
+                row[#row + 1] = new.says[what]
+            end
+            K.Grown(new.tabs, by)
+            K.Grown(counts, by)
+            K.Grown(phrases, by)
+            K.Grown(new.flags, by)
+        end
+        -- Drawn plain or not: the numbers, and the carriers of the flag. The node chosen
+        -- keeps its line
+        function new.Plain(on)
+            for what = 1, #COUNTS do new.says[what].Plain(on) end
+            for what = EFC, OURS do
+                if new.says[what] then new.says[what].Plain(on) end
+            end
+        end
         new.Sync()
         pads[#pads + 1] = new
         return new

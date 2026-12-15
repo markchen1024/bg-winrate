@@ -78,7 +78,8 @@ do
     for _, name in ipairs({ "CreateTexture", "CreateFontString", "CreateMaskTexture", "GetThumbTexture" }) do
         methods[name] = function() return Widget() end
     end
-    for _, name in ipairs({ "GetHeight", "GetStringWidth", "GetLeft", "GetFrameLevel" }) do
+    function methods.GetHeight(self) return rawget(self, "height") or 100 end
+    for _, name in ipairs({ "GetStringWidth", "GetLeft", "GetFrameLevel" }) do
         methods[name] = function() return 100 end
     end
     -- How wide a text is: what a test says of it, else as wide as any
@@ -3149,6 +3150,364 @@ test("pointing at the foot tells how the pad is moved, and how it comes back", f
     if not ok then error(why, 0) end
     eq(lines[1], "Drag to move")
     eq(lines[2], "Right-click: back under the team line")
+end)
+
+--------------------------------------------------------------------------------------
+-- A pad made smaller: its words keep more of their size than it does
+--------------------------------------------------------------------------------------
+
+-- Texts as wide as their letters and their size make them
+local function Measured()
+    world.measure = function(text) return #(text.text or "") * (text.fontSize or 0) * 0.55 end
+end
+
+test("of its whole size a pad writes nothing larger; at the smallest, by 36 of a hundred", function()
+    eq(ns.CalloutGrow(), 1)
+    opt.calloutScale = 60
+    about(ns.CalloutGrow(), 1.36)
+    opt.calloutScale = 80
+    about(ns.CalloutGrow(), 1.18)
+end)
+
+test("grown, the places and the names of both bases are written larger than they were made, all by as much", function()
+    Measured()
+    local pad = ns.CalloutPad(Widget())
+    local place, caption = pad.north[1], pad.captions.north
+    local made, name = place.alone.fontSize, caption.label.fontSize
+    pad.Grow(1.3)
+    eq(place.alone.fontSize, math.floor(made * 1.3))
+    eq(place.label.fontSize, math.floor(made * 1.3))
+    eq(pad.south[5].alone.fontSize, math.floor(made * 1.3))
+    eq(pad.slots[6].alone.fontSize, math.floor(made * 1.3))
+    eq(caption.label.fontSize, math.floor(name * 1.3))
+    eq(pad.captions.south.label.fontSize, math.floor(name * 1.3))
+    -- And whole again, as they were made
+    pad.Grow(1)
+    eq(place.alone.fontSize, made)
+    eq(place.label.fontSize, made)
+    eq(caption.label.fontSize, name)
+end)
+
+test("no place is written larger than its button is high", function()
+    Measured()
+    local pad = ns.CalloutPad(Widget())
+    local made = pad.north[1].alone.fontSize
+    pad.Grow(3)
+    -- A button 26 high: a name of 21 at the most
+    eq(pad.north[1].alone.fontSize, 21)
+    eq(made < 21, true)
+end)
+
+test("the phrases grow together, and no more than the longest of them has room for", function()
+    Measured()
+    local pad = ns.CalloutPad(Widget())
+    local made = pad.slots[7].alone.fontSize
+    pad.Grow(1.3)
+    for slot = 7, 10 do eq(pad.slots[slot].alone.fontSize, math.floor(made * 1.3)) end
+    -- "Kill EFC" has 75 across and is 57.2 wide as made
+    pad.Grow(2)
+    for slot = 7, 10 do eq(pad.slots[slot].alone.fontSize, math.floor(made * 75 / 57.2)) end
+end)
+
+test("beside a key a phrase has less room: with one key in the row, none of the four grows past that", function()
+    Measured()
+    local pad = ns.CalloutPad(Widget())
+    local made = pad.slots[7].alone.fontSize
+    opt.calloutKey9 = "F9"
+    pad.Sync()
+    pad.Grow(1.3)
+    for _, slot in ipairs({ 7, 8, 10 }) do eq(pad.slots[slot].alone.fontSize, made) end
+    eq(pad.slots[9].label.fontSize <= made, true)
+end)
+
+test("a name never comes out smaller than it was made, however little room it has", function()
+    world.measure = function(text) return #(text.text or "") * (text.fontSize or 0) * 3 end
+    local pad = ns.CalloutPad(Widget())
+    local place, phrase = pad.north[1].alone.fontSize, pad.slots[9].alone.fontSize
+    pad.Grow(1.3)
+    eq(pad.north[1].alone.fontSize, place)
+    eq(pad.slots[9].alone.fontSize, phrase)
+end)
+
+test("grown, the name of a place and its key stand as one in the middle still", function()
+    Measured()
+    local pad = ns.CalloutPad(Widget())
+    local place = pad.north[1]
+    local made = place.label.fontSize
+    local width = #place.alone.text * made * 0.55
+    about(place.label.point[4], (width - 17) / 2)
+    pad.Grow(1.3)
+    local to = math.floor(made * 1.3)
+    eq(place.label.point[1], "RIGHT")
+    eq(place.label.point[3], "CENTER")
+    about(place.label.point[4], (width * to / made - 17) / 2)
+    eq(place.key.point[1], "LEFT")
+    about(place.key.point[4], (width * to / made - 17) / 2 + 5)
+end)
+
+test("grown, the pad of the islands writes each of its rows larger: nodes, numbers, phrases, and the flag as far as its longest name goes", function()
+    Measured()
+    local pad = ns.Darkspear.Pad(Widget())
+    local tab, count, phrase, flag = pad.tabs[1], pad.says[2], pad.says[7], pad.flags[3]
+    local made = { tab.alone.fontSize, count.alone.fontSize, phrase.alone.fontSize, flag.alone.fontSize }
+    pad.Grow(1.2)
+    eq(tab.alone.fontSize, math.floor(made[1] * 1.2))
+    eq(pad.tabs[5].alone.fontSize, math.floor(made[1] * 1.2))
+    eq(count.alone.fontSize, math.floor(made[2] * 1.2))
+    eq(pad.says[6].alone.fontSize, math.floor(made[2] * 1.2))
+    eq(phrase.alone.fontSize, math.floor(made[3] * 1.2))
+    -- "Our FC: Tower" is 92.95 wide as made and has 107 across
+    eq(flag.alone.fontSize, math.floor(made[4] * 107 / 92.95))
+    eq(pad.flags[1].alone.fontSize, flag.alone.fontSize)
+    pad.Grow(1)
+    eq(tab.alone.fontSize, made[1])
+    eq(flag.alone.fontSize, made[4])
+end)
+
+test("a number with its key under it grows little, and the other numbers with it", function()
+    Measured()
+    opt.arathiKey7 = "F7"
+    local pad = ns.Arathi.Pad(Widget())
+    pad.Sync()
+    local made = pad.says[1].alone.fontSize
+    pad.Grow(1.36)
+    eq(pad.says[1].alone.fontSize, math.floor(made * 1.15))
+    eq(pad.says[2].label.fontSize, math.floor(made * 1.15))
+end)
+
+test("the pad on the screen writes its words larger when it is made smaller, and as made when whole again", function()
+    Measured()
+    local pad = Screen()
+    local place = pad.Block("ours")[2]
+    local made = place.alone.fontSize
+    opt.calloutScale = 60
+    ns.UpdateCallouts()
+    eq(place.alone.fontSize > made, true)
+    opt.calloutScale = 100
+    ns.UpdateCallouts()
+    eq(place.alone.fontSize, made)
+end)
+
+test("in a fight the words stay as they are, as the size does: both follow after it", function()
+    Measured()
+    local pad = Screen()
+    local place = pad.Block("ours")[2]
+    local made = place.alone.fontSize
+    Fight()
+    opt.calloutScale = 60
+    ns.UpdateCallouts()
+    Tick()
+    eq(place.alone.fontSize, made)
+    Peace()
+    eq(place.alone.fontSize > made, true)
+    eq(#blocked, 0)
+end)
+
+-- The pad of the basin on the screen was made with names too wide to grow: what it is
+-- asked for is looked at
+test("the pad of the basin on the screen is asked for larger words when it is made smaller, and for words as made when whole", function()
+    local pad = Basin()
+    local Grow, asked = pad.Grow, nil
+    pad.Grow = function(by)
+        asked = by
+        return Grow(by)
+    end
+    opt.calloutScale = 60
+    All()
+    about(asked, 1.36)
+    opt.calloutScale = 100
+    All()
+    about(asked, 1)
+    pad.Grow = Grow
+end)
+
+test("the samples of the settings write their words as the pad on the screen does", function()
+    Measured()
+    opt.calloutScale = 60
+    local page, _, Sync = Synced()
+    local place, tab = page.views[1].sample.north[1], page.views[2].sample.tabs[1]
+    local grown, node = place.alone.fontSize, tab.alone.fontSize
+    opt.calloutScale = 100
+    Sync()
+    eq(place.alone.fontSize < grown, true)
+    eq(tab.alone.fontSize < node, true)
+end)
+
+--------------------------------------------------------------------------------------
+-- The grip is seen
+--------------------------------------------------------------------------------------
+
+test("the grip is seen: six dots at either end of the foot", function()
+    local grip = Screen().grip
+    eq(#grip.dots, 12)
+    for _, dot in ipairs(grip.dots) do
+        eq(dot.width, 3)
+        eq(dot.height, 3)
+    end
+    eq(grip.dots[1].point[2], grip)
+    eq(grip.dots[1].point[3], "LEFT")
+    eq(grip.dots[12].point[3], "RIGHT")
+end)
+
+test("under the mouse the grip is lit and its dots are gold; left, it is as before", function()
+    local grip = Screen().grip
+    local gold, dim = ns.Theme.color.gold, ns.Theme.color.dim
+    grip.scripts.OnLeave(grip)
+    eq(grip.lit.shown, false)
+    eq(grip.dots[1].color[1], dim[1])
+    grip.scripts.OnEnter(grip)
+    eq(grip.lit.shown, true)
+    for _, dot in ipairs(grip.dots) do
+        eq(dot.color[1], gold[1])
+        eq(dot.color[2], gold[2])
+    end
+    grip.scripts.OnLeave(grip)
+    eq(grip.lit.shown, false)
+    eq(grip.dots[12].color[1], dim[1])
+end)
+
+test("while the pad is carried its grip stays lit, wherever the mouse is", function()
+    local pad = Screen()
+    local grip = pad.grip
+    grip.scripts.OnEnter(grip)
+    grip.scripts.OnDragStart(grip)
+    grip.scripts.OnLeave(grip)
+    eq(grip.lit.shown, true)
+    pad.x, pad.top = 640, 512
+    grip.scripts.OnDragStop(grip)
+    eq(grip.lit.shown, false)
+end)
+
+--------------------------------------------------------------------------------------
+-- A small pad is drawn plain: colours in the grounds, no lines along the feet
+--------------------------------------------------------------------------------------
+
+-- Is the ground of a button the colour `field` with a fifth of `shade` in it?
+local function Tinted(button, field, shade)
+    for i = 1, 3 do about(button.ground.color[i], field[i] + (shade[i] - field[i]) * 0.2) end
+end
+local function Plainly(button, field)
+    for i = 1, 3 do about(button.ground.color[i], field[i]) end
+end
+
+test("a pad of 80 of a hundred or smaller is drawn plain, a larger one is not", function()
+    eq(ns.CalloutPlain(), false)
+    opt.calloutScale = 85
+    eq(ns.CalloutPlain(), false)
+    opt.calloutScale = 80
+    eq(ns.CalloutPlain(), true)
+    opt.calloutScale = 60
+    eq(ns.CalloutPlain(), true)
+end)
+
+test("drawn plain, a place wears the colour of its base in its ground and no line along its foot; and back", function()
+    local c = ns.Theme.color
+    local pad = ns.CalloutPad(Widget())
+    local north, south = pad.north[1], pad.south[3]
+    eq(north.band.shown, true)
+    Plainly(north, c.cardTop)
+    pad.Plain(true)
+    eq(north.band.shown, false)
+    eq(south.band.shown, false)
+    Tinted(north, c.cardTop, c.blue)
+    Tinted(south, c.cardTop, c.red)
+    -- The middle is of neither base
+    Plainly(pad.slots[6], c.cardTop)
+    pad.Plain(false)
+    eq(north.band.shown, true)
+    eq(Hue(north.band), BLUE)
+    Plainly(north, c.cardTop)
+end)
+
+test("drawn plain, a place under the mouse is raised as any other, and tinted again when the mouse has left", function()
+    local c = ns.Theme.color
+    local pad = ns.CalloutPad(Widget())
+    local place = pad.north[2]
+    pad.Plain(true)
+    place.Over(true)
+    Plainly(place, c.raised)
+    place.Over(false)
+    Tinted(place, c.cardTop, c.blue)
+end)
+
+test("drawn plain, a place still flashes along its foot in the colour of the team spoken of", function()
+    local pad = ns.CalloutPad(Widget())
+    local place = pad.south[1]
+    pad.Plain(true)
+    place.Flash(ns.Theme.color.blue)
+    eq(place.band.shown, true)
+    eq(Hue(place.band), BLUE)
+    Pass(1)
+    eq(place.band.shown, false)
+end)
+
+test("drawn plain, the numbers and the carriers of the islands wear their team in the ground; the node chosen keeps its gold line", function()
+    local c = ns.Theme.color
+    local pad = ns.Darkspear.Pad(Widget())
+    ns.Darkspear.SetNode(2)
+    pad.Sync()
+    local theirs, ours = pad.says[1].band.color, pad.says[12].band.color
+    pad.Plain(true)
+    for what = 1, 6 do
+        eq(pad.says[what].band.shown, false)
+        Tinted(pad.says[what], c.cardTop, theirs)
+    end
+    eq(pad.says[11].band.shown, false)
+    Tinted(pad.says[11], c.card, theirs)
+    Tinted(pad.says[12], c.card, ours)
+    eq(pad.tabs[2].band.shown, true)
+    eq(Hue(pad.tabs[2].band), "e8b04a")
+    pad.Plain(false)
+    eq(pad.says[1].band.shown, true)
+    eq(pad.says[11].band.shown, true)
+end)
+
+test("the pad on the screen is drawn plain when it is made small, and with its lines when it is larger again", function()
+    local pad = Screen()
+    local place = pad.Block("ours")[2]
+    eq(place.band.shown, true)
+    opt.calloutScale = 70
+    ns.UpdateCallouts()
+    eq(place.band.shown, false)
+    opt.calloutScale = 90
+    ns.UpdateCallouts()
+    eq(place.band.shown, true)
+end)
+
+test("in a fight the pad is drawn as it was: plain only after it, with its size", function()
+    local pad = Screen()
+    local place = pad.Block("ours")[2]
+    Fight()
+    opt.calloutScale = 60
+    ns.UpdateCallouts()
+    Tick()
+    eq(place.band.shown, true)
+    Peace()
+    eq(place.band.shown, false)
+    eq(#blocked, 0)
+end)
+
+test("the pad of the basin on the screen is drawn plain when it is made small", function()
+    local pad = Basin()
+    eq(pad.says[1].band.shown, true)
+    opt.calloutScale = 60
+    All()
+    eq(pad.says[1].band.shown, false)
+    opt.calloutScale = 100
+    All()
+    eq(pad.says[1].band.shown, true)
+end)
+
+test("the samples of the settings are drawn as the pad on the screen is", function()
+    opt.calloutScale = 60
+    local page, _, Sync = Synced()
+    local place, count = page.views[1].sample.north[1], page.views[2].sample.says[1]
+    eq(place.band.shown, false)
+    eq(count.band.shown, false)
+    opt.calloutScale = 100
+    Sync()
+    eq(place.band.shown, true)
+    eq(count.band.shown, true)
 end)
 
 print(("%d tests, %d failed"):format(ran, failed))

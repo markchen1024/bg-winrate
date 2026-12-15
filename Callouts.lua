@@ -414,6 +414,11 @@ local PHRASE_ROOM = PHRASE_WIDTH - 13          -- for the name of a phrase, betw
 local KEY_ROOM = 21                            -- less this where the key stands beside it
 local FOOT = 173               -- where the foot begins
 local GLOW = 0.22              -- how strong the colour of a faction is behind its base
+local CAPTION_ROOM = CELL_WIDTH - 59           -- for the name of a base, between its banner and the key
+local OVER = 1.15              -- how many times as large a name can be written over its key
+local KEPT = 0.9               -- of what a pad made smaller loses, so much its words keep
+local PLAIN = 80               -- of a hundred: a pad so large or smaller is drawn plain
+local TINT = 0.2               -- how much of its colour a button drawn plain has in its ground
 ns.CALLOUT_HEIGHT = HEIGHT
 
 -- Where a button stands: its column and its row, from the top left. The Alliance's base
@@ -444,9 +449,24 @@ local function Fit(text, size, room, names)
         text:SetText(name)
         Measure()
     end
-    if widest > room then T.Font(text, math.max(10, math.floor(size * room / widest)), true) end
+    local fitted = size
+    if widest > room then
+        fitted = math.max(10, math.floor(size * room / widest))
+        T.Font(text, fitted, true)
+    end
     text:SetWidth(room)
     text:SetWordWrap(false)
+    -- How large it is written, and how wide the widest of its names is so
+    return fitted, widest * fitted / size
+end
+
+-- The buttons of a row written `by` times as large as they were made, or as near to it
+-- as the one of them with the least room can be, and never smaller than made: a row is
+-- written alike
+local function Grown(row, by)
+    for _, button in ipairs(row) do by = math.min(by, button.Room()) end
+    by = math.max(1, by)
+    for _, button in ipairs(row) do button.Grow(by) end
 end
 
 -- The look of a button of a pad, which has no box: a flat field, a band along its foot
@@ -460,6 +480,7 @@ end
 local function Face(button, name, shape, field, room, large, names)
     local ground = T.Solid(button, field or C.raised, "BACKGROUND", 1)
     ground:SetAllPoints(button)
+    button.ground = ground
     local lit = T.Solid(button, C.gold, "BACKGROUND", 2, 0.4)
     lit:SetAllPoints(button)
     lit:Hide()
@@ -480,6 +501,14 @@ local function Face(button, name, shape, field, room, large, names)
     under:SetPoint("BOTTOMLEFT")
     under:SetPoint("BOTTOMRIGHT")
     under:Hide()
+    -- Of each text of the name: how large it was made and is written now, how wide the
+    -- widest name is as made, and what it has across
+    local high, across = button:GetHeight(), button:GetWidth()
+    high, across = type(high) == "number" and high or 0, type(across) == "number" and across or 0
+    local written, Stand = {}, nil
+    local function Written(text, size, wide, room)
+        written[text] = { size = size, now = size, wide = type(wide) == "number" and wide or 0, room = room }
+    end
 
     -- The name stands by the key, and with no key alone, in all the room. These are two
     -- texts, of which one is written: what a text says can be changed in a fight, and
@@ -492,6 +521,10 @@ local function Face(button, name, shape, field, room, large, names)
         button.alone:SetPoint("CENTER", 0, 1)
         button.key = T.Text(button, 10, C.dim, false, "CENTER")
         button.key:SetPoint("CENTER", 0, -10)
+        button.alone:SetText(name)
+        local wide = button.alone:GetStringWidth()
+        Written(button.label, size, wide, across - 8)
+        Written(button.alone, size, wide, across - 8)
     elseif shape == "left" or shape == "lined" then
         local size = ns.latin and 13 or 12
         button.label = T.Text(button, size, C.text, true, "LEFT")
@@ -499,7 +532,9 @@ local function Face(button, name, shape, field, room, large, names)
         for _, text in ipairs({ button.label, button.alone }) do
             text:SetPoint("LEFT", 7, 0)
             text:SetText(name)
-            Fit(text, size, text == button.label and room - KEY_ROOM or room, names)
+            local has = text == button.label and room - KEY_ROOM or room
+            local fitted, wide = Fit(text, size, has, names)
+            Written(text, fitted, wide, has)
         end
         button.key = T.Text(button, 9, C.dim, false, "RIGHT")
         button.key:SetPoint("RIGHT", -6, 0)
@@ -510,12 +545,19 @@ local function Face(button, name, shape, field, room, large, names)
         button.label = T.Text(button, size, C.text, true, "RIGHT")
         button.label:SetText(name)
         local width = button.label:GetStringWidth()
-        local split = ((type(width) == "number" and width or 0) - 17) / 2
-        button.label:SetPoint("RIGHT", button, "CENTER", split, 0)
+        width = type(width) == "number" and width or 0
         button.alone = T.Text(button, size, C.text, true, "CENTER")
         button.alone:SetPoint("CENTER")
         button.key = T.Text(button, 10, C.dim, false, "LEFT")
-        button.key:SetPoint("LEFT", button, "CENTER", split + 5, 0)
+        -- `to`: how large the name is written
+        function Stand(to)
+            local split = (width * to / size - 17) / 2
+            button.label:SetPoint("RIGHT", button, "CENTER", split, 0)
+            button.key:SetPoint("LEFT", button, "CENTER", split + 5, 0)
+        end
+        Stand(size)
+        Written(button.label, size, width, across - 8 - 17)
+        Written(button.alone, size, width, across - 8)
     end
     -- The key as the pad writes it, or "" for none
     local key = ""
@@ -531,20 +573,52 @@ local function Face(button, name, shape, field, room, large, names)
         button.Key(key)
     end
     button.Key("")
+    -- How many times as large as made the name can be written at the most: by what the
+    -- text that is written has across, and by how high the button is. Over a key, little
+    function button.Room()
+        local of = written[key ~= "" and button.label or button.alone]
+        local most = shape == "over" and key ~= "" and OVER or (high - 5) / of.size
+        if of.wide > 0 then most = math.min(most, of.room / of.wide) end
+        return most
+    end
+    -- The name `by` times as large as it was made
+    function button.Grow(by)
+        for text, of in pairs(written) do
+            local to = math.floor(of.size * by + 0.001)
+            if to ~= of.now then
+                of.now = to
+                T.Font(text, to, true)
+                if Stand and text == button.label then Stand(to) end
+            end
+        end
+    end
 
-    local over, flash, flashes = false, nil, 0
+    local over, flash, flashes, plain = false, nil, 0, false
     local function Paint()
         local c = over and C.raised or field
-        if c then ground:SetColorTexture(c[1], c[2], c[3], 1) end
+        if c and not over and plain and shade then
+            -- Drawn plain, it wears its colour in its ground
+            ground:SetColorTexture(c[1] + (shade[1] - c[1]) * TINT, c[2] + (shade[2] - c[2]) * TINT, c[3] + (shade[3] - c[3]) * TINT, 1)
+        elseif c then
+            ground:SetColorTexture(c[1], c[2], c[3], 1)
+        end
         ground:SetShown(c ~= nil)
         under:SetShown(over)
         if flash then lit:SetColorTexture(flash[1], flash[2], flash[3], 0.4) end
         lit:SetShown(flash ~= nil)
         if band then
-            c = flash or shade
+            -- And has no line along its foot, but for the moment after a press
+            c = flash or not plain and shade or nil
             if c then band:SetColorTexture(c[1], c[2], c[3], 1) end
             band:SetShown(c ~= nil)
         end
+    end
+    -- Drawn plain or not: on a small pad the lines along the feet are too many
+    function button.Plain(on)
+        on = on and true or false
+        if on == plain then return end
+        plain = on
+        Paint()
     end
     -- The colour it wears along its foot, or nil for none
     function button.Tint(color)
@@ -727,6 +801,26 @@ local function CaptionButton(parent, block, secure)
         button.label:SetPoint("RIGHT", button.icon, "LEFT", -6, 0)
         button.key:SetPoint("RIGHT", button.label, "LEFT", -6, -1)
     end
+    -- How wide the longer of its two names is as made; and the name written larger, as
+    -- that of a place is
+    local wide, now = 0, 13
+    for _, name in ipairs({ L["Theirs"], L["Ours"] }) do
+        button.label:SetText(name)
+        local width = button.label:GetStringWidth()
+        if type(width) == "number" and width > wide then wide = width end
+    end
+    button.label:SetText("")
+    function button.Room()
+        local most = (CELL_HEIGHT - 5) / 13
+        if wide > 0 then most = math.min(most, CAPTION_ROOM / wide) end
+        return most
+    end
+    function button.Grow(by)
+        local to = math.floor(13 * by + 0.001)
+        if to == now then return end
+        now = to
+        T.Font(button.label, to, true)
+    end
 
     local over, marked, whose = false, false, "ours"
     local function Paint()
@@ -895,6 +989,24 @@ function ns.CalloutPad(parent, name, secure)
         new.Side()
         foot.Sync()
     end
+    -- Its words `by` times as large as made, where there is room: the places of both bases
+    -- and the middle alike, the names of the bases, the phrases
+    function new.Grow(by)
+        local places, phrases = { new.slots[MID] }, {}
+        for _, block in ipairs(BLOCKS) do
+            for slot = 1, MID - 1 do places[#places + 1] = new[block][slot] end
+        end
+        for slot = MID + 1, BUTTONS do phrases[#phrases + 1] = new.slots[slot] end
+        Grown(places, by)
+        Grown({ new.captions.north, new.captions.south }, by)
+        Grown(phrases, by)
+    end
+    -- Drawn plain or not: the places of both bases
+    function new.Plain(on)
+        for _, block in ipairs(BLOCKS) do
+            for slot = 1, MID - 1 do new[block][slot].Plain(on) end
+        end
+    end
     new.Side()
     pads[#pads + 1] = new
     return new
@@ -907,6 +1019,18 @@ ns.CALLOUT_SMALLEST = SMALLEST
 function ns.CalloutScale()
     local percent = opt and tonumber(opt.calloutScale) or 100
     return math.max(SMALLEST, math.min(100, percent)) / 100
+end
+
+-- A pad made smaller keeps more of its words than of itself: they are written larger, by
+-- the most of what the pad lost, as far as its buttons have room
+function ns.CalloutGrow()
+    return 1 + (1 - ns.CalloutScale()) * KEPT
+end
+
+-- A small pad is drawn plain: a button wears its colour in its ground, not as a line
+-- along its foot. Small, the lines are too many
+function ns.CalloutPlain()
+    return ns.CalloutScale() * 100 < PLAIN + 0.5
 end
 
 -- The place of its own a pad was dragged to: the middle of its top, across and up in the
@@ -934,6 +1058,9 @@ local function Place(frame)
             x, y = centre * ratio, line:IsShown() and bottom * ratio - 4 or top * ratio
         end
     end
+    -- Its words, for how large it is and for the keys its buttons have now; and its look
+    frame.Grow(ns.CalloutGrow())
+    frame.Plain(ns.CalloutPlain())
     -- Where it stands and how large it is, as one text
     local at = (x and ("%.1f %.1f"):format(x, y) or "its own") .. (" of %.2f"):format(scale)
     if at == frame.placed then return end
@@ -968,6 +1095,7 @@ local function Drop()
     if x and top then opt.calloutAt = ("%.1f %.1f"):format(x * ratio, top * ratio) end
     frame.placed = nil
     Place(frame)
+    if frame.grip then frame.grip.Paint() end
 end
 
 -- A pad on the screen is carried by its foot, the one part of it that is no button, and a
@@ -981,11 +1109,36 @@ local function Movable(frame)
     grip:EnableMouse(true)
     grip:RegisterForDrag("LeftButton")
     frame:SetMovable(true)
+    -- Seen as a grip: six dots at either end of the foot. Under the mouse, and while the
+    -- pad is carried, they are gold and the foot is lit
+    local lit = T.Solid(grip, C.gold, "BACKGROUND", 0, 0.14)
+    lit:SetPoint("TOPLEFT", 1, 0)
+    lit:SetPoint("BOTTOMRIGHT", -1, 1)
+    grip.lit, grip.dots = lit, {}
+    for _, side in ipairs({ "LEFT", "RIGHT" }) do
+        for column = 0, 1 do
+            for row = -1, 1 do
+                local dot = T.Solid(grip, C.dim, "ARTWORK")
+                dot:SetSize(3, 3)
+                dot:SetPoint(side, grip, side, (side == "LEFT" and 1 or -1) * (8 + column * 5), row * 5)
+                grip.dots[#grip.dots + 1] = dot
+            end
+        end
+    end
+    local over = false
+    function grip.Paint()
+        local on = over or carried == frame
+        lit:SetShown(on)
+        local c = on and C.gold or C.dim
+        for _, dot in ipairs(grip.dots) do dot:SetColorTexture(c[1], c[2], c[3], 1) end
+    end
+    grip.Paint()
     grip:SetScript("OnDragStart", function()
         if InCombatLockdown() then return frame.Tell(L["It cannot be moved in a fight"], "no") end
         carried = frame
         doing, ns.callingAt = "pad", GetTime()
         frame:StartMoving()
+        grip.Paint()
     end)
     grip:SetScript("OnDragStop", Drop)
     grip:SetScript("OnMouseUp", function(_, button)
@@ -995,18 +1148,24 @@ local function Movable(frame)
         if not InCombatLockdown() then Place(frame) end
     end)
     grip:SetScript("OnEnter", function()
+        over = true
+        grip.Paint()
         GameTooltip:SetOwner(grip, "ANCHOR_BOTTOM", 0, -2)
         GameTooltip:SetText(L["Drag to move"], 1, 1, 1)
         GameTooltip:AddLine(L["Right-click: back under the team line"], 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)
-    grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    grip:SetScript("OnLeave", function()
+        over = false
+        grip.Paint()
+        GameTooltip:Hide()
+    end)
     frame.grip = grip
 end
 
 -- What the pad of another battleground takes from this one
 ns.PadKit = { Fill = Fill, Set = Set, Short = Short, Shifted = Shifted, Colours = Colours, Face = Face, Foot = Foot,
-    Place = Place, Movable = Movable, WIDTH = WIDTH, EDGE = EDGE, SLASH = SLASH, LEFT = LEFT, RIGHT = RIGHT }
+    Grown = Grown, Place = Place, Movable = Movable, WIDTH = WIDTH, EDGE = EDGE, SLASH = SLASH, LEFT = LEFT, RIGHT = RIGHT }
 
 function ns.UpdateCallouts()
     if not opt then return end

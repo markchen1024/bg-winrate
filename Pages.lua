@@ -1310,7 +1310,11 @@ local function BuildCallouts(page, kit)
     size.slider:SetFrameLevel(page:GetFrameLevel() + 11)
     kit.Add(size)
     kit.Add({ Sync = function()
-        for _, view in ipairs(page.views) do view.sample:SetScale(ns.CalloutScale()) end
+        for _, view in ipairs(page.views) do
+            view.sample:SetScale(ns.CalloutScale())
+            view.sample.Grow(ns.CalloutGrow())
+            view.sample.Plain(ns.CalloutPlain())
+        end
     end })
     page.size = size
     if #kinds > 1 then
