@@ -1,5 +1,9 @@
 # BG WinRate
 
+## 0.13.0
+
+- The callout pads are made smaller and larger on the screen too: pull the corner at the bottom right of a pad, as with a chat window. The foot tells the size while you pull, from 100 down to 60 of a hundred, and it is the `Size` of the Callouts page: one for all three pads. A right click on the corner brings the full size back. Out of a fight only
+
 ## 0.12.0
 
 - Reputation with the faction of each battleground, and how many more games it is to Exalted. What a game gives is listed nowhere, so it is measured: your reputation when you enter a battleground and when you leave it, of every game played to its end. A lost game gives some too, so the games are counted as you win and lose them. After a game a line in the chat tells what it gave and how many games are left; the new Reputation page of the window has Warsong Gulch, Arathi Basin, Darkspear Islands and Alterac Valley side by side, each with a bar to Exalted in the colour of the game's own reputation bar, yellow at Neutral and green from Friendly on, and `/bgwr rep` tells the same in the chat. Reputation from quests and Marks of Honor is not counted

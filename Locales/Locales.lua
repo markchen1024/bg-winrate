@@ -306,6 +306,9 @@ local KEYS = {
     "A line in the chat: what the game gave, and how many games are left",
     "Right-click: back under the team line",
     "It cannot be moved in a fight",
+    "Drag to resize",
+    "Right-click: full size",
+    "It cannot be resized in a fight",
 }
 ns.LOCALE_KEYS = KEYS
 

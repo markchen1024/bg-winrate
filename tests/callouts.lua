@@ -61,6 +61,7 @@ do
     function methods.SetUserPlaced(self, on) self.userPlaced = on end
     function methods.RegisterForDrag(self, button) self.drag = button end
     function methods.EnableMouse(self, on) self.mouse = on end
+    function methods.SetNormalTexture(self, file) self.normal = file end
     function methods.SetHeight(self, height) Touch(self, "SetHeight") self.height = height end
     function methods.GetScale(self) return rawget(self, "scale") or 1 end
     function methods.SetMinMaxValues(self, low, high) self.low, self.high = low, high end
@@ -159,6 +160,10 @@ SLASH_INSTANCE_CHAT1 = "/i"
 LOCALIZED_CLASS_NAMES_MALE = { DRUID = "Druid", PRIEST = "Priest", SHAMAN = "Shaman" }
 function GetLocale() return "enUS" end
 function GetTime() return now end
+-- Where the mouse is, in the dots of the display: a hundred to one of the screen's measure,
+-- as UIParent's own scale says here
+local mouse = { 0, 0 }
+function GetCursorPosition() return mouse[1] * 100, mouse[2] * 100 end
 function CreateColor(...) return { ... } end
 C_Timer = {
     After = function(seconds, fn) timers[#timers + 1] = { at = now + seconds, fn = fn } end,
@@ -3153,6 +3158,222 @@ test("pointing at the foot tells how the pad is moved, and how it comes back", f
 end)
 
 --------------------------------------------------------------------------------------
+-- The corner of the pad: pulled, it makes the pad smaller or larger
+--------------------------------------------------------------------------------------
+
+-- A pad of the size the settings say, the middle of its top 400 across and 300 up of the
+-- screen's measure
+local function Stood(pad)
+    pad.x, pad.top = 400 / pad.scale, 300 / pad.scale
+    return pad
+end
+
+-- The mouse where the corner of the pad is when the pad is `share` of its size, and as
+-- far beside it as `dx` and `dy` say
+local function Corner(pad, share, dx, dy)
+    mouse = { 400 + pad.width / 2 * share + (dx or 0), 300 - pad.height * share + (dy or 0) }
+end
+
+local function Take(pad, which) pad.corner.scripts.OnMouseDown(pad.corner, which or "LeftButton") end
+local function Leave(pad, which) pad.corner.scripts.OnMouseUp(pad.corner, which or "LeftButton") end
+-- The game draws again, and asks whoever wants to know
+local function Draw(pad)
+    if pad.corner.scripts.OnUpdate then pad.corner.scripts.OnUpdate(pad.corner, 0.02) end
+end
+
+test("the pad on the screen has the game's own corner for a size, at the right end of its foot", function()
+    local pad = Screen()
+    local corner = rawget(pad, "corner")
+    eq(corner ~= nil, true)
+    eq(corner.point[1], "BOTTOMRIGHT")
+    eq(corner.normal, "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    eq(corner.height <= pad.footHeight, true)
+end)
+
+test("the corner pulled in makes the pad smaller, and pulled out larger again, while it is pulled", function()
+    local pad = Stood(Screen())
+    Corner(pad, 1)
+    Take(pad)
+    Corner(pad, 0.8)
+    Draw(pad)
+    eq(opt.calloutScale, 80)
+    about(pad.scale, 0.8)
+    Corner(pad, 0.9)
+    Draw(pad)
+    eq(opt.calloutScale, 90)
+    about(pad.scale, 0.9)
+    Leave(pad)
+    about(pad.scale, 0.9)
+end)
+
+test("a pad already small is pulled to its whole size", function()
+    opt.calloutScale = 60
+    local pad = Stood(Screen())
+    Corner(pad, 0.6)
+    Take(pad)
+    Corner(pad, 1)
+    Draw(pad)
+    eq(opt.calloutScale, 100)
+    about(pad.scale, 1)
+    Leave(pad)
+end)
+
+test("pulled, the pad stays where it stands: under the middle of the team line", function()
+    Line()
+    local pad = Stood(Screen())
+    Corner(pad, 1)
+    Take(pad)
+    Corner(pad, 0.7)
+    Draw(pad)
+    Leave(pad)
+    about(pad.point[4], 400 / 0.7)
+    about(pad.point[5], 246 / 0.7)
+    eq(opt.calloutAt, nil)
+end)
+
+test("the corner taken anywhere on it and not pulled changes nothing", function()
+    local pad = Stood(Screen())
+    Corner(pad, 1, -14, 14)
+    Take(pad)
+    Draw(pad)
+    Leave(pad)
+    eq(opt.calloutScale, nil)
+    about(pad.scale, 1)
+end)
+
+test("the size goes by fives, as the slider of the settings does, and stays between 60 and 100", function()
+    local pad = Stood(Screen())
+    Corner(pad, 1)
+    Take(pad)
+    Corner(pad, 0.737)
+    Draw(pad)
+    eq(opt.calloutScale, 75)
+    Corner(pad, 0.1)
+    Draw(pad)
+    eq(opt.calloutScale, 60)
+    Corner(pad, 3)
+    Draw(pad)
+    eq(opt.calloutScale, 100)
+    Leave(pad)
+end)
+
+test("the corner let go, the mouse changes nothing more; hidden while it is pulled, the pad lets go too", function()
+    local pad = Stood(Screen())
+    Corner(pad, 1)
+    Take(pad)
+    Leave(pad)
+    Corner(pad, 0.6)
+    Draw(pad)
+    eq(opt.calloutScale, nil)
+    Corner(pad, 1)
+    Take(pad)
+    pad.corner.scripts.OnHide(pad.corner)
+    Corner(pad, 0.6)
+    Draw(pad)
+    eq(opt.calloutScale, nil)
+end)
+
+test("the foot tells the size while the corner is pulled", function()
+    local pad = Stood(Screen())
+    Corner(pad, 1)
+    Take(pad)
+    Corner(pad, 0.85)
+    Draw(pad)
+    eq(pad.strip.text, "Size: 85%")
+    Leave(pad)
+end)
+
+test("the settings are told of a size pulled, once for each", function()
+    local told = 0
+    function ns.SyncOptions() told = told + 1 end
+    local ok, why = pcall(function()
+        local pad = Stood(Screen())
+        Corner(pad, 1)
+        Take(pad)
+        Corner(pad, 0.8)
+        Draw(pad)
+        Draw(pad)
+        Leave(pad)
+    end)
+    ns.SyncOptions = nil
+    if not ok then error(why, 0) end
+    eq(told, 1)
+end)
+
+test("a right click on the corner brings the whole size back", function()
+    opt.calloutScale = 70
+    local pad = Stood(Screen())
+    Take(pad, "RightButton")
+    Leave(pad, "RightButton")
+    eq(opt.calloutScale, 100)
+    about(pad.scale, 1)
+end)
+
+test("in a fight the corner does nothing, and the foot says so", function()
+    opt.calloutScale = 80
+    local pad = Stood(Screen())
+    Fight()
+    Corner(pad, 0.8)
+    Take(pad)
+    eq(pad.strip.text, "It cannot be resized in a fight")
+    Corner(pad, 0.6)
+    Draw(pad)
+    Leave(pad)
+    Take(pad, "RightButton")
+    Leave(pad, "RightButton")
+    eq(opt.calloutScale, 80)
+    about(pad.scale, 0.8)
+    eq(#blocked, 0)
+end)
+
+test("a fight that begins while the corner is pulled leaves the pad as large as it is", function()
+    local pad = Stood(Screen())
+    Corner(pad, 1)
+    Take(pad)
+    Corner(pad, 0.8)
+    Draw(pad)
+    Fight()
+    Corner(pad, 0.6)
+    Draw(pad)
+    Leave(pad)
+    eq(opt.calloutScale, 80)
+    about(pad.scale, 0.8)
+    eq(#blocked, 0)
+end)
+
+test("the pads of the basin and of the islands have the corner too, and one size is that of all three", function()
+    local pad = Stood(Basin())
+    Corner(pad, 1)
+    Take(pad)
+    Corner(pad, 0.7)
+    Draw(pad)
+    Leave(pad)
+    about(pad.scale, 0.7)
+    eq(rawget(Islands(), "corner") ~= nil, true)
+    about(Islands().scale, 0.7)
+    world.map = 489
+    about(Screen().scale, 0.7)
+end)
+
+test("the samples of the settings have no corner: their size is the slider's", function()
+    local page = Synced()
+    for i = 1, 3 do eq(rawget(page.views[i].sample, "corner"), nil) end
+end)
+
+test("pointing at the corner tells what it does, and how the whole size comes back", function()
+    local pad = Screen()
+    local lines = {}
+    local AddLine, SetText = GameTooltip.AddLine, GameTooltip.SetText
+    function GameTooltip:SetText(text) lines[#lines + 1] = text end
+    function GameTooltip:AddLine(text) lines[#lines + 1] = text end
+    local ok, why = pcall(function() pad.corner.scripts.OnEnter(pad.corner) end)
+    GameTooltip.AddLine, GameTooltip.SetText = AddLine, SetText
+    if not ok then error(why, 0) end
+    eq(lines[1], "Drag to resize")
+    eq(lines[2], "Right-click: full size")
+end)
+
+--------------------------------------------------------------------------------------
 -- A pad made smaller: its words keep more of their size than it does
 --------------------------------------------------------------------------------------
 
@@ -3337,16 +3558,17 @@ end)
 -- The grip is seen
 --------------------------------------------------------------------------------------
 
-test("the grip is seen: six dots at either end of the foot", function()
+test("the grip is seen: six dots at the left end of the foot; the right end is the corner's", function()
     local grip = Screen().grip
-    eq(#grip.dots, 12)
+    eq(#grip.dots, 6)
     for _, dot in ipairs(grip.dots) do
         eq(dot.width, 3)
         eq(dot.height, 3)
     end
-    eq(grip.dots[1].point[2], grip)
-    eq(grip.dots[1].point[3], "LEFT")
-    eq(grip.dots[12].point[3], "RIGHT")
+    for _, dot in ipairs(grip.dots) do
+        eq(dot.point[2], grip)
+        eq(dot.point[3], "LEFT")
+    end
 end)
 
 test("under the mouse the grip is lit and its dots are gold; left, it is as before", function()
@@ -3363,7 +3585,7 @@ test("under the mouse the grip is lit and its dots are gold; left, it is as befo
     end
     grip.scripts.OnLeave(grip)
     eq(grip.lit.shown, false)
-    eq(grip.dots[12].color[1], dim[1])
+    eq(grip.dots[6].color[1], dim[1])
 end)
 
 test("while the pad is carried its grip stays lit, wherever the mouse is", function()

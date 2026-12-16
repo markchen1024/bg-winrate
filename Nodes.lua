@@ -530,6 +530,7 @@ local function Kind(spec)
             pad.close = T.IconButton(pad, "Close", 22, function() kind.Test(false) end)
             pad.close:SetPoint("TOPLEFT", pad, "TOPRIGHT", 4, 0)
             K.Movable(pad)
+            K.Sizable(pad)
         end
         if not pad then return end
         -- Its texts and colours are the addon's own

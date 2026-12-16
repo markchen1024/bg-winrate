@@ -1109,20 +1109,19 @@ local function Movable(frame)
     grip:EnableMouse(true)
     grip:RegisterForDrag("LeftButton")
     frame:SetMovable(true)
-    -- Seen as a grip: six dots at either end of the foot. Under the mouse, and while the
-    -- pad is carried, they are gold and the foot is lit
+    -- Seen as a grip: six dots at the left end of the foot; at its right end is the corner
+    -- that sizes the pad. Under the mouse, and while the pad is carried, they are gold and
+    -- the foot is lit
     local lit = T.Solid(grip, C.gold, "BACKGROUND", 0, 0.14)
     lit:SetPoint("TOPLEFT", 1, 0)
     lit:SetPoint("BOTTOMRIGHT", -1, 1)
     grip.lit, grip.dots = lit, {}
-    for _, side in ipairs({ "LEFT", "RIGHT" }) do
-        for column = 0, 1 do
-            for row = -1, 1 do
-                local dot = T.Solid(grip, C.dim, "ARTWORK")
-                dot:SetSize(3, 3)
-                dot:SetPoint(side, grip, side, (side == "LEFT" and 1 or -1) * (8 + column * 5), row * 5)
-                grip.dots[#grip.dots + 1] = dot
-            end
+    for column = 0, 1 do
+        for row = -1, 1 do
+            local dot = T.Solid(grip, C.dim, "ARTWORK")
+            dot:SetSize(3, 3)
+            dot:SetPoint("LEFT", grip, "LEFT", 8 + column * 5, row * 5)
+            grip.dots[#grip.dots + 1] = dot
         end
     end
     local over = false
@@ -1163,9 +1162,79 @@ local function Movable(frame)
     frame.grip = grip
 end
 
+-- The pad whose corner is pulled now, if one is
+local pulled
+
+-- The corner let go: the pad is as large as it came to be
+local function Release()
+    if not pulled then return end
+    pulled.corner:SetScript("OnUpdate", nil)
+    pulled = nil
+end
+
+-- So large, of a hundred, is every pad from now on: by fives, as the slider of the
+-- settings has it. The foot tells it, and the settings show it when they are open.
+local function Resize(frame, percent)
+    percent = math.max(SMALLEST, math.min(100, math.floor(percent / 5 + 0.5) * 5))
+    if percent == math.floor(ns.CalloutScale() * 100 + 0.5) then return end
+    opt.calloutScale = percent
+    Place(frame)
+    frame.Tell(("%s: %d%%"):format(L["Size"], percent))
+    if ns.SyncOptions then ns.SyncOptions() end
+end
+
+-- A pad on the screen is made smaller or larger by its corner, with the corner the game's
+-- own chat windows have; a right click there makes it whole again. The middle of its top
+-- stays where it is. Not in a fight, as it is not moved in one.
+local function Sizable(frame)
+    local corner = CreateFrame("Button", nil, frame.grip)       -- over the grip, which is as wide as the pad
+    corner:SetSize(frame.footHeight - 1, frame.footHeight - 1)
+    corner:SetPoint("BOTTOMRIGHT", -1, 1)
+    -- On a small pad it is small too: taken from a little outside it as well
+    corner:SetHitRectInsets(-4, -6, 0, -6)
+    corner:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    corner:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    corner:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    local function Pull()
+        local whole = UIParent:GetEffectiveScale()
+        local ratio = (frame:GetEffectiveScale() or 1) / (whole and whole > 0 and whole or 1)
+        local middle, top = frame:GetCenter(), frame:GetTop()
+        if not (middle and top and whole and whole > 0) then return end
+        middle, top = middle * ratio, top * ratio
+        -- Of the whole pad, the way from the middle of its top to its corner
+        local across, down = frame:GetWidth() / 2, frame:GetHeight()
+        -- How large the pad is whose corner is nearest to the mouse, as a share
+        local function Reach()
+            local x, y = GetCursorPosition()
+            return ((x / whole - middle) * across + (top - y / whole) * down) / (across * across + down * down)
+        end
+        -- The corner is taken somewhere on it, not at its very tip
+        local beside = ns.CalloutScale() - Reach()
+        pulled = frame
+        corner:SetScript("OnUpdate", function() Resize(frame, (Reach() + beside) * 100) end)
+    end
+    corner:SetScript("OnMouseDown", function(_, button)
+        if InCombatLockdown() then return frame.Tell(L["It cannot be resized in a fight"], "no") end
+        if button == "LeftButton" then Pull() end
+    end)
+    corner:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" then return Release() end
+        if button == "RightButton" and not InCombatLockdown() then Resize(frame, 100) end
+    end)
+    corner:SetScript("OnHide", Release)
+    corner:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(corner, "ANCHOR_BOTTOM", 0, -2)
+        GameTooltip:SetText(L["Drag to resize"], 1, 1, 1)
+        GameTooltip:AddLine(L["Right-click: full size"], 0.6, 0.6, 0.6)
+        GameTooltip:Show()
+    end)
+    corner:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    frame.corner = corner
+end
+
 -- What the pad of another battleground takes from this one
 ns.PadKit = { Fill = Fill, Set = Set, Short = Short, Shifted = Shifted, Colours = Colours, Face = Face, Foot = Foot,
-    Grown = Grown, Place = Place, Movable = Movable, WIDTH = WIDTH, EDGE = EDGE, SLASH = SLASH, LEFT = LEFT, RIGHT = RIGHT }
+    Grown = Grown, Place = Place, Movable = Movable, Sizable = Sizable, WIDTH = WIDTH, EDGE = EDGE, SLASH = SLASH, LEFT = LEFT, RIGHT = RIGHT }
 
 function ns.UpdateCallouts()
     if not opt then return end
@@ -1186,6 +1255,7 @@ function ns.UpdateCallouts()
         pad.close = T.IconButton(pad, "Close", 22, function() ns.TestCallouts(false) end)
         pad.close:SetPoint("TOPLEFT", pad, "TOPRIGHT", 4, 0)
         Movable(pad)
+        Sizable(pad)
     end
     if not pad then return end
     -- Its texts and colours are the addon's own
@@ -1264,9 +1334,11 @@ binder:RegisterEvent("PLAYER_REGEN_ENABLED")
 binder:SetScript("OnEvent", function(_, event)
     -- A fight begins, and the game tells of it before it closes the buttons: the last
     -- moment to change them. The words lose their names until the fight is over.
-    -- And a pad carried by the mouse is let go: in the fight the game would hold it
+    -- And a pad carried by the mouse, or pulled by its corner, is let go: in the fight the
+    -- game would hold it
     if event == "PLAYER_REGEN_DISABLED" then
         Drop()
+        Release()
         return Bake(true)
     end
     -- A test of the pad ends with the place it was begun in, and a match begins at home
