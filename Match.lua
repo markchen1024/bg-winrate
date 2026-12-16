@@ -16,6 +16,7 @@ local READ_EVERY, ASK_EVERY = 2, 10   -- seconds
 local ANNOUNCE_AFTER = 20      -- seconds in the battleground
 local NAMES_IN_CHAT = 5
 local GROUP_MIN = 3            -- players of one guild on a team that make a premade
+local OWN_MIN = 2              -- and of our own guild, with us: two are no chance there
 
 local db, opt
 local roster = {}              -- [key] = { name, side } of the last scoreboard read
@@ -155,19 +156,33 @@ end
 
 local groupsOf = {}            -- [kind] = { at, match, of = { [key] = number of the group }, list = { { guild, names } } }
 
+-- [key] = true: who of our team is of our own guild. Asked of the raid, and not only read
+-- from nameplates: a guildmate may not have been near yet.
+local function Guildmates()
+    local mates = {}
+    for i = 1, 40 do
+        local unit = "raid" .. i
+        if ns.Call(UnitIsInMyGuild, unit) == true then
+            local key = ns.UnitKey(unit)
+            if key then mates[key] = true end
+        end
+    end
+    return mates
+end
+
 local function Groups(kind)
     local cached = groupsOf[kind]
     if cached and cached.match == db.match.id and GetTime() - cached.at < 5 then return cached end
     local own = ownSide
     local guilds, order = {}, {}
+    -- Our own guild the game tells at once; we are asked about by nobody
+    local mine = kind == "with" and ns.Call(GetGuildInfo, "player") or nil
+    if type(mine) ~= "string" or mine == "" then mine = nil end
+    local mates = mine and Guildmates() or {}
     for key, player in pairs(roster) do
         local row = db.players[key]
         local guild = row and row.guild
-        -- Our own guild the game tells at once; we are asked about by nobody
-        if key == ownKey then
-            local mine = ns.Call(GetGuildInfo, "player")
-            guild = type(mine) == "string" and mine ~= "" and mine or nil
-        end
+        if key == ownKey or mates[key] then guild = mine end
         if guild and own ~= nil and (player.side == own) == (kind == "with") then
             if not guilds[guild] then
                 guilds[guild] = {}
@@ -180,10 +195,10 @@ local function Groups(kind)
         if #guilds[a] ~= #guilds[b] then return #guilds[a] > #guilds[b] end
         return a < b
     end)
-    local result = { at = GetTime(), match = db.match.id, of = {}, list = {} }
+    local result = { at = GetTime(), match = db.match.id, of = {}, list = {}, mine = mine }
     for _, guild in ipairs(order) do
         local keys = guilds[guild]
-        if #keys >= GROUP_MIN then
+        if #keys >= (guild == mine and OWN_MIN or GROUP_MIN) then
             local names = {}
             for i, key in ipairs(keys) do
                 result.of[key] = #result.list + 1
@@ -674,7 +689,9 @@ local function TeamTip(self)
         for i, group in ipairs(groups.list) do
             GameTooltip:AddLine(("<%s>%s  %d"):format(group.guild, GroupMark(i), #group.names), 0.9, 0.9, 0.9)
         end
-        GameTooltip:AddLine((L["With a dot: %d or more players of one guild"]):format(GROUP_MIN), 0.6, 0.6, 0.6, true)
+        local told = groups.mine and L["With a dot: %d or more players of one guild, or %d of your own"]
+            or L["With a dot: %d or more players of one guild"]
+        GameTooltip:AddLine(told:format(GROUP_MIN, OWN_MIN), 0.6, 0.6, 0.6, true)
     end
     GameTooltip:AddLine((L["Counted are the players known, with %d games or more."])
         :format(MIN_GAMES), 0.6, 0.6, 0.6, true)

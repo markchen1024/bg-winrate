@@ -143,6 +143,7 @@ ns.AddLocale({ "ptBR", "ptPT" }, {
     "Do jogador sob o cursor",
     "Provável premade inimigo: %d jogadores de <%s>",
     "Com ponto: %d ou mais jogadores de uma guilda",
+    "Com ponto: %d ou mais jogadores de uma guilda, ou %d da sua",
     "Portador da bandeira",
     "Marcar curandeiros inimigos",
     "Um ícone grande sobre a placa de nome deles",

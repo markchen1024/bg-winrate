@@ -8,7 +8,8 @@
 --------------------------------------------------------------------------------------
 
 local now, timers, tickers, frames
-local me, players               -- our name, and [name] = { side, played, won, silent } of everybody else
+local me, players               -- our name, and [name] = { side, played, won, silent, guild } of everybody else
+local myGuild
 local shown, plates             -- [unit] = the name of the player whose nameplate it is, and that nameplate
 local compared                  -- the player the game was last asked about
 local cursor                    -- where the mouse is, from the left
@@ -114,7 +115,15 @@ function InCombatLockdown() return false end
 -- We are "player"; the others have a unit while their nameplate is on the screen
 local function NameOf(unit)
     if unit == "player" then return me end
-    return shown[unit]
+    local n = tonumber(unit:match("^raid(%d+)$"))
+    if not n then return shown[unit] end
+    -- Our own team is our raid, wherever they are
+    local team = { me }
+    for name, player in pairs(players) do
+        if player.side == 0 then team[#team + 1] = name end
+    end
+    table.sort(team)
+    return team[n]
 end
 local function SideOf(unit)
     local name = NameOf(unit)
@@ -134,6 +143,15 @@ function UnitFactionGroup(unit)
     return side == 0 and "Horde" or side == 1 and "Alliance" or nil
 end
 C_NamePlate = { GetNamePlateForUnit = function(unit) return plates[unit] end }
+
+-- The guild is told of a player who is near, and whether one is of our own guild of the raid
+local function GuildOf(unit)
+    local name = NameOf(unit)
+    if name == me then return myGuild end
+    return name and players[name].guild
+end
+function GetGuildInfo(unit) if not unit:find("^raid") then return GuildOf(unit) end end
+function UnitIsInMyGuild(unit) return myGuild ~= nil and GuildOf(unit) == myGuild end
 
 -- The scoreboard has everybody, wherever they are: 0 Horde, 1 Alliance
 local function Board()
@@ -177,7 +195,8 @@ function ClearAchievementComparisonUnit() compared = nil end
 
 -- The addon as after a /reload, in a battleground just entered. We are Mark of the Horde,
 -- side 0; `others` are on the scoreboard with us.
-local function Start(others)
+local function Start(others, guild)
+    myGuild = guild
     now, timers, tickers, frames = 1000, {}, {}, {}
     me, players, shown, plates, compared, cursor, tip = "Mark", others, {}, {}, nil, 0, {}
     grounds, hooked = {}, {}
@@ -225,6 +244,13 @@ local function Names(side)
         end
     end
     return names
+end
+
+-- Whether a dot stands after a player's name, for a group of one guild
+local function Dotted(side, name)
+    for i, row in ipairs(List(side)) do
+        if i > 1 and row[2] and row[1]:find(name, 1, true) then return row[1]:find("Circle", 1, true) ~= nil end
+    end
 end
 
 -- Whether a line under the list says this
@@ -349,6 +375,74 @@ end)
 test("nothing is laid behind the tooltip until the list is shown", function()
     Start({ Anna = { side = 1 } })
     eq(#grounds, 0)
+end)
+
+--------------------------------------------------------------------------------------
+-- Players of one guild
+--------------------------------------------------------------------------------------
+
+-- The groups of a side: "guild: names; guild: names", the largest first
+local function Grouped(kind)
+    local told = {}
+    for i, group in ipairs(ns.Groups(kind).list) do told[i] = group.guild .. ": " .. table.concat(group.names, ", ") end
+    return table.concat(told, "; ")
+end
+
+-- All of them come near and answer, and the groups are told anew
+local function Meet()
+    for name in pairs(players) do
+        Show(name)
+        Pass(3)
+    end
+    Pass(6)
+end
+
+test("you and one more of your guild are a group", function()
+    Start({ Anna = { side = 0, guild = "Ours" }, Bea = { side = 0, guild = "Others" } }, "Ours")
+    Meet()
+    eq(Grouped("with"), "Ours: Anna, Mark")
+    eq(Dotted(0, "Anna"), true)
+    eq(Dotted(0, "Mark"), true)
+    eq(Dotted(0, "Bea"), false)
+    eq(Told(0, "or 2 of your own"), true)
+end)
+
+test("two of another guild are none, with us or against us", function()
+    Start({ Anna = { side = 0, guild = "Others" }, Bea = { side = 0, guild = "Others" },
+        Cora = { side = 1, guild = "Theirs" }, Dora = { side = 1, guild = "Theirs" } }, "Ours")
+    Meet()
+    eq(Grouped("with"), "")
+    eq(Grouped("vs"), "")
+end)
+
+test("three of another guild stand before two of ours", function()
+    Start({ Anna = { side = 0, guild = "Ours" }, Bea = { side = 0, guild = "Others" }, Cora = { side = 0, guild = "Others" },
+        Dora = { side = 0, guild = "Others" } }, "Ours")
+    Meet()
+    eq(Grouped("with"), "Others: Bea, Cora, Dora; Ours: Anna, Mark")
+end)
+
+test("of our own guild the game tells before a player was seen", function()
+    Start({ Anna = { side = 0, guild = "Ours" }, Bea = { side = 0, guild = "Others" } }, "Ours")
+    Pass(6)
+    eq(Grouped("with"), "Ours: Anna, Mark")
+end)
+
+test("alone of our guild, or without one, we are no group", function()
+    Start({ Anna = { side = 0, guild = "Others" }, Bea = { side = 0 } }, "Ours")
+    Meet()
+    eq(Grouped("with"), "")
+    Start({ Anna = { side = 0 }, Bea = { side = 0 } })
+    Meet()
+    eq(Grouped("with"), "")
+end)
+
+test("of the enemies it takes three, and the list says so without a word of our guild", function()
+    Start({ Anna = { side = 1, guild = "Theirs" }, Bea = { side = 1, guild = "Theirs" }, Cora = { side = 1, guild = "Theirs" } }, "Ours")
+    Meet()
+    eq(Grouped("vs"), "Theirs: Anna, Bea, Cora")
+    eq(Told(1, "3 or more players of one guild"), true)
+    eq(Told(1, "of your own"), false)
 end)
 
 test("behind the list lies a ground that lets nothing through: under the team line stands the pad", function()

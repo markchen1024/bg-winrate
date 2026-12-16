@@ -143,6 +143,7 @@ ns.AddLocale({ "itIT" }, {
     "Del giocatore sotto il cursore",
     "Probabile premade nemico: %d giocatori di <%s>",
     "Con il punto: %d o più giocatori di una gilda",
+    "Con il punto: %d o più giocatori di una gilda, o %d della tua",
     "Portabandiera",
     "Segna i guaritori nemici",
     "Un'icona grande sopra la loro barra del nome",

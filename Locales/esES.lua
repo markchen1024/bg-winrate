@@ -143,6 +143,7 @@ ns.AddLocale({ "esES", "esMX" }, {
     "Del jugador bajo el cursor",
     "Probable premade enemigo: %d jugadores de <%s>",
     "Con punto: %d o más jugadores de una hermandad",
+    "Con punto: %d o más jugadores de una hermandad, o %d de la tuya",
     "Portador de la bandera",
     "Marcar sanadores enemigos",
     "Un icono grande sobre su placa de nombre",

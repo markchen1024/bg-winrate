@@ -143,6 +143,7 @@ ns.AddLocale({ "deDE" }, {
     "Des Spielers unter dem Mauszeiger",
     "Wohl ein gegnerisches Premade: %d Spieler von <%s>",
     "Mit Punkt: %d oder mehr Spieler einer Gilde",
+    "Mit Punkt: %d oder mehr Spieler einer Gilde, bei deiner eigenen %d",
     "Flaggenträger",
     "Gegnerische Heiler markieren",
     "Ein großes Symbol über ihrer Namensplakette",

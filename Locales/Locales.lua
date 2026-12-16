@@ -153,6 +153,7 @@ local KEYS = {
     "Of the player you point at",
     "Likely an enemy premade: %d players of <%s>",
     "With a dot: %d or more players of one guild",
+    "With a dot: %d or more players of one guild, or %d of your own",
     "Flag carrier",
     "Mark enemy healers",
     "A large icon over their nameplate",

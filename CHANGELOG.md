@@ -8,6 +8,7 @@
 - `Joined to the health bar` is called `Slanted tag`, and there is a little room between it and the bar. The tip of its slanted end lay on the bar, the more the larger the win rate was set
 - With ElvUI, EllesmereUI, Plater or Platynator the win rate stands at the health bar or the name that addon shows, in every look. Before, it went by the game's own nameplate, which those addons hide
 - The `Style` of the Nameplate page is chosen from a list: a click on the box opens it with all eight looks, the one in use marked. Before, every click went on to the next. A click elsewhere or Escape puts the list away
+- You and one more player of your guild on your team are a group now, with a dot beside both names: of your own guild two are enough. Of any other guild it still takes three
 
 ## 0.13.0
 

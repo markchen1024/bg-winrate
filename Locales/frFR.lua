@@ -143,6 +143,7 @@ ns.AddLocale({ "frFR" }, {
     "Du joueur sous le curseur",
     "Probable premade ennemi : %d joueurs de <%s>",
     "Avec un point : %d joueurs ou plus d'une même guilde",
+    "Avec un point : %d joueurs ou plus d'une même guilde, ou %d de la vôtre",
     "Porteur de drapeau",
     "Marquer les soigneurs ennemis",
     "Une grande icône au-dessus de leur barre de nom",
