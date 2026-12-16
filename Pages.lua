@@ -64,18 +64,19 @@ end
 
 -- A captioned card of two columns, or of `columns`; cells are made by functions
 -- (parent, width, height), and false stands for a place left empty. Returns the y under it.
-local function Grid(page, kit, y, caption, height, cells, columns)
-    columns = columns or 2
-    Caption(page, 0, y, caption)
+-- x, width: where it begins and how wide it is, for one that does not take all of the page.
+local function Grid(page, kit, y, caption, height, cells, columns, x, width)
+    columns, x, width = columns or 2, x or 0, width or kit.width
+    Caption(page, x, y, caption)
     y = y - 20
     local rows = math.ceil(#cells / columns)
-    local wide = kit.width / columns
-    local card = T.Card(page, 0, y, kit.width, rows * height)
+    local wide = width / columns
+    local card = T.Card(page, x, y, width, rows * height)
     for r = 1, rows do
         if r % 2 == 0 then
             local stripe = T.Stripe(card)
             stripe:ClearAllPoints()
-            stripe:SetSize(kit.width - 2, height)
+            stripe:SetSize(width - 2, height)
             stripe:SetPoint("TOPLEFT", 1, -(r - 1) * height)
         end
     end
@@ -930,30 +931,33 @@ local function Preview(page, kit, height)
         local glow = T.Gradient(card, "BACKGROUND", -1, "HORIZONTAL", sample[2], i == 1 and 0.18 or 0, sample[2], i == 1 and 0 or 0.18)
         glow:SetSize(half, height - 2)
         glow:SetPoint(i == 1 and "LEFT" or "RIGHT", i == 1 and 1 or -1, 0)
-        local x = half * (i - 1) + 100     -- room for the largest win rate to the left of the bar
+        -- Room for the largest win rate at either end: to the left of the bar, and past the level
+        local x, wide = half * (i - 1) + 100, 124
         local edge = T.Solid(card, C.black, "ARTWORK", 0)
-        edge:SetSize(150, 16)
+        edge:SetSize(wide + 2, 16)
         edge:SetPoint("TOPLEFT", x - 1, -top + 1)
         local bar = T.Solid(card, sample[2], "ARTWORK", 1)
-        bar:SetSize(148, 14)
+        bar:SetSize(wide, 14)
         bar:SetPoint("TOPLEFT", x, -top)
+        -- The level, where the game has it
+        local level = T.Solid(card, C.black, "ARTWORK", 0)
+        level:SetSize(28, 18)
+        level:SetPoint("LEFT", bar, "RIGHT", 5, 0)
+        local ground = T.Solid(card, C.card, "ARTWORK", 1)
+        ground:SetSize(26, 16)
+        ground:SetPoint("CENTER", level, "CENTER", 0, 0)
+        local number = card:CreateFontString(nil, "OVERLAY")
+        number:SetFont(STANDARD_TEXT_FONT, 10, "")
+        number:SetPoint("CENTER", level, "CENTER", 0, 0)
+        number:SetText("60")
         local name = card:CreateFontString(nil, "OVERLAY")
         name:SetFont(STANDARD_TEXT_FONT, 13, "OUTLINE")
         name:SetPoint("BOTTOM", bar, "TOP", 0, 5)
         name:SetText(sample[1])
         local rate = ns.Tag(card)
         kit.Add({ Sync = function()
-            local opt, games = kit.opt, ns.TagGames(rate)
-            rate:ClearAllPoints()
-            games:ClearAllPoints()
-            local join = ns.TagJoin()
-            if join then
-                games:SetPoint("RIGHT", bar, "LEFT", -join + opt.x, opt.y)
-                rate:SetPoint("RIGHT", games, "LEFT", -3, 0)
-            else
-                games:SetPoint("LEFT", rate, "RIGHT", 4, 0)
-                rate:SetPoint("LEFT", name, "RIGHT", 4 + ns.TAG_PAD[opt.style] + opt.x, opt.y + ns.TAG_LIFT[opt.style])
-            end
+            local opt = kit.opt
+            ns.PlaceTag(rate, bar, name, level)
             local side = i == 1 and opt.friends or i == 2 and opt.enemies
             if ns.IsEnabled() and side then ns.DrawTag(rate, sample[3]) else ns.HideTag(rate) end
         end })
@@ -987,31 +991,43 @@ local function BuildVisibility(page, kit)
     })
 end
 
+-- A cell with a list to choose one value of an option from
+local function List(kit, key, label, values, names)
+    return function(parent, width, height)
+        return T.Choice(parent, width, height, label, values, names, function() return kit.opt[key] end,
+            function(value)
+                kit.opt[key] = value
+                kit.Changed()
+            end)
+    end
+end
+
 local function BuildNameplate(page, kit)
     Preview(page, kit, 112)
-    local y = Grid(page, kit, -112 - 16, L["PLACE AND SIZE"], ROWH, {
+    -- Two cards side by side: how it looks, and where it stands
+    local top, half = -112 - 16, (kit.width - 14) / 2
+    Grid(page, kit, top, L["LOOK"], ROWH, {
+        List(kit, "style", L["Style"], ns.STYLES, {
+            slab = L["Slanted tag"], tag = L["Flat tag"], plain = L["Text only"], capsule = L["Capsule"],
+            -- After the addons whose nameplates they look like: names, the same in every language
+            elvui = "ElvUI", ellesmere = "EllesmereUI", plater = "Plater", platynator = "Platynator",
+        }),
         Number(kit, "size", L["Size"], 7, 20),
+        Option(kit, "lowGrey", L["Few games in grey"], (L["Under %d games a win rate says little"]):format(ns.LOW_GAMES)),
+    }, 1, 0, half)
+    local y = Grid(page, kit, top, L["POSITION"], ROWH, {
+        List(kit, "place", L["Place"], ns.PLACES, {
+            barLeft = L["Left of the health bar"], barRight = L["Right of the health bar"],
+            nameLeft = L["Left of the name"], nameRight = L["Right of the name"],
+        }),
         Number(kit, "x", L["Left or right"], -80, 80),
         Number(kit, "y", L["Down or up"], -40, 40),
-        function(parent, width, height)
-            local names = {
-                slab = L["Joined to the health bar"], tag = L["Flat tag"], plain = L["Text only"], capsule = L["Capsule"],
-                -- After the addons whose nameplates they look like: names, the same in every language
-                elvui = "ElvUI", ellesmere = "EllesmereUI", plater = "Plater", platynator = "Platynator",
-            }
-            return T.Choice(parent, width, height, L["Style"], ns.STYLES, names, function() return kit.opt.style end,
-                function(style)
-                    kit.opt.style = style
-                    kit.Changed()
-                end)
-        end,
-    })
+    }, 1, half + 14, half)
     Grid(page, kit, y, L["CONTENT"], ROWH, {
         Option(kit, "games", L["Number of games"], L["The second, grey number"]),
         Option(kit, "thisMap", L["This battleground only"], L["Not all of them, while inside one"]),
         Option(kit, "noGames", L["Players without games"], L["Shown as -"]),
         Option(kit, "waiting", L["Not known yet"], L["Shown as ... or ?"]),
-        Option(kit, "lowGrey", L["Few games in grey"], (L["Under %d games a win rate says little"]):format(ns.LOW_GAMES)),
     })
 end
 

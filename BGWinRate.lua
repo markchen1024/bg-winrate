@@ -51,6 +51,7 @@ local DEFAULTS = {
     -- met (248 with ten games or more, November 2026) falls into each.
     tier1 = 66, tier2 = 59, tier3 = 53, tier4 = 45,
     style = "slab",            -- how the win rate is drawn: one of STYLES
+    place = "barLeft",         -- and where it stands: one of PLACES
     lowGrey = true,            -- win rates of fewer than LOW_GAMES games in grey
     teams = true,              -- both teams compared, in a battleground
     markButtons = true,        -- beside the team line: mark the target as a healer, or as the flag carrier
@@ -277,14 +278,8 @@ end
 
 local MEDIA = "Interface\\AddOns\\BGWinRate\\Media\\"
 local STYLES = { "slab", "tag", "plain", "capsule", "elvui", "ellesmere", "plater", "platynator" }
--- Room the shape takes to the left of the text
-local PAD = { slab = 9, tag = 9, plain = 2, capsule = 7, elvui = 6, ellesmere = 6, plater = 7, platynator = 7 }
--- How far a shape beside the name is lifted, to stay clear of the health bar under it
-local LIFT = { slab = 0, tag = 2, plain = 0, capsule = 2, elvui = 0, ellesmere = 0, plater = 0, platynator = 0 }
--- The styles that stand at the left end of the health bar, and how far from it their text
--- ends: what the shape takes to the right of it, and 4 of room. The others stand beside the
--- name, as these do where no bar is shown.
-local JOIN = { slab = 7, elvui = 10, ellesmere = 10, plater = 9, platynator = 11 }
+-- Beside the health bar or the name, at either end. Any style stands at any of them.
+local PLACES = { "barLeft", "barRight", "nameLeft", "nameRight" }
 local SLANT = 0.45             -- how wide a slanted end is, of its height
 local DARK = { 0.06, 0.055, 0.05 }
 
@@ -504,12 +499,55 @@ local function HideText(text)
     HideShape(tags[text])
 end
 
--- How far from the health bar the text ends in the chosen style; nil for one beside the name
-local function Join()
-    local join = JOIN[opt.style]
-    -- The tip of the slanted end reaches the further, the larger it is
-    if opt.style == "slab" then join = join + (opt.size + 6) * SLANT end
-    return join
+-- What the shape of the chosen style takes to the left of the text and to the right of it,
+-- and how high it is, by the numbers it is drawn with (see Box and Draw)
+local function Reach()
+    local style, height = opt.style, opt.size + 6
+    local box = BOXES[style]
+    if box then return box.left + box.thick, box.right + box.thick, opt.size + box.tall + 2 * box.thick end
+    if style == "tag" then return 8, 5, height - 1 end
+    -- A slanted or a round end is the wider, the larger it is
+    if style == "slab" then return 5 + height * SLANT, 3 + height * SLANT, height end
+    if style == "capsule" then return height / 2 - 2, height / 2 - 2, height end
+    return 1, 1, 0.8 * (opt.size + 2)      -- a text alone: its outline, and its digits
+end
+
+local AT_BAR, AT_NAME = 4, 5   -- the room left free beside each
+local NAME_TALL = 12           -- a name that cannot be measured
+
+-- Puts the rate and the games behind it where the setting wants them.
+-- bar, name: what is seen there, nil for what is not, and one of them is.
+-- last: what ends the bar at its right, where that is more than the bar.
+-- inside: the name is written in the bar.
+local function Place(text, bar, name, last, inside)
+    local games, place = tags[text].games, opt.place
+    local x, y = opt.x, opt.y
+    local before, after, height = Reach()
+    -- Without a bar it stands behind the name, and without a name of its own at that side of the bar
+    local left = place == "nameLeft" or place == "barLeft" and bar ~= nil
+    local to, point, room = name, left and "LEFT" or "RIGHT", AT_NAME
+    if bar and (not name or inside or place == "barLeft" or place == "barRight") then
+        to, room = not left and last or bar, AT_BAR
+    else
+        if bar then
+            -- Its foot over that of the name, to stay clear of the bar and the level under it
+            local tall = Call(name.GetStringHeight, name)
+            if type(tall) ~= "number" or tall <= 0 then tall = NAME_TALL end
+            y = y + math.max(opt.style == "plain" and 0 or 2, (height - tall) / 2 + 1)
+        end
+        -- A centred name is narrower than its region: beside the letters, when they can be measured
+        local width = Call(name.GetStringWidth, name)
+        if type(width) == "number" and width > 0 then point, room = "CENTER", width / 2 + AT_NAME end
+    end
+    text:ClearAllPoints()
+    games:ClearAllPoints()
+    if left then
+        games:SetPoint("RIGHT", to, point, x - room - after, y)
+        text:SetPoint("RIGHT", games, "LEFT", opt.games and -GAP or 0, 0)
+    else
+        text:SetPoint("LEFT", to, point, x + room + before, y)
+        games:SetPoint("LEFT", text, "RIGHT", GAP, 0)
+    end
 end
 
 local function Seen(region)
@@ -543,42 +581,26 @@ local function Theirs(plate)
     end
 end
 
--- Puts the rate and, behind it, the games where the style wants them
+-- Finds what is on this nameplate, and puts the rate there
 local function Anchor(text, plate)
-    local games = tags[text].games
-    local x, y = opt.x + PAD[opt.style], opt.y + LIFT[opt.style]
     local bar, name = Call(Theirs, plate)
-    local inside = false
+    if bar or name then return Place(text, bar, name) end
     local unitFrame = plate.UnitFrame
-    if not (bar or name) and unitFrame then
+    if unitFrame then
         bar, name = not unitFrame.showOnlyName and unitFrame.HealthBarsContainer or nil, unitFrame.name
+    end
+    if bar or name then
         local styles = NamePlateConstants and NamePlateConstants.NAME_ANCHOR_STYLES
         local style = NamePlateSetupOptions and NamePlateSetupOptions.unitNameAnchorStyle
-        inside = styles and style == styles.InsideHealthBar
+        -- The game has the level to the right of the bar
+        local level = unitFrame.PlayerLevelDiffFrame
+        return Place(text, bar, name, Seen(level) and level or nil, styles and style == styles.InsideHealthBar)
     end
+    local games = tags[text].games
     text:ClearAllPoints()
     games:ClearAllPoints()
-    local join = Join()
-    if join and bar then
-        games:SetPoint("RIGHT", bar, "LEFT", -join + opt.x, opt.y)
-        text:SetPoint("RIGHT", games, "LEFT", -3, 0)
-        return
-    end
+    text:SetPoint("BOTTOM", plate, "TOP", opt.x, 2 + opt.y)
     games:SetPoint("LEFT", text, "RIGHT", GAP, 0)
-    if not name then
-        text:SetPoint("BOTTOM", plate, "TOP", x, 2 + y)
-        return
-    end
-    -- A centred name is narrower than its region: beside the letters, when they can be measured
-    local width = Call(name.GetStringWidth, name)
-    if inside and bar then
-        -- The name fills the bar: beside the bar, past the level icon
-        text:SetPoint("LEFT", bar, "RIGHT", 32 + x, y)
-    elseif type(width) == "number" and width > 0 then
-        text:SetPoint("LEFT", name, "CENTER", width / 2 + 4 + x, y)
-    else
-        text:SetPoint("LEFT", name, "RIGHT", 3 + x, y)
-    end
 end
 
 -- Is this player shown here? One whose side is secret counts as both sides.
@@ -1033,6 +1055,8 @@ local function Init()
     -- Before 0.7 there was a switch between one shape and plain text
     if opt.badge == false and opt.style == nil then opt.style = "plain" end
     opt.badge = nil
+    -- Before 0.14 each of these three had its place, beside the name
+    if opt.place == nil and (opt.style == "tag" or opt.style == "plain" or opt.style == "capsule") then opt.place = "nameRight" end
     for key, value in pairs(DEFAULTS) do
         if opt[key] == nil then opt[key] = value end
     end
@@ -1218,8 +1242,8 @@ function ns.Unasked(key, enemy)
     return near and "waiting" or "far"
 end
 
-ns.PairColor, ns.LOW_GAMES, ns.STYLES, ns.TAG_PAD, ns.TAG_LIFT = PairColor, LOW_GAMES, STYLES, PAD, LIFT
-ns.Tag, ns.HideTag, ns.TagJoin = Tag, HideText, Join
+ns.PairColor, ns.LOW_GAMES, ns.STYLES, ns.PLACES = PairColor, LOW_GAMES, STYLES, PLACES
+ns.Tag, ns.HideTag, ns.PlaceTag = Tag, HideText, Place
 
 function ns.TagGames(text) return tags[text].games end
 

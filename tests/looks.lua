@@ -51,7 +51,7 @@ do
     -- What addons write on their frames: not there unless one of them wrote it
     local written = {}
     for _, key in ipairs({ "Health", "Name", "healthBar", "unitName", "ActorNameSpecial", "health", "name", "nameplate",
-        "widgets", "details", "unitFrame", "items" }) do written[key] = true end
+        "widgets", "details", "unitFrame", "items", "PlayerLevelDiffFrame" }) do written[key] = true end
     local meta = { __index = function(_, key) return methods[key] or not written[key] and Nothing or nil end }
     function Widget()
         return setmetatable({ scripts = {}, events = {}, points = {}, made = {}, shown = true }, meta)
@@ -154,7 +154,8 @@ end
 local ns, opt
 local ROW                      -- the games of the player on the screen: { played, won }
 
--- The addon as after a /reload, with this style set and the player known
+-- The addon as after a /reload, with this style set and the player known. The place is the
+-- one the style had when both were one setting: it is not among what was saved.
 local function Start(style, ...)
     now, timers, frames, installed, plate = 1000, {}, {}, {}, nil
     for _, name in ipairs({ ... }) do installed[name] = true end
@@ -331,15 +332,25 @@ test("the place set in the settings moves it", function()
     eq(games.points.RIGHT.y, -3)
 end)
 
--- How far the pictures reach to the right of the games: those laid to them, and those laid
--- to the right end of another
-local function Reach(holder, games)
+-- How far the pictures reach out at one side ("LEFT" or "RIGHT") of a text: those laid to it,
+-- and those laid to that end of another
+local function Holder(text)
+    for _, frame in ipairs(frames) do
+        for _, piece in ipairs(frame.made) do
+            if piece == text then return frame end
+        end
+    end
+end
+
+local function Reach(text, side)
+    local holder = Holder(text)
+    local other = side == "LEFT" and "RIGHT" or "LEFT"
     local function Of(piece)
-        local points = piece.points
-        if points.RIGHT then return points.RIGHT.to == games and points.RIGHT.x or nil end
-        for _, way in ipairs({ { "LEFT", "RIGHT" }, { "TOPLEFT", "TOPRIGHT" } }) do
-            local p = points[way[1]]
-            if p and p.there == way[2] then
+        local p = piece.points[side]
+        if p and p.there == side then return p.to == text and (side == "LEFT" and -p.x or p.x) or nil end
+        for _, at in ipairs({ "", "TOP" }) do
+            p = piece.points[at .. other]
+            if p and p.there == at .. side then
                 local from = Of(p.to)
                 return from and from + piece.width
             end
@@ -350,23 +361,173 @@ local function Reach(holder, games)
     return most
 end
 
-test("between the shape and the health bar there is room, however large it is", function()
-    for _, style in ipairs({ "slab", "elvui", "ellesmere", "plater", "platynator" }) do
-        Start(style)
-        local _, games = Show(Own())
-        local holder
-        for _, frame in ipairs(frames) do
-            for _, piece in ipairs(frame.made) do
-                if piece == games then holder = frame end
+-- A nameplate with the level beside the bar, as the game has it
+local function WithLevel()
+    local own = Own()
+    own.UnitFrame.PlayerLevelDiffFrame = Widget()
+    return own
+end
+
+test("every look stands at every place, with room beside it, however large it is", function()
+    Start("slab")
+    local own = WithLevel()
+    local unit = own.UnitFrame
+    local rate, games = Show(own)
+    local half = unit.name:GetStringWidth() / 2
+    for _, style in ipairs(ns.STYLES) do
+        for place, at in pairs({
+            barLeft = { "LEFT", unit.HealthBarsContainer, "LEFT", 4 },
+            barRight = { "RIGHT", unit.PlayerLevelDiffFrame, "RIGHT", 4 },
+            nameLeft = { "LEFT", unit.name, "CENTER", half + 5 },
+            nameRight = { "RIGHT", unit.name, "CENTER", half + 5 },
+        }) do
+            opt.style, opt.place = style, place
+            for size = 7, 20 do
+                opt.size = size
+                ns.RefreshAll()
+                local why = ("%s, %s at %d: "):format(style, place, size)
+                -- The end that is turned to the bar or the name, and the text there
+                local near, text = "LEFT", rate
+                if at[1] == "LEFT" then near, text = "RIGHT", games end
+                local p = text.points[near]
+                if not p or p.to ~= at[2] or p.there ~= at[3] then error(why .. "not there") end
+                local room = math.abs(p.x) - Reach(text, near)
+                -- A text alone has its outline
+                local want = at[4] + (style == "plain" and 1 or 0)
+                if math.abs(room - want) > 0.01 then error(why .. ("%.1f, wanted %.1f"):format(room, want)) end
+                if (p.x < 0) ~= (at[1] == "LEFT") then error(why .. "on the other side") end
             end
         end
+    end
+end)
+
+test("beside the name a shape stands no lower than the name does, however large it is", function()
+    Start("slab")
+    local own = WithLevel()
+    function own.UnitFrame.name.GetStringHeight() return 14 end
+    local rate = Show(own)
+    opt.place = "nameRight"
+    for _, style in ipairs(ns.STYLES) do
+        opt.style = style
         for size = 7, 20 do
             opt.size = size
             ns.RefreshAll()
-            local room = -games.points.RIGHT.x - Reach(holder, games)
-            if math.abs(room - 4) > 0.01 then error(("%s at %d: %.1f"):format(style, size, room)) end
+            -- The ground, and the edge over and under it
+            local ground, edge = 0, 0
+            for _, piece in ipairs(Pictures(Holder(rate))) do
+                if piece.points.BOTTOMLEFT and piece.points.BOTTOMLEFT.there == "TOPLEFT" then
+                    edge = piece.height
+                elseif piece.points.LEFT then
+                    ground = math.max(ground, piece.height)
+                end
+            end
+            local y, foot = rate.points.LEFT.y, (ground + 2 * edge) / 2
+            if style == "plain" then
+                -- The digits, seven tenths of the letters' size; on the line of the name while they fit
+                if size <= 10 then eq(y, 0) end
+                if 0.7 * (size + 2) / 2 - y > 14 / 2 then error(("plain at %d: lifted by %.1f"):format(size, y)) end
+            elseif y < 2 or foot - y > 14 / 2 - 1 + 0.01 then
+                error(("%s at %d: %.1f high, lifted by %.1f"):format(style, size, 2 * foot, y))
+            end
         end
     end
+end)
+
+test("there are four places, and another look does not change the place", function()
+    Start("slab")
+    eq(table.concat(ns.PLACES, " "), "barLeft barRight nameLeft nameRight")
+    Show(Own())
+    for _, place in ipairs(ns.PLACES) do
+        opt.place = place
+        for _, style in ipairs(ns.STYLES) do
+            opt.style = style
+            ns.RefreshAll()
+            eq(opt.place, place)
+        end
+    end
+end)
+
+test("who had the look before keeps the place it had", function()
+    for style, place in pairs({ slab = "barLeft", elvui = "barLeft", ellesmere = "barLeft", plater = "barLeft",
+        platynator = "barLeft", tag = "nameRight", plain = "nameRight", capsule = "nameRight" }) do
+        Start(style)
+        eq(opt.place, place)
+    end
+    Start(nil)
+    eq(opt.style, "slab")
+    eq(opt.place, "barLeft")
+end)
+
+test("a place that was chosen is kept", function()
+    Start("tag")
+    opt.place = "barRight"
+    ns, frames = {}, {}
+    for _, file in ipairs({ "Locales/Locales.lua", "BGWinRate.lua" }) do assert(loadfile(file))("BGWinRate", ns) end
+    Fire("ADDON_LOADED", "BGWinRate")
+    eq(BGWinRateDB.options.place, "barRight")
+end)
+
+test("to the right of the bar it stands past the level, where one is shown", function()
+    Start("elvui")
+    local own = WithLevel()
+    local rate = Show(own)
+    opt.place = "barRight"
+    ns.RefreshAll()
+    eq(rate.points.LEFT.to, own.UnitFrame.PlayerLevelDiffFrame)
+    own.UnitFrame.PlayerLevelDiffFrame.shown = false
+    ns.RefreshAll()
+    eq(rate.points.LEFT.to, own.UnitFrame.HealthBarsContainer)
+    for name, build in pairs(ADDONS) do
+        Start("elvui")
+        opt.place = "barRight"
+        own = WithLevel()
+        local bar = build(own)
+        if (Show(own)).points.LEFT.to ~= bar then error(name .. ": not at its bar") end
+    end
+end)
+
+test("without a bar a place at the bar is the one to the right of the name", function()
+    for place, side in pairs({ barLeft = "LEFT", barRight = "LEFT", nameLeft = "RIGHT", nameRight = "LEFT" }) do
+        Start("tag")
+        opt.place = place
+        local own = Own()
+        own.UnitFrame.showOnlyName = true
+        local rate, games = Show(own)
+        local p = (side == "LEFT" and rate or games).points[side]
+        eq(p and p.to, own.UnitFrame.name)
+        eq(p.y, 0)          -- lifted only where a bar is under it
+    end
+end)
+
+test("without a name, or with the name in the bar, it stands at that side of the bar", function()
+    for _, inside in ipairs({ false, true }) do
+        for place, side in pairs({ nameLeft = "LEFT", nameRight = "RIGHT" }) do
+            Start("tag")
+            opt.place = place
+            local own = Own()
+            if inside then
+                NamePlateConstants = { NAME_ANCHOR_STYLES = { InsideHealthBar = 1 } }
+                NamePlateSetupOptions = { unitNameAnchorStyle = 1 }
+            else
+                own.UnitFrame.name = nil
+                own.UnitFrame = { HealthBarsContainer = own.UnitFrame.HealthBarsContainer, showOnlyName = false }
+            end
+            local rate, games = Show(own)
+            NamePlateConstants, NamePlateSetupOptions = nil, nil
+            local p = side == "LEFT" and games.points.RIGHT or rate.points.LEFT
+            eq(p and p.to, own.UnitFrame.HealthBarsContainer)
+            eq(p.there, side)
+        end
+    end
+end)
+
+test("without the number of games no room is left for it", function()
+    Start("elvui")
+    local rate, games = Show(Own())
+    eq(rate.points.RIGHT.x, -4)
+    opt.games = false
+    ns.RefreshAll()
+    eq(rate.points.RIGHT.x, 0)
 end)
 
 --------------------------------------------------------------------------------------
@@ -495,8 +656,10 @@ test("every look has a name in the settings, and the sample there stands as on a
         if p.name == "Nameplate" then p.Build(page, kit) end
     end
     for _, style in ipairs(ns.STYLES) do
-        opt.style = style
-        for _, widget in ipairs(widgets) do widget.Sync() end
+        for _, place in ipairs(ns.PLACES) do
+            opt.style, opt.place = style, place
+            for _, widget in ipairs(widgets) do widget.Sync() end
+        end
     end
     local seen = {}
     for _, widget in ipairs(widgets) do

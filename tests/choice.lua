@@ -260,18 +260,17 @@ end)
 -- The style of the win rate, on the Nameplate page
 --------------------------------------------------------------------------------------
 
-test("the style of the win rate is chosen from a list of the four looks", function()
+test("the style and the place of the win rate are chosen from a list each, and neither sets the other", function()
     Choice()
-    ns.STYLES = { "slab", "tag", "plain", "capsule" }
-    ns.LOW_GAMES, ns.TAG_PAD, ns.TAG_LIFT = 10, { slab = 0, capsule = 0 }, { slab = 0, capsule = 0 }
-    function ns.TagJoin() return nil end
+    ns.STYLES, ns.PLACES, ns.LOW_GAMES = { "slab", "tag", "plain", "capsule" }, { "barLeft", "barRight", "nameLeft", "nameRight" }, 10
     function ns.Tag() return Widget() end
     function ns.TagGames() return Widget() end
+    function ns.PlaceTag() end
     function ns.IsEnabled() return false end
     function ns.HideTag() end
     assert(loadfile("Pages.lua"))("BGWinRate", ns)
     local widgets, changes = {}, 0
-    local kit = { width = 720, opt = { style = "slab", size = 10, x = 0, y = 0 } }
+    local kit = { width = 720, opt = { style = "slab", place = "barLeft", size = 10, x = 0, y = 0 } }
     function kit.Add(widget)
         widgets[#widgets + 1] = widget
         return widget
@@ -283,19 +282,29 @@ test("the style of the win rate is chosen from a list of the four looks", functi
     for _, page in ipairs(ns.Pages) do
         if page.name == "Nameplate" then page.Build(Widget(), kit) end
     end
-    local row
+    local lists = {}
     for _, widget in ipairs(widgets) do
-        if rawget(widget, "items") then row = widget end
+        if rawget(widget, "items") then lists[#lists + 1] = widget end
     end
-    eq(row ~= nil, true)
+    eq(#lists, 2)
+    local style, place = lists[1], lists[2]
     kit.Changed()
-    eq(row.value.text, "Joined to the health bar")
-    eq(#row.items, 4)
-    Press(row, row)
-    Press(row.items[4], row)
+    eq(style.value.text, "Slanted tag")
+    eq(place.value.text, "Left of the health bar")
+    eq(#style.items, 4)
+    eq(#place.items, 4)
+    Press(style, style)
+    Press(style.items[4], style)
     eq(kit.opt.style, "capsule")
+    eq(kit.opt.place, "barLeft")
     eq(changes, 2)
-    eq(row.value.text, "Capsule")
+    Press(place, place)
+    Press(place.items[4], place)
+    eq(kit.opt.place, "nameRight")
+    eq(kit.opt.style, "capsule")
+    eq(changes, 3)
+    eq(style.value.text, "Capsule")
+    eq(place.value.text, "Right of the name")
 end)
 
 print(("%d tests, %d failed"):format(ran, failed))

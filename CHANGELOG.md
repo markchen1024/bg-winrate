@@ -2,8 +2,10 @@
 
 ## 0.14.0
 
-- Four more looks for the win rate, each like the nameplates of an addon that draws its own: ElvUI (a dark box, the number in the colour), EllesmereUI (a flat box with a line along its foot as long as the rate is high), Plater (a narrow box with a strip in the colour) and Platynator (the whole box in the colour, in a thick edge). They stand at the left end of the health bar. Where the addon is installed its own letters are used
-- Joined to the health bar: there is a little room between the win rate and the bar. The tip of its slanted end lay on the bar, the more the larger the win rate was set
+- How the win rate looks and where it stands are two settings now, each with a card of its own on the Nameplate page. Any style stands at any of four places: to the left or the right of the health bar, or of the name. Before, the style settled the place. Whoever has the addon already keeps both as they were
+- To the right of the health bar the win rate stands past the level. Beside the name it is raised as far as it needs to stay off the health bar, however large it is set: before, a large one lay on the bar
+- Four more looks for the win rate, each like the nameplates of an addon that draws its own: ElvUI (a dark box, the number in the colour), EllesmereUI (a flat box with a line along its foot as long as the rate is high), Plater (a narrow box with a strip in the colour) and Platynator (the whole box in the colour, in a thick edge). Where the addon is installed its own letters are used
+- `Joined to the health bar` is called `Slanted tag`, and there is a little room between it and the bar. The tip of its slanted end lay on the bar, the more the larger the win rate was set
 - With ElvUI, EllesmereUI, Plater or Platynator the win rate stands at the health bar or the name that addon shows, in every look. Before, it went by the game's own nameplate, which those addons hide
 - The `Style` of the Nameplate page is chosen from a list: a click on the box opens it with all eight looks, the one in use marked. Before, every click went on to the next. A click elsewhere or Escape puts the list away
 

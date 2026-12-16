@@ -24,7 +24,7 @@ Inside a battleground you see the win rate **of that battleground**. Everywhere 
 ## Features
 
 - **Win rates on nameplates** for both factions, with colours you can set yourself against the real players you have met
-- **Eight looks to choose from**: joined to the health bar, a flat tag, plain text or a capsule, and four that match the nameplates of ElvUI, EllesmereUI, Plater and Platynator
+- **Eight looks to choose from**: a slanted tag, a flat tag, plain text or a capsule, and four that match the nameplates of ElvUI, EllesmereUI, Plater and Platynator. Each stands where you want it: to the left or the right of the health bar, or of the name
 - **Team line**: the average win rate of your team and the enemy team, side by side, as soon as the match starts, with the healers, tanks and damage dealers of both
 - **Enemy healers marked** with a large icon over their nameplate. They are found while the match runs: who healed more than they hit is a healer. Two buttons beside the team line mark your target by hand, and marks are shared with teammates who use the addon
 - **Flag carriers marked** in Warsong Gulch, on both sides, from the battleground's own news
