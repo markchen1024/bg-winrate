@@ -626,11 +626,13 @@ function T.Gauge(parent, width, label, low, high, step, get, set, show)
     return row
 end
 
--- One of several: a click shows the next, a right click the one before
-function T.Cycle(parent, width, height, label, values, names, get, set)
+-- One of several: a click opens the list of them under the box, and a click on one of them
+-- chooses it. The list goes at a press of the mouse elsewhere, at Escape and with its page.
+local ITEM = 26                -- the height of one of them
+
+function T.Choice(parent, width, height, label, values, names, get, set)
     local row = CreateFrame("Button", nil, parent)
     row:SetSize(width, height)
-    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local hover = T.Solid(row, C.white, "BACKGROUND", 1, 0.04)
     hover:SetAllPoints(row)
     hover:Hide()
@@ -640,30 +642,92 @@ function T.Cycle(parent, width, height, label, values, names, get, set)
     box:SetPoint("RIGHT", -16, 0)
     T.Inset(box)
     local border = T.Border(box, C.line)
-    local value = T.Text(box, 13, C.text, true, "CENTER")
-    value:SetPoint("CENTER")
-    for _, arrow in ipairs({ { "<", "LEFT", 8 }, { ">", "RIGHT", -8 } }) do
-        local mark = T.Text(box, 13, C.gold, true, "CENTER")
-        mark:SetPoint(arrow[2], arrow[3], 0)
-        mark:SetText(arrow[1])
+    local value = T.Text(box, 13, C.text, true)
+    value:SetPoint("LEFT", 10, 0)
+    local arrow = T.Image(box, "Arrow", 16, "ARTWORK", C.gold)
+    arrow:SetPoint("RIGHT", -6, 0)
+
+    local list = T.Panel(row, nil, 190, #values * ITEM + 2)
+    list:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -3)
+    list:SetFrameStrata("FULLSCREEN_DIALOG")   -- over all else of the window
+    list:EnableMouse(true)
+    list:Hide()
+    local items = {}
+    for i, v in ipairs(values) do
+        local item = CreateFrame("Button", nil, list)
+        item:SetSize(188, ITEM)
+        item:SetPoint("TOPLEFT", 1, -1 - (i - 1) * ITEM)
+        local lit = T.Solid(item, C.gold, "BACKGROUND", 1, 0.16)
+        lit:SetAllPoints(item)
+        lit:Hide()
+        local text = T.Text(item, 13, C.dim, true)
+        text:SetPoint("LEFT", 9, 0)
+        text:SetText(names[v])
+        local dot = T.Circle(item, C.gold, 8, "ARTWORK")
+        dot:SetPoint("RIGHT", -9, 0)
+        item:SetScript("OnEnter", function()
+            lit:Show()
+            text:SetTextColor(unpack(C.text))
+        end)
+        item:SetScript("OnLeave", function()
+            lit:Hide()
+            text:SetTextColor(unpack(v == get() and C.text or C.dim))
+        end)
+        item:SetScript("OnClick", function()
+            list:Hide()
+            if v ~= get() then set(v) end
+        end)
+        item.value, item.text, item.dot = v, text, dot
+        items[i] = item
     end
+
+    local over = false
+    local function Edge() border.Color((over or list:IsShown()) and C.gold or C.line) end
+    list:SetScript("OnShow", function()
+        list:RegisterEvent("GLOBAL_MOUSE_DOWN")
+        list:RegisterEvent("PLAYER_REGEN_DISABLED")
+        -- Where the keys go an addon may not say in a fight: there Escape closes the window
+        list:EnableKeyboard(not InCombatLockdown())
+        arrow:SetTexCoord(0, 1, 1, 0)
+        Edge()
+    end)
+    list:SetScript("OnHide", function()
+        list:UnregisterAllEvents()
+        list:Hide()                            -- gone with its page, it would come back with it
+        arrow:SetTexCoord(0, 1, 0, 1)
+        Edge()
+    end)
+    list:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_DISABLED" then return list:EnableKeyboard(false) end
+        -- A press on the box is followed by its click, which puts the list away
+        if not (list:IsMouseOver() or row:IsMouseOver()) then list:Hide() end
+    end)
+    -- Escape is for the list alone, every other key for the game
+    list:SetScript("OnKeyDown", function(_, key)
+        list:SetPropagateKeyboardInput(key ~= "ESCAPE")
+        if key == "ESCAPE" then list:Hide() end
+    end)
+
     row:SetScript("OnEnter", function()
+        over = true
         hover:Show()
-        border.Color(C.gold)
+        Edge()
     end)
     row:SetScript("OnLeave", function()
+        over = false
         hover:Hide()
-        border.Color(C.line)
+        Edge()
     end)
-    row:SetScript("OnClick", function(_, which)
-        local at = 1
-        for i, v in ipairs(values) do
-            if v == get() then at = i end
+    row:SetScript("OnClick", function() list:SetShown(not list:IsShown()) end)
+    row.Sync = function()
+        local now = get()
+        value:SetText(names[now] or tostring(now))
+        for _, item in ipairs(items) do
+            item.dot:SetShown(item.value == now)
+            item.text:SetTextColor(unpack(item.value == now and C.text or C.dim))
         end
-        at = (at - 1 + (which == "RightButton" and -1 or 1)) % #values + 1
-        set(values[at])
-    end)
-    row.Sync = function() value:SetText(names[get()] or tostring(get())) end
+    end
+    row.value, row.list, row.items = value, list, items
     return row
 end
 

@@ -1,5 +1,9 @@
 # BG WinRate
 
+## 0.14.0
+
+- The `Style` of the Nameplate page is chosen from a list: a click on the box opens it with all four looks, the one in use marked. Before, every click went on to the next. A click elsewhere or Escape puts the list away
+
 ## 0.13.0
 
 - The callout pads are made smaller and larger on the screen too: pull the corner at the bottom right of a pad, as with a chat window. The foot tells the size while you pull, from 100 down to 60 of a hundred, and it is the `Size` of the Callouts page: one for all three pads. A right click on the corner brings the full size back. Out of a fight only

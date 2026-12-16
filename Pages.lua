@@ -996,7 +996,7 @@ local function BuildNameplate(page, kit)
             local names = {
                 slab = L["Joined to the health bar"], tag = L["Flat tag"], plain = L["Text only"], capsule = L["Capsule"],
             }
-            return T.Cycle(parent, width, height, L["Style"], ns.STYLES, names, function() return kit.opt.style end,
+            return T.Choice(parent, width, height, L["Style"], ns.STYLES, names, function() return kit.opt.style end,
                 function(style)
                     kit.opt.style = style
                     kit.Changed()
