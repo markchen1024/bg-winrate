@@ -276,13 +276,50 @@ end
 --------------------------------------------------------------------------------------
 
 local MEDIA = "Interface\\AddOns\\BGWinRate\\Media\\"
-local STYLES = { "slab", "tag", "plain", "capsule" }
+local STYLES = { "slab", "tag", "plain", "capsule", "elvui", "ellesmere", "plater", "platynator" }
 -- Room the shape takes to the left of the text
-local PAD = { slab = 9, tag = 9, plain = 2, capsule = 7 }
+local PAD = { slab = 9, tag = 9, plain = 2, capsule = 7, elvui = 6, ellesmere = 6, plater = 7, platynator = 7 }
 -- How far a shape beside the name is lifted, to stay clear of the health bar under it
-local LIFT = { slab = 0, tag = 2, plain = 0, capsule = 2 }
+local LIFT = { slab = 0, tag = 2, plain = 0, capsule = 2, elvui = 0, ellesmere = 0, plater = 0, platynator = 0 }
+-- The styles that stand at the left end of the health bar, and how far from it their text ends.
+-- The others stand beside the name, as these do where no bar is shown.
+local JOIN = { slab = 8, elvui = 10, ellesmere = 10, plater = 9, platynator = 12 }
 local DARK = { 0.06, 0.055, 0.05 }
-local tags = {}                -- [rate font string] = { games = font string, layers = { edge, accent, fill } }
+
+-- Four styles look like the nameplates of an addon that draws its own, after what each is set
+-- to at first (read in their sources, December 2026).
+--   font       the addon's letters, used where the addon runs; other: those used elsewhere
+--   ground     the colour under the text and how much of it is let through; nil for the
+--              colour of the rate itself, darker towards the foot
+--   edge       the colour of the line around it, `thick` wide
+--   left, right, tall   the ground's room beside the text, and over its size
+--   mark       where the colour of the rate is: the "number", a "strip" at the left end, a
+--              "line" along the foot as long as the rate is high, or the "ground"
+local OURS, NARROW = MEDIA .. "BGWR-SemiBold.ttf", "Fonts\\ARIALN.TTF"
+local BOXES = {
+    elvui = {
+        addon = "ElvUI", font = "Interface\\AddOns\\ElvUI\\Game\\Shared\\Media\\Fonts\\PTSansNarrow.ttf", other = NARROW,
+        outline = "OUTLINE", ground = { 0.06, 0.06, 0.06, 0.8 }, edge = { 0, 0, 0, 1 }, thick = 1,
+        left = 5, right = 5, tall = 5, mark = "number",
+    },
+    ellesmere = {
+        addon = "EllesmereUI", font = "Interface\\AddOns\\EllesmereUI\\media\\fonts\\EUI Highway.ttf", other = OURS,
+        outline = "", ground = { 0.12, 0.12, 0.12, 1 }, edge = { 0.067, 0.067, 0.067, 1 }, thick = 1,
+        left = 5, right = 5, tall = 7, mark = "line",
+    },
+    plater = {
+        other = NARROW,         -- it has the game's own
+        outline = "OUTLINE", ground = { 0.08, 0.08, 0.08, 0.89 }, edge = { 0, 0, 0, 0.834 }, thick = 1,
+        left = 6, right = 4, tall = 4, mark = "strip",
+    },
+    platynator = {
+        addon = "Platynator", font = "Interface\\AddOns\\Platynator\\Assets\\RobotoCondensed-Bold.ttf", other = OURS,
+        outline = "", edge = { 0, 0, 0, 1 }, thick = 2,
+        left = 5, right = 5, tall = 4, mark = "ground",
+    },
+}
+-- [rate font string] = { games = font string, layers = { edge, accent, fill }, shade = texture }
+local tags = {}
 
 local function Tag(parent)
     local tag = { layers = {} }
@@ -291,6 +328,11 @@ local function Tag(parent)
         for i = 1, 3 do parts[i] = parent:CreateTexture(nil, "ARTWORK", nil, sub) end
         tag.layers[sub] = parts
     end
+    -- Darker towards the foot: a picture of its own, for no other shape to undo
+    tag.shade = parent:CreateTexture(nil, "ARTWORK", nil, 2)
+    tag.shade:SetColorTexture(1, 1, 1, 1)
+    tag.shade:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.56), CreateColor(0, 0, 0, 0))
+    tag.shade:Hide()
     tag.games = parent:CreateFontString(nil, "OVERLAY")
     local text = parent:CreateFontString(nil, "OVERLAY")
     tags[text] = tag
@@ -336,29 +378,97 @@ local function HideShape(tag)
     for _, parts in ipairs(tag.layers) do
         for _, tex in ipairs(parts) do tex:Hide() end
     end
+    tag.shade:Hide()
 end
 
-local function SetFont(text, size, flags)
+local GAP = 4                  -- between the rate and the games
+
+-- The ground, the edge and the mark of one of the four. share: the rate, 0 to 1.
+local function Box(tag, box, text, right, size, tint, share)
+    local function Paint(tex, color, dim)
+        tex:SetColorTexture(1, 1, 1, 1)
+        tex:SetVertexColor(color[1] * dim, color[2] * dim, color[3] * dim, color[4] or 1)
+        tex:ClearAllPoints()
+        tex:Show()
+    end
+    local ground = tag.layers[1][2]
+    Paint(ground, box.ground or tint, box.ground and 1 or 0.66)
+    ground:SetPoint("LEFT", text, "LEFT", -box.left, 0)
+    ground:SetPoint("RIGHT", right, "RIGHT", box.right, 0)
+    ground:SetHeight(size + box.tall)
+
+    -- Around the ground and not under it: where that lets through, the edge would show
+    local thick = box.thick
+    local head, foot, first, last = tag.layers[3][1], tag.layers[3][2], tag.layers[3][3], tag.layers[2][1]
+    for _, edge in ipairs({ head, foot, first, last }) do Paint(edge, box.edge, 1) end
+    head:SetPoint("BOTTOMLEFT", ground, "TOPLEFT", -thick, 0)
+    head:SetPoint("BOTTOMRIGHT", ground, "TOPRIGHT", thick, 0)
+    head:SetHeight(thick)
+    foot:SetPoint("TOPLEFT", ground, "BOTTOMLEFT", -thick, 0)
+    foot:SetPoint("TOPRIGHT", ground, "BOTTOMRIGHT", thick, 0)
+    foot:SetHeight(thick)
+    first:SetPoint("TOPRIGHT", ground, "TOPLEFT", 0, 0)
+    first:SetPoint("BOTTOMRIGHT", ground, "BOTTOMLEFT", 0, 0)
+    first:SetWidth(thick)
+    last:SetPoint("TOPLEFT", ground, "TOPRIGHT", 0, 0)
+    last:SetPoint("BOTTOMLEFT", ground, "BOTTOMRIGHT", 0, 0)
+    last:SetWidth(thick)
+
+    local mark = tag.layers[2][2]
+    if box.mark == "strip" then
+        Paint(mark, tint, 1)
+        mark:SetPoint("TOPLEFT", ground, "TOPLEFT", 0, 0)
+        mark:SetPoint("BOTTOMLEFT", ground, "BOTTOMLEFT", 0, 0)
+        mark:SetWidth(3)
+    elseif box.mark == "line" then
+        Paint(mark, tint, 1)
+        mark:SetPoint("BOTTOMLEFT", ground, "BOTTOMLEFT", 0, 0)
+        mark:SetHeight(2)
+        local wide, more = Call(text.GetStringWidth, text), right ~= text and Call(right.GetStringWidth, right)
+        if type(wide) == "number" and (right == text or type(more) == "number") then
+            wide = box.left + wide + (more and GAP + more or 0) + box.right
+            mark:SetWidth(math.max(1, wide * share))
+        else
+            -- Not measured: along all of the foot
+            mark:SetPoint("BOTTOMRIGHT", ground, "BOTTOMRIGHT", 0, 0)
+        end
+    elseif box.mark == "ground" then
+        tag.shade:ClearAllPoints()
+        tag.shade:SetPoint("BOTTOMLEFT", ground, "BOTTOMLEFT", 0, 0)
+        tag.shade:SetPoint("BOTTOMRIGHT", ground, "BOTTOMRIGHT", 0, 0)
+        tag.shade:SetHeight((size + box.tall) * 0.6)
+        tag.shade:Show()
+    end
+end
+
+-- box: one of BOXES, whose letters the text gets; nil for our own
+local function SetFont(text, size, flags, box)
+    local file = box and (box.addon and Call(C_AddOns and C_AddOns.IsAddOnLoaded, box.addon) and box.font or box.other) or OURS
     -- A font file added while the game runs is not found until the next start
-    if not text:SetFont(MEDIA .. "BGWR-SemiBold.ttf", size, flags) then text:SetFont(STANDARD_TEXT_FONT, size - 1, flags) end
+    if not text:SetFont(file, size, flags) then text:SetFont(STANDARD_TEXT_FONT, size - 1, flags) end
 end
 
 -- Shows a rate (color given) or a grey text (color nil) in the chosen style
 local function Draw(text, rate, games, color)
     local tag = tags[text]
     local style, size = opt.style, opt.size
-    local outline = style == "plain" and "OUTLINE" or ""
-    SetFont(text, size + (style == "plain" and 2 or 1), outline)
-    SetFont(tag.games, size - 1, outline)
+    local box = BOXES[style]
+    local outline = box and box.outline or style == "plain" and "OUTLINE" or ""
+    SetFont(text, size + (style == "plain" and 2 or 1), outline, box)
+    SetFont(tag.games, size - 1, outline, box)
     for _, fs in ipairs({ text, tag.games }) do
         fs:SetShadowColor(0, 0, 0, 1)
         fs:SetShadowOffset(outline == "" and 1 or 0, outline == "" and -1 or 0)
     end
     -- On the flat tag the colour is in the strip, the number is white
-    if color and style ~= "tag" then rate = ("|c%s%s|r"):format(color, rate) end
+    local white = style == "tag" or box and box.mark ~= "number"
+    local share = (tonumber(rate:match("^%d+")) or 0) / 100
+    if color and not white then rate = ("|c%s%s|r"):format(color, rate) end
     text:SetTextColor(0.95, 0.93, 0.91)
     text:SetText(rate)
-    tag.games:SetTextColor(style == "plain" and 0.86 or 0.66, style == "plain" and 0.84 or 0.64, style == "plain" and 0.8 or 0.6)
+    -- Lighter where nothing dark is under them
+    local light = style == "plain" or style == "platynator"
+    tag.games:SetTextColor(light and 0.86 or 0.66, light and 0.84 or 0.64, light and 0.8 or 0.6)
     tag.games:SetText(games)
     text:Show()
     tag.games:Show()
@@ -368,7 +478,9 @@ local function Draw(text, rate, games, color)
     local tint = { tonumber(color:sub(3, 4), 16) / 255, tonumber(color:sub(5, 6), 16) / 255, tonumber(color:sub(7, 8), 16) / 255 }
     local right = games ~= "" and tag.games or text
     local edge, accent, fill = tag.layers[1], tag.layers[2], tag.layers[3]
-    if style == "capsule" then
+    if box then
+        Box(tag, box, text, right, size, tint, share)
+    elseif style == "capsule" then
         -- Like the game's level badge: dark, with a thin edge in the colour of the rate
         Shape(edge, "round", text, right, -2, -2, size + 6, tint, 0.75)
         Shape(fill, "round", text, right, -2, -2, size + 4, DARK)
@@ -390,37 +502,72 @@ local function HideText(text)
     HideShape(tags[text])
 end
 
+local function Seen(region)
+    return type(region) == "table" and Call(region.IsVisible, region) == true
+end
+
+-- The health bar and the name an addon shows on this nameplate in place of the game's; nil
+-- for one that is not shown. To be called with Call: a nameplate may forbid to be looked into.
+local function Theirs(plate)
+    -- ElvUI and Plater leave word on the nameplate
+    local own = plate.unitFrame
+    if Seen(own) then
+        local bar, name = own.Health or own.healthBar, own.Name or own.unitName
+        -- Plater has another text for a name alone
+        if Seen(own.ActorNameSpecial) then name = own.ActorNameSpecial end
+        return Seen(bar) and bar or nil, Seen(name) and name or nil
+    end
+    -- EllesmereUI and Platynator lay a frame on it, known by what it is made of
+    for _, child in ipairs({ plate:GetChildren() }) do
+        if Seen(child) and child.nameplate == plate and child.health then
+            return Seen(child.health) and child.health or nil, Seen(child.name) and child.name or nil
+        elseif Seen(child) and type(child.widgets) == "table" then
+            local bar, name
+            for _, widget in ipairs(child.widgets) do
+                local kind = type(widget.details) == "table" and widget.details.kind
+                if kind == "health" and Seen(widget) then bar = bar or widget end
+                if kind == "creatureName" and Seen(widget.text) then name = name or widget.text end
+            end
+            if bar or name then return bar, name end
+        end
+    end
+end
+
 -- Puts the rate and, behind it, the games where the style wants them
 local function Anchor(text, plate)
-    local unitFrame = plate.UnitFrame
     local games = tags[text].games
     local x, y = opt.x + PAD[opt.style], opt.y + LIFT[opt.style]
+    local bar, name = Call(Theirs, plate)
+    local inside = false
+    local unitFrame = plate.UnitFrame
+    if not (bar or name) and unitFrame then
+        bar, name = not unitFrame.showOnlyName and unitFrame.HealthBarsContainer or nil, unitFrame.name
+        local styles = NamePlateConstants and NamePlateConstants.NAME_ANCHOR_STYLES
+        local style = NamePlateSetupOptions and NamePlateSetupOptions.unitNameAnchorStyle
+        inside = styles and style == styles.InsideHealthBar
+    end
     text:ClearAllPoints()
     games:ClearAllPoints()
-    local bar = unitFrame and unitFrame.HealthBarsContainer
-    if opt.style == "slab" and bar and not unitFrame.showOnlyName then
+    if JOIN[opt.style] and bar then
         -- Joined to the left end of the health bar
-        games:SetPoint("RIGHT", bar, "LEFT", -8 + opt.x, opt.y)
+        games:SetPoint("RIGHT", bar, "LEFT", -JOIN[opt.style] + opt.x, opt.y)
         text:SetPoint("RIGHT", games, "LEFT", -3, 0)
         return
     end
-    games:SetPoint("LEFT", text, "RIGHT", 4, 0)
-    if not (unitFrame and unitFrame.name) then
+    games:SetPoint("LEFT", text, "RIGHT", GAP, 0)
+    if not name then
         text:SetPoint("BOTTOM", plate, "TOP", x, 2 + y)
         return
     end
-    local styles = NamePlateConstants and NamePlateConstants.NAME_ANCHOR_STYLES
-    local style = NamePlateSetupOptions and NamePlateSetupOptions.unitNameAnchorStyle
-    local inside = styles and style == styles.InsideHealthBar and not unitFrame.showOnlyName
     -- A centred name is narrower than its region: beside the letters, when they can be measured
-    local width = Call(unitFrame.name.GetStringWidth, unitFrame.name)
+    local width = Call(name.GetStringWidth, name)
     if inside and bar then
         -- The name fills the bar: beside the bar, past the level icon
         text:SetPoint("LEFT", bar, "RIGHT", 32 + x, y)
     elseif type(width) == "number" and width > 0 then
-        text:SetPoint("LEFT", unitFrame.name, "CENTER", width / 2 + 4 + x, y)
+        text:SetPoint("LEFT", name, "CENTER", width / 2 + 4 + x, y)
     else
-        text:SetPoint("LEFT", unitFrame.name, "RIGHT", 3 + x, y)
+        text:SetPoint("LEFT", name, "RIGHT", 3 + x, y)
     end
 end
 
@@ -1061,7 +1208,7 @@ function ns.Unasked(key, enemy)
     return near and "waiting" or "far"
 end
 
-ns.PairColor, ns.LOW_GAMES, ns.STYLES, ns.TAG_PAD, ns.TAG_LIFT = PairColor, LOW_GAMES, STYLES, PAD, LIFT
+ns.PairColor, ns.LOW_GAMES, ns.STYLES, ns.TAG_PAD, ns.TAG_LIFT, ns.TAG_JOIN = PairColor, LOW_GAMES, STYLES, PAD, LIFT, JOIN
 ns.Tag, ns.HideTag = Tag, HideText
 
 function ns.TagGames(text) return tags[text].games end

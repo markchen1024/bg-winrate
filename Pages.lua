@@ -946,8 +946,9 @@ local function Preview(page, kit, height)
             local opt, games = kit.opt, ns.TagGames(rate)
             rate:ClearAllPoints()
             games:ClearAllPoints()
-            if opt.style == "slab" then
-                games:SetPoint("RIGHT", bar, "LEFT", -8 + opt.x, opt.y)
+            local join = ns.TAG_JOIN[opt.style]
+            if join then
+                games:SetPoint("RIGHT", bar, "LEFT", -join + opt.x, opt.y)
                 rate:SetPoint("RIGHT", games, "LEFT", -3, 0)
             else
                 games:SetPoint("LEFT", rate, "RIGHT", 4, 0)
@@ -995,6 +996,8 @@ local function BuildNameplate(page, kit)
         function(parent, width, height)
             local names = {
                 slab = L["Joined to the health bar"], tag = L["Flat tag"], plain = L["Text only"], capsule = L["Capsule"],
+                -- After the addons whose nameplates they look like: names, the same in every language
+                elvui = "ElvUI", ellesmere = "EllesmereUI", plater = "Plater", platynator = "Platynator",
             }
             return T.Choice(parent, width, height, L["Style"], ns.STYLES, names, function() return kit.opt.style end,
                 function(style)

@@ -263,7 +263,7 @@ end)
 test("the style of the win rate is chosen from a list of the four looks", function()
     Choice()
     ns.STYLES = { "slab", "tag", "plain", "capsule" }
-    ns.LOW_GAMES, ns.TAG_PAD, ns.TAG_LIFT = 10, { slab = 0, tag = 0, plain = 0, capsule = 0 }, { slab = 0, tag = 0, plain = 0, capsule = 0 }
+    ns.LOW_GAMES, ns.TAG_PAD, ns.TAG_LIFT, ns.TAG_JOIN = 10, { capsule = 0 }, { capsule = 0 }, { slab = 8 }
     function ns.Tag() return Widget() end
     function ns.TagGames() return Widget() end
     function ns.IsEnabled() return false end
