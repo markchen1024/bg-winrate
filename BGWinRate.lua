@@ -281,9 +281,11 @@ local STYLES = { "slab", "tag", "plain", "capsule", "elvui", "ellesmere", "plate
 local PAD = { slab = 9, tag = 9, plain = 2, capsule = 7, elvui = 6, ellesmere = 6, plater = 7, platynator = 7 }
 -- How far a shape beside the name is lifted, to stay clear of the health bar under it
 local LIFT = { slab = 0, tag = 2, plain = 0, capsule = 2, elvui = 0, ellesmere = 0, plater = 0, platynator = 0 }
--- The styles that stand at the left end of the health bar, and how far from it their text ends.
--- The others stand beside the name, as these do where no bar is shown.
-local JOIN = { slab = 8, elvui = 10, ellesmere = 10, plater = 9, platynator = 12 }
+-- The styles that stand at the left end of the health bar, and how far from it their text
+-- ends: what the shape takes to the right of it, and 4 of room. The others stand beside the
+-- name, as these do where no bar is shown.
+local JOIN = { slab = 7, elvui = 10, ellesmere = 10, plater = 9, platynator = 11 }
+local SLANT = 0.45             -- how wide a slanted end is, of its height
 local DARK = { 0.06, 0.055, 0.05 }
 
 -- Four styles look like the nameplates of an addon that draws its own, after what each is set
@@ -360,7 +362,7 @@ local function Shape(parts, caps, left, right, padLeft, padRight, height, color,
             else
                 -- The same triangle, turned over for the right end
                 cap:SetTexCoord(i == 1 and 0 or 1, i == 1 and 1 or 0, i == 1 and 0 or 1, i == 1 and 1 or 0)
-                cap:SetSize(height * 0.45, height)
+                cap:SetSize(height * SLANT, height)
             end
             cap:ClearAllPoints()
             cap:SetPoint(i == 1 and "RIGHT" or "LEFT", middle, i == 1 and "LEFT" or "RIGHT")
@@ -502,6 +504,14 @@ local function HideText(text)
     HideShape(tags[text])
 end
 
+-- How far from the health bar the text ends in the chosen style; nil for one beside the name
+local function Join()
+    local join = JOIN[opt.style]
+    -- The tip of the slanted end reaches the further, the larger it is
+    if opt.style == "slab" then join = join + (opt.size + 6) * SLANT end
+    return join
+end
+
 local function Seen(region)
     return type(region) == "table" and Call(region.IsVisible, region) == true
 end
@@ -548,9 +558,9 @@ local function Anchor(text, plate)
     end
     text:ClearAllPoints()
     games:ClearAllPoints()
-    if JOIN[opt.style] and bar then
-        -- Joined to the left end of the health bar
-        games:SetPoint("RIGHT", bar, "LEFT", -JOIN[opt.style] + opt.x, opt.y)
+    local join = Join()
+    if join and bar then
+        games:SetPoint("RIGHT", bar, "LEFT", -join + opt.x, opt.y)
         text:SetPoint("RIGHT", games, "LEFT", -3, 0)
         return
     end
@@ -1208,8 +1218,8 @@ function ns.Unasked(key, enemy)
     return near and "waiting" or "far"
 end
 
-ns.PairColor, ns.LOW_GAMES, ns.STYLES, ns.TAG_PAD, ns.TAG_LIFT, ns.TAG_JOIN = PairColor, LOW_GAMES, STYLES, PAD, LIFT, JOIN
-ns.Tag, ns.HideTag = Tag, HideText
+ns.PairColor, ns.LOW_GAMES, ns.STYLES, ns.TAG_PAD, ns.TAG_LIFT = PairColor, LOW_GAMES, STYLES, PAD, LIFT
+ns.Tag, ns.HideTag, ns.TagJoin = Tag, HideText, Join
 
 function ns.TagGames(text) return tags[text].games end
 

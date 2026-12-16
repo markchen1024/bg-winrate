@@ -331,6 +331,44 @@ test("the place set in the settings moves it", function()
     eq(games.points.RIGHT.y, -3)
 end)
 
+-- How far the pictures reach to the right of the games: those laid to them, and those laid
+-- to the right end of another
+local function Reach(holder, games)
+    local function Of(piece)
+        local points = piece.points
+        if points.RIGHT then return points.RIGHT.to == games and points.RIGHT.x or nil end
+        for _, way in ipairs({ { "LEFT", "RIGHT" }, { "TOPLEFT", "TOPRIGHT" } }) do
+            local p = points[way[1]]
+            if p and p.there == way[2] then
+                local from = Of(p.to)
+                return from and from + piece.width
+            end
+        end
+    end
+    local most = 0
+    for _, piece in ipairs(Pictures(holder)) do most = math.max(most, Of(piece) or 0) end
+    return most
+end
+
+test("between the shape and the health bar there is room, however large it is", function()
+    for _, style in ipairs({ "slab", "elvui", "ellesmere", "plater", "platynator" }) do
+        Start(style)
+        local _, games = Show(Own())
+        local holder
+        for _, frame in ipairs(frames) do
+            for _, piece in ipairs(frame.made) do
+                if piece == games then holder = frame end
+            end
+        end
+        for size = 7, 20 do
+            opt.size = size
+            ns.RefreshAll()
+            local room = -games.points.RIGHT.x - Reach(holder, games)
+            if math.abs(room - 4) > 0.01 then error(("%s at %d: %.1f"):format(style, size, room)) end
+        end
+    end
+end)
+
 --------------------------------------------------------------------------------------
 -- What it looks like
 --------------------------------------------------------------------------------------

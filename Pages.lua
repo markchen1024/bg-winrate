@@ -930,7 +930,7 @@ local function Preview(page, kit, height)
         local glow = T.Gradient(card, "BACKGROUND", -1, "HORIZONTAL", sample[2], i == 1 and 0.18 or 0, sample[2], i == 1 and 0 or 0.18)
         glow:SetSize(half, height - 2)
         glow:SetPoint(i == 1 and "LEFT" or "RIGHT", i == 1 and 1 or -1, 0)
-        local x = half * (i - 1) + 86
+        local x = half * (i - 1) + 100     -- room for the largest win rate to the left of the bar
         local edge = T.Solid(card, C.black, "ARTWORK", 0)
         edge:SetSize(150, 16)
         edge:SetPoint("TOPLEFT", x - 1, -top + 1)
@@ -946,7 +946,7 @@ local function Preview(page, kit, height)
             local opt, games = kit.opt, ns.TagGames(rate)
             rate:ClearAllPoints()
             games:ClearAllPoints()
-            local join = ns.TAG_JOIN[opt.style]
+            local join = ns.TagJoin()
             if join then
                 games:SetPoint("RIGHT", bar, "LEFT", -join + opt.x, opt.y)
                 rate:SetPoint("RIGHT", games, "LEFT", -3, 0)

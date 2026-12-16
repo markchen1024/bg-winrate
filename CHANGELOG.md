@@ -3,6 +3,7 @@
 ## 0.14.0
 
 - Four more looks for the win rate, each like the nameplates of an addon that draws its own: ElvUI (a dark box, the number in the colour), EllesmereUI (a flat box with a line along its foot as long as the rate is high), Plater (a narrow box with a strip in the colour) and Platynator (the whole box in the colour, in a thick edge). They stand at the left end of the health bar. Where the addon is installed its own letters are used
+- Joined to the health bar: there is a little room between the win rate and the bar. The tip of its slanted end lay on the bar, the more the larger the win rate was set
 - With ElvUI, EllesmereUI, Plater or Platynator the win rate stands at the health bar or the name that addon shows, in every look. Before, it went by the game's own nameplate, which those addons hide
 - The `Style` of the Nameplate page is chosen from a list: a click on the box opens it with all eight looks, the one in use marked. Before, every click went on to the next. A click elsewhere or Escape puts the list away
 
