@@ -128,7 +128,7 @@ The matches you played, with the win rate and the healers of both teams, and how
 
 ## Languages
 
-English, Deutsch, Français, Español, Português, Italiano, Русский, 简体中文, 繁體中文, 한국어. Only the English client has been tested in the game. The quick callouts are written in English, 简体中文 or 繁體中文: choose one under `Language` on the Callouts page. Until you do, they are English on the servers of the Americas, Oceania and Europe, and elsewhere in the language of your game, or English where it is none of the three.
+English, Deutsch, Français, Español, Português, Italiano, Русский, 简体中文, 繁體中文, 한국어. Only the English client has been tested in the game. The quick callouts can be written in any of them, whatever the language of your game: choose one under `Language` on the Callouts page. Until you do, they are English on the servers of the Americas, Oceania and Europe, and elsewhere in the language of your game.
 
 ## Credits
 

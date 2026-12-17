@@ -221,7 +221,8 @@ local ns = {}
 local function Load(file) assert(loadfile(file))("BGWinRate", ns) end
 
 Load("Locales/Locales.lua")
-for _, code in ipairs({ "deDE", "zhCN", "zhTW" }) do Load("Locales/" .. code .. ".lua") end
+local CODES = { "deDE", "frFR", "esES", "ptBR", "itIT", "ruRU", "zhCN", "zhTW", "koKR" }       -- as in the .toc
+for _, code in ipairs(CODES) do Load("Locales/" .. code .. ".lua") end
 ns.ROLES = {}
 function ns.Plain(v) return v end
 function ns.Call(fn, ...)
@@ -3748,10 +3749,9 @@ local function Client(code)
     local was, classes = GetLocale, LOCALIZED_CLASS_NAMES_MALE
     function GetLocale() return code end
     local firstFrame, firstTicker = #frames + 1, #tickers + 1
-    for _, file in ipairs({ "Locales/Locales.lua", "Locales/deDE.lua", "Locales/zhCN.lua", "Locales/zhTW.lua",
-        "Theme.lua", "Callouts.lua", "Nodes.lua" }) do
-        assert(loadfile(file))("BGWinRate", copy)
-    end
+    assert(loadfile("Locales/Locales.lua"))("BGWinRate", copy)
+    for _, each in ipairs(CODES) do assert(loadfile("Locales/" .. each .. ".lua"))("BGWinRate", copy) end
+    for _, file in ipairs({ "Theme.lua", "Callouts.lua", "Nodes.lua" }) do assert(loadfile(file))("BGWinRate", copy) end
     copy.InitCallouts(opt)
     for _, kind in ipairs(copy.NodePads) do kind.Init(opt) end
     return copy, function()
@@ -3761,11 +3761,11 @@ local function Client(code)
     end
 end
 
-test("the callouts can speak English and both Chinese, and each is offered by its own name", function()
-    eq(table.concat(ns.TONGUES, " "), "enUS zhCN zhTW")
-    eq(ns.TONGUE_NAMES.enUS, "English")
-    eq(ns.TONGUE_NAMES.zhCN, "简体中文")
-    eq(ns.TONGUE_NAMES.zhTW, "繁體中文")
+test("the callouts can speak every language the addon has, and each is offered by its own name", function()
+    eq(table.concat(ns.TONGUES, " "), "enUS deDE frFR esES ptBR itIT ruRU zhCN zhTW koKR")
+    local names = {}
+    for i, code in ipairs(ns.TONGUES) do names[i] = ns.TONGUE_NAMES[code] or "?" end
+    eq(table.concat(names, " "), "English Deutsch Français Español Português Italiano Русский 简体中文 繁體中文 한국어")
 end)
 
 test("they speak the language of the client until another is chosen", function()
@@ -3805,13 +3805,86 @@ test("on a server of the Americas or Europe they speak English, until another is
     eq(chosen, "zhCN")
 end)
 
-test("a client of a language the callouts have no words of speaks English", function()
-    local copy, Gone = Client("deDE")
-    local tongue, text, size = copy.CalloutTongue(), copy.CalloutText(1, false, nil, "theirs"), copy.L["Size"]
+-- Texts of a language whose file ends before the last of the callouts are of no use here
+test("a language the callouts have not all their words of is not offered, and its client speaks English", function()
+    local copy = {}
+    for _, name in ipairs(OTHERS) do copy[name] = ns[name] end
+    local was = GetLocale
+    function GetLocale() return "xxXX" end
+    assert(loadfile("Locales/Locales.lua"))("BGWinRate", copy)
+    local some = {}
+    for i = 1, #copy.LOCALE_KEYS - 60 do some[i] = "x" end
+    copy.AddLocale({ "xxXX" }, some)
+    GetLocale = was
+    eq(table.concat(copy.TONGUES, " "), "enUS")
+    eq(copy.HomeTongue(), "enUS")
+end)
+
+-- The two kinds of Spanish have one file, and so have those of Portuguese
+test("a client of a language that shares its file speaks what the file has", function()
+    local copy, Gone = Client("esMX")
+    opt.calloutTongue = ""
+    local tongue, text, name = copy.CalloutTongue(), copy.CalloutText(1, false, nil, "theirs"), copy.CalloutName(1)
     Gone()
-    eq(size ~= "Size", true)
-    eq(tongue, "enUS")
-    eq(text, "EFC: their tunnel")
+    eq(tongue, "esES")
+    eq(text, "Portador enemigo en el túnel de su base")
+    eq(name, "Túnel")
+end)
+
+-- A button has little room, a line of the chat has much
+test("what is short on a button is written out in the chat, as on the map of that language", function()
+    local full = { deDE = "Inc Sägewerk: 2", frFR = "Inc Scierie : 2", esES = "Inc Aserradero: 2", ptBR = "Inc Serraria: 2",
+        itIT = "Inc Segheria: 2", ruRU = "Инк Лесопилка: 2", koKR = "제재소 적 2명", zhCN = "伐木场来了 2 个" }
+    for code, text in pairs(full) do
+        ns.SetCalloutTongue(code)
+        eq(ns.Arathi.Text(2, 3), text)
+    end
+    local copy, Gone = Client("esES")
+    local name = copy.Arathi.Name(2)
+    Gone()
+    eq(#name < #"Aserradero", true)
+end)
+
+-- Every sentence the callouts come to say now, by both teams and of every node
+local function Sentences()
+    local said = {}
+    local function Say(text) if text then said[#said + 1] = text end end
+    for _, named in ipairs({ false, true }) do
+        match.board, match.healers, match.theirs, match.ours = {}, {}, nil, nil
+        if named then
+            match.board = { rat = { name = "Tunnelrat", class = "DRUID", side = 1 }, man = { name = "Bannerman", class = "WARRIOR", side = 0 },
+                bolt = { name = "Holybolt", class = "PRIEST", side = 1 }, tide = { name = "Tidecaller", class = "SHAMAN", side = 1 } }
+            match.healers, match.theirs, match.ours = { bolt = true, tide = true }, "rat", "man"
+        end
+        for slot = 1, 10 do
+            for _, own in ipairs({ false, true }) do
+                for _, base in ipairs({ "ours", "theirs" }) do Say((ns.CalloutText(slot, own, nil, base))) end
+            end
+        end
+    end
+    for _, kind in ipairs(ns.NodePads) do
+        -- Five nodes each, and after them the buttons that speak
+        for n = 1, 5 do
+            for what = 1, kind.slots - 5 do Say(kind.Text(n, what)) end
+        end
+    end
+    match.ours = "mark"
+    Say(ns.CalloutText(1, true, nil, "ours"))
+    Say(ns.CalloutText(8))
+    return said
+end
+
+test("in every language each sentence is one of its own, whole, and no longer than a macro takes", function()
+    ns.SetCalloutTongue("enUS")
+    local english = Sentences()
+    for _, code in ipairs(CODES) do
+        ns.SetCalloutTongue(code)
+        local said = Sentences()
+        eq(#said, #english)
+        for i, text in ipairs(said) do
+            if text == english[i] and text ~= "Inc Camp" or text:find("[{}]") or #text > 250 then error(code .. ": " .. text, 2) end
+        end
+    end
 end)
 
 test("on an English client they send Chinese, and the buttons stay English", function()
@@ -3851,38 +3924,13 @@ test("on a Chinese client they send English, and the buttons stay Chinese", func
 end)
 
 -- Nothing of one language is left in a sentence of another: names aside, no Latin letter
-test("in Chinese every sentence is Chinese, with the class of the carrier", function()
-    local function Chinese(text)
-        local rest = text:gsub("Tunnelrat", ""):gsub("Bannerman", ""):gsub("Holybolt", ""):gsub("Tidecaller", "")
-        if rest:find("[A-Za-z]") then error("not all Chinese: " .. text, 2) end
-    end
-    for _, tongue in ipairs({ "zhCN", "zhTW" }) do
+test("in a language with letters of its own every sentence is in these, with the class of the carrier", function()
+    for _, tongue in ipairs({ "zhCN", "zhTW", "ruRU", "koKR" }) do
         ns.SetCalloutTongue(tongue)
-        for _, named in ipairs({ false, true }) do
-            match.board, match.healers, match.theirs, match.ours = {}, {}, nil, nil
-            if named then
-                match.board = { rat = { name = "Tunnelrat", class = "DRUID", side = 1 }, man = { name = "Bannerman", class = "WARRIOR", side = 0 },
-                    bolt = { name = "Holybolt", class = "PRIEST", side = 1 }, tide = { name = "Tidecaller", class = "SHAMAN", side = 1 } }
-                match.healers, match.theirs, match.ours = { bolt = true, tide = true }, "rat", "man"
-            end
-            for slot = 1, 10 do
-                for _, own in ipairs({ false, true }) do
-                    for _, base in ipairs({ "ours", "theirs" }) do
-                        local text = ns.CalloutText(slot, own, nil, base)
-                        if text then Chinese(text) end
-                    end
-                end
-            end
+        for _, text in ipairs(Sentences()) do
+            local rest = text:gsub("Tunnelrat", ""):gsub("Bannerman", ""):gsub("Holybolt", ""):gsub("Tidecaller", "")
+            if rest:find("[A-Za-z]") then error("not all its own: " .. text, 2) end
         end
-        for _, kind in ipairs(ns.NodePads) do
-            -- Five nodes each, and after them the buttons that speak
-            for n = 1, 5 do
-                for what = 1, kind.slots - 5 do Chinese(kind.Text(n, what)) end
-            end
-        end
-        match.ours = "mark"
-        Chinese(ns.CalloutText(1, true, nil, "ours"))
-        Chinese(ns.CalloutText(8))
     end
 end)
 
@@ -3923,13 +3971,15 @@ test("the settings page has the language under the size, within the lowest stage
     local page, kit = Synced()
     local tongue, size, try = page.tongue, page.size, page.try
     eq(tongue.value.text, "English")
-    eq(#tongue.items, 3)
+    eq(#tongue.items, #ns.TONGUES)
+    -- The list has room on the page, which is 474 high
+    eq(-tongue.point[5] + tongue.height + 3 + #tongue.items * 26 + 2 <= 474, true)
     eq(tongue.width, try.width)
     eq(tongue.point[4], try.point[4])
     local foot = -size.point[5] + size.height
     eq(-tongue.point[5] >= foot + 6, true)
     eq(-tongue.point[5] + tongue.height <= 20 + 124 - 8, true)
-    Click(tongue.items[2])
+    Click(tongue.items[8])
     eq(opt.calloutTongue, "zhCN")
     eq(kit.changed, 1)
     -- The sample that is shown tells at once how it sounds
@@ -3950,7 +4000,7 @@ test("what may have letters of any language is drawn with a font for each alphab
         -- The languages by their own names, and what is sent, at the foot of the pads
         local texts = { page.tongue.value, page.views[1].sample.strip, page.views[2].sample.strip }
         for _, item in ipairs(page.tongue.items) do texts[#texts + 1] = item.text end
-        eq(#texts, 6)
+        eq(#texts, 3 + #ns.TONGUES)
         for _, text in ipairs(texts) do
             local family = rawget(text, "family")
             eq(family ~= nil, true)

@@ -329,8 +329,14 @@ ns.LOCALE_KEYS = KEYS
 -- team reads that of the server. So their words are kept of every language that has them.
 -- TONGUES: which these are, in the order they are offered; each is called by its own name.
 ns.TONGUES = { "enUS" }
-ns.TONGUE_NAMES = { enUS = "English", zhCN = "\231\174\128\228\189\147\228\184\173\230\150\135", zhTW = "\231\185\129\233\171\148\228\184\173\230\150\135" }
+ns.TONGUE_NAMES = {
+    enUS = "English", deDE = "Deutsch", frFR = "Fran\195\167ais", esES = "Espa\195\177ol", ptBR = "Portugu\195\170s", itIT = "Italiano",
+    ruRU = "\208\160\209\131\209\129\209\129\208\186\208\184\208\185",
+    zhCN = "\231\174\128\228\189\147\228\184\173\230\150\135", zhTW = "\231\185\129\233\171\148\228\184\173\230\150\135",
+    koKR = "\237\149\156\234\181\173\236\150\180",
+}
 local words = {}               -- [code] = { [English text] = the text }
+local tongue = {}              -- [a client's language] = the code its words are kept under
 -- The game names the classes in the client's language alone
 local CLASSES = {
     enUS = { WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest",
@@ -342,6 +348,11 @@ function ns.AddClasses(code, names) CLASSES[code] = names end
 local FIRST, LAST
 for i, key in ipairs(KEYS) do
     if key == "Tunnel" then FIRST = i elseif key == "Our FC at {place} - help" then LAST = i end
+end
+
+-- Names that are short on the buttons, as they are written out in the chat
+function ns.AddWords(code, texts)
+    for key, text in pairs(texts) do words[code][key] = text end
 end
 
 -- A text of the callouts in that language
@@ -360,20 +371,24 @@ end
 function ns.HomeTongue()
     local region = ns.Call(GetCurrentRegion)
     if region == 1 or region == 3 then return "enUS" end
-    return words[locale] and locale or "enUS"
+    return tongue[locale] or "enUS"
 end
 
+-- `codes`: the clients these texts are for. The callouts know them by the first
 function ns.AddLocale(codes, texts)
+    local whole = texts[LAST] ~= nil
     for _, code in ipairs(codes) do
         if code == locale then
             for i, key in ipairs(KEYS) do
                 if texts[i] then rawset(ns.L, key, texts[i]) end
             end
         end
-        if texts[LAST] then
-            words[code] = {}
-            for i = FIRST, LAST do words[code][KEYS[i]] = texts[i] end
-            ns.TONGUES[#ns.TONGUES + 1] = code
-        end
+        if whole then tongue[code] = codes[1] end
+    end
+    if whole then
+        local own = {}
+        for i = FIRST, LAST do own[KEYS[i]] = texts[i] end
+        words[codes[1]] = own
+        ns.TONGUES[#ns.TONGUES + 1] = codes[1]
     end
 end
