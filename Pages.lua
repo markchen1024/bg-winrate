@@ -1219,6 +1219,8 @@ local function BuildCallouts(page, kit)
         -- in boxes that leave the longest name its room
         Name = ns.CalloutName, option = "calloutKey", SetKey = ns.SetCalloutKey, columns = 4, box = 68,
         Try = ns.TryCallouts, Test = ns.TestCallouts, Testing = ns.TestingCallouts,
+        -- One of its sentences, to hear a language by
+        Sentence = function() return ns.CalloutText(1, false, nil, "theirs") end,
         -- The switch between the bases, the places, the phrases
         order = { ns.CALLOUT_SWITCH },
     } }
@@ -1232,6 +1234,7 @@ local function BuildCallouts(page, kit)
             map = pad.map, caption = pad.caption, Pad = pad.Pad, legend = pad.legend,
             Name = pad.Name, option = pad.option, SetKey = pad.SetKey, columns = math.ceil(pad.slots / 5), height = pad.height,
             Try = pad.Try, Test = pad.Test, Testing = pad.Testing,
+            Sentence = function() return pad.Text(1, 3) end,
             -- A column of five each: the nodes, those that tell how many come, and the
             -- rest that speak of a node. Where a flag is carried, a column more for the
             -- three of the flag: under them it is empty
@@ -1310,9 +1313,9 @@ local function BuildCallouts(page, kit)
         kind.Test(not kind.Testing())
         Label()
     end)
-    -- With the size under it, the two in the middle of the lowest stage's height: the
-    -- button 34 high, 8 between them, the size 34
-    local top = (STAGE - (34 + 8 + 34)) / 2
+    -- With the size and the language under it, the three in the middle of the lowest
+    -- stage's height: the button 34 high, the size 34, the language 24, and 8 between them
+    local top = (STAGE - (34 + 8 + 34 + 8 + 24)) / 2
     try:SetPoint("RIGHT", page, "TOPLEFT", kit.width - 10, -20 - top - 17)
     try:SetFrameLevel(page:GetFrameLevel() + 10)
     page.try = try
@@ -1336,6 +1339,31 @@ local function BuildCallouts(page, kit)
         end
     end })
     page.size = size
+    -- What language goes to the chat. Chosen, the sample says a sentence of it
+    local tongue = T.Choice(page, 150, 24, L["Language"], ns.TONGUES, ns.TONGUE_NAMES, ns.CalloutTongue, function(code)
+        ns.SetCalloutTongue(code)
+        kit.Changed()
+        local kind = kinds[chosen]
+        kind.view.sample.Tell((L["Not sent here: %s"]):format(kind.Sentence()), "shown")
+    end, true)
+    tongue:SetPoint("TOPRIGHT", page, "TOPLEFT", kit.width - 10, -20 - top - 34 - 8 - 34 - 8)
+    tongue:SetFrameLevel(page:GetFrameLevel() + 10)
+    tongue.box:SetFrameLevel(page:GetFrameLevel() + 11)
+    -- Every language by its own name, in its own letters
+    local letters = ns.latin and T.STRONG or STANDARD_TEXT_FONT
+    T.AnyLetters(tongue.value, 13, letters)
+    for _, item in ipairs(tongue.items) do T.AnyLetters(item.text, 13, letters) end
+    tongue:HookScript("OnEnter", function()
+        if tongue.list:IsShown() then return end
+        GameTooltip:SetOwner(tongue, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Language"], 1, 1, 1)
+        GameTooltip:AddLine(L["What the callouts write in the chat. The buttons keep the language of the game."], 1, 0.82, 0, true)
+        GameTooltip:Show()
+    end)
+    tongue:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    tongue:HookScript("OnClick", function() GameTooltip:Hide() end)
+    kit.Add(tongue)
+    page.tongue = tongue
     if #kinds > 1 then
         -- One under the other, 26 high and 6 apart, in the middle of the stage's height
         local first = (STAGE - (#kinds * 32 - 6)) / 2

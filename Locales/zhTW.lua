@@ -136,6 +136,8 @@ ns.AddLocale({ "zhTW" }, {
     "血條右側",
     "名字左側",
     "名字右側",
+    "語言",
+    "喊話發到聊天裡用的語言。按鈕仍然是遊戲客戶端的語言。",
     "最低等級",
     "名條上",
     "顯示在玩家名字旁邊",
@@ -306,4 +308,7 @@ ns.AddLocale({ "zhTW" }, {
     "拖曳以縮放",
     "右鍵：恢復原始大小",
     "戰鬥中無法縮放",
+})
+ns.AddClasses("zhTW", {
+    WARRIOR = "戰士", PALADIN = "聖騎士", HUNTER = "獵人", ROGUE = "盜賊", PRIEST = "牧師", SHAMAN = "薩滿", MAGE = "法師", WARLOCK = "術士", DRUID = "德魯伊",
 })

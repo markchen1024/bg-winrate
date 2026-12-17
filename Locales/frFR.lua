@@ -136,6 +136,8 @@ ns.AddLocale({ "frFR" }, {
     "À droite de la barre",
     "À gauche du nom",
     "À droite du nom",
+    "Langue",
+    "Ce que les annonces écrivent dans le chat. Les boutons gardent la langue du jeu.",
     "Niveau minimum",
     "Sur les barres de nom",
     "À côté du nom du joueur",

@@ -146,6 +146,8 @@ local KEYS = {
     "Right of the health bar",
     "Left of the name",
     "Right of the name",
+    "Language",
+    "What the callouts write in the chat. The buttons keep the language of the game.",
     "Lowest level",
     "On nameplates",
     "Beside the player's name",
@@ -319,12 +321,55 @@ local KEYS = {
 }
 ns.LOCALE_KEYS = KEYS
 
+-- What the callouts write in the chat may be in another language than the client's: the
+-- team reads that of the server. So their words are kept of every language that has them.
+-- TONGUES: which these are, in the order they are offered; each is called by its own name.
+ns.TONGUES = { "enUS" }
+ns.TONGUE_NAMES = { enUS = "English", zhCN = "\231\174\128\228\189\147\228\184\173\230\150\135", zhTW = "\231\185\129\233\171\148\228\184\173\230\150\135" }
+local words = {}               -- [code] = { [English text] = the text }
+-- The game names the classes in the client's language alone
+local CLASSES = {
+    enUS = { WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest",
+        SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid" },
+}
+function ns.AddClasses(code, names) CLASSES[code] = names end
+
+-- The first and the last of the keys that have to do with the callouts
+local FIRST, LAST
+for i, key in ipairs(KEYS) do
+    if key == "Tunnel" then FIRST = i elseif key == "Our FC at {place} - help" then LAST = i end
+end
+
+-- A text of the callouts in that language
+function ns.Speech(code, key)
+    return words[code] and words[code][key] or key
+end
+
+-- A class in that language; the game's name for it where there is no other
+function ns.ClassIn(code, class)
+    local game = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]
+    return code == locale and game or CLASSES[code] and CLASSES[code][class] or game
+end
+
+-- The language the callouts speak until one is chosen: English on the servers of the
+-- Americas, Oceania and Europe, whatever the client's is; elsewhere the client's
+function ns.HomeTongue()
+    local region = ns.Call(GetCurrentRegion)
+    if region == 1 or region == 3 then return "enUS" end
+    return words[locale] and locale or "enUS"
+end
+
 function ns.AddLocale(codes, texts)
     for _, code in ipairs(codes) do
         if code == locale then
             for i, key in ipairs(KEYS) do
                 if texts[i] then rawset(ns.L, key, texts[i]) end
             end
+        end
+        if texts[LAST] then
+            words[code] = {}
+            for i = FIRST, LAST do words[code][KEYS[i]] = texts[i] end
+            ns.TONGUES[#ns.TONGUES + 1] = code
         end
     end
 end

@@ -106,7 +106,7 @@ Everything stays on your computer, and nothing is sent anywhere. The only words 
 
 ## Good to know
 
-- Translated into Deutsch, Français, Español, Português, Italiano, Русский, 简体中文, 繁體中文 and 한국어. Only the English client has been tested in the game so far: please report anything that looks wrong. The quick callouts speak English, 简体中文 and 繁體中文; the other languages get the English words for now.
+- Translated into Deutsch, Français, Español, Português, Italiano, Русский, 简体中文, 繁體中文 and 한국어. Only the English client has been tested in the game so far: please report anything that looks wrong. The quick callouts are written in English, 简体中文 or 繁體中文, whatever the language of your game: choose one under Language on the Callouts page. Until you do, they are English on the servers of the Americas, Oceania and Europe.
 - Friendly players only have a nameplate if friendly nameplates are on. The addon switches them on once; `/bgwr plates` puts your settings back.
 - To find healers during a match the addon empties the game's damage meter when a battleground begins. If you read that meter across battlegrounds, switch this off on the Healers page.
 - During a fight the game lets no addon change the buttons of a pad. So a pad is not shown, hidden or moved until the fight is over, and a callout made in a fight leaves out the carrier's name.

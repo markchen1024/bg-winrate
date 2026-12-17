@@ -47,12 +47,48 @@ local LOOKS = 3                -- at so many looks on end a text must be odd, to
 local APART = 3                -- seconds from one try of /bgwr texts to the next
 local GONE = 2                 -- seconds not looked at on the screen, and a text has come to it anew
 
+T.STRONG = MEDIA .. "BGWR-SemiBold.ttf"
+
 function T.Font(text, size, strong)
     -- Our font has Latin letters only
     if not ns.latin then return text:SetFont(STANDARD_TEXT_FONT, size, "") end
-    local file = MEDIA .. (strong and "BGWR-SemiBold.ttf" or "BGWR-Medium.ttf")
+    local file = strong and T.STRONG or MEDIA .. "BGWR-Medium.ttf"
     -- A font file added while the game runs is not found until the next start
     if not text:SetFont(file, size, "") then text:SetFont(STANDARD_TEXT_FONT, size, "") end
+end
+
+-- For a text that may have letters of another language than the client's: the game draws
+-- each alphabet with the font named for it. `file`: the one for Latin letters. One made for
+-- every size and file; where the game makes none, the text is left as it is.
+local ALPHABETS = { korean = "Fonts\\2002.TTF", simplifiedchinese = "Fonts\\ARKai_T.ttf",
+    traditionalchinese = "Fonts\\blei00d.TTF", russian = "Fonts\\FRIZQT___CYR.TTF" }
+local families, made = {}, 0
+local lettered = setmetatable({}, { __mode = "k" })       -- [text] = the fonts it has, where it was given them
+
+-- Its fonts laid on a text: again too, after it was given one font for all letters
+local function Letters(text)
+    -- They bring a colour and a side of their own
+    local r, g, b, a = text:GetTextColor()
+    local side = text:GetJustifyH()
+    text:SetFontObject(lettered[text])
+    if r then text:SetTextColor(r, g, b, a) end
+    if side then text:SetJustifyH(side) end
+end
+
+function T.AnyLetters(text, size, file)
+    local id = size .. " " .. file
+    if families[id] == nil and CreateFontFamily then
+        local members = { { alphabet = "roman", file = file, height = size, flags = "" } }
+        for alphabet, other in pairs(ALPHABETS) do
+            members[#members + 1] = { alphabet = alphabet, file = other, height = size, flags = "" }
+        end
+        made = made + 1
+        local ok, family = pcall(CreateFontFamily, "BGWinRateLetters" .. made, members)
+        families[id] = ok and family or false
+    end
+    if not families[id] then return end
+    lettered[text] = families[id]
+    Letters(text)
 end
 
 function T.Text(parent, size, color, strong, justify)
@@ -172,6 +208,7 @@ local ANEW = {
         if not ok or type(file) ~= "string" or type(size) ~= "number" then return false end
         text:SetFont(file, size + 1, flags or "")
         text:SetFont(file, size, flags or "")
+        if lettered[text] then Letters(text) end
         return true
     end,
 }
@@ -224,7 +261,7 @@ function T.CheckTexts(where, only)
                 local full = ns.Call(text.GetUnboundedStringWidth, text)
                 if type(full) ~= "number" or full < 1 then
                     -- Our font has not the letters
-                    if not InGameFont(text) then text:SetFont(STANDARD_TEXT_FONT, entry.size, "") end
+                    if not (lettered[text] or InGameFont(text)) then text:SetFont(STANDARD_TEXT_FONT, entry.size, "") end
                 elseif visible then
                     blank = blank + 1
                     if (entry.tries or 0) < TRIES and not fight then
@@ -237,7 +274,7 @@ function T.CheckTexts(where, only)
                                 break
                             end
                         end
-                        if note.cure == "none" then
+                        if note.cure == "none" and not lettered[text] then
                             text:SetFont(STANDARD_TEXT_FONT, entry.size, "")
                             if Drawn(text) then note.cure = "game" end
                         end
@@ -630,24 +667,33 @@ end
 -- chooses it. The list goes at a press of the mouse elsewhere, at Escape and with its page.
 local ITEM = 26                -- the height of one of them
 
-function T.Choice(parent, width, height, label, values, names, get, set)
+-- `tight`: the box takes all of the row, and the label stands in it.
+function T.Choice(parent, width, height, label, values, names, get, set, tight)
     local row = CreateFrame("Button", nil, parent)
     row:SetSize(width, height)
     local hover = T.Solid(row, C.white, "BACKGROUND", 1, 0.04)
     hover:SetAllPoints(row)
     hover:Hide()
-    Words(row, label)
+    local across = tight and width or 190
     local box = CreateFrame("Frame", nil, row)
-    box:SetSize(190, 24)
-    box:SetPoint("RIGHT", -16, 0)
+    box:SetSize(across, 24)
+    box:SetPoint("RIGHT", tight and 0 or -16, 0)
     T.Inset(box)
     local border = T.Border(box, C.line)
     local value = T.Text(box, 13, C.text, true)
-    value:SetPoint("LEFT", 10, 0)
+    if tight then
+        local name = T.Text(box, 12, C.dim)
+        name:SetPoint("LEFT", 8, 0)
+        name:SetText(label)
+        value:SetPoint("RIGHT", -26, 0)
+    else
+        Words(row, label)
+        value:SetPoint("LEFT", 10, 0)
+    end
     local arrow = T.Image(box, "Arrow", 16, "ARTWORK", C.gold)
     arrow:SetPoint("RIGHT", -6, 0)
 
-    local list = T.Panel(row, nil, 190, #values * ITEM + 2)
+    local list = T.Panel(row, nil, across, #values * ITEM + 2)
     list:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -3)
     list:SetFrameStrata("FULLSCREEN_DIALOG")   -- over all else of the window
     list:EnableMouse(true)
@@ -655,7 +701,7 @@ function T.Choice(parent, width, height, label, values, names, get, set)
     local items = {}
     for i, v in ipairs(values) do
         local item = CreateFrame("Button", nil, list)
-        item:SetSize(188, ITEM)
+        item:SetSize(across - 2, ITEM)
         item:SetPoint("TOPLEFT", 1, -1 - (i - 1) * ITEM)
         local lit = T.Solid(item, C.gold, "BACKGROUND", 1, 0.16)
         lit:SetAllPoints(item)
@@ -727,7 +773,7 @@ function T.Choice(parent, width, height, label, values, names, get, set)
             item.text:SetTextColor(unpack(item.value == now and C.text or C.dim))
         end
     end
-    row.value, row.list, row.items = value, list, items
+    row.value, row.list, row.items, row.box = value, list, items, box
     return row
 end
 

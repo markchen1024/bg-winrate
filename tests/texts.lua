@@ -24,7 +24,7 @@ local function Text()
         alpha = 1, valid = true, loaded = true }
     -- Our font has Latin letters only, the game's has all but those
     local function Has()
-        return not text.none and not (text.file:find("BGWR", 1, true) and text.text:find("[\128-\255]"))
+        return not text.none and (text.family ~= nil or not (text.file:find("BGWR", 1, true) and text.text:find("[\128-\255]")))
     end
     function text:SetText(new)
         self.text = new or ""
@@ -35,10 +35,16 @@ local function Text()
     function text:SetFont(file, size, flags)
         self.file, self.size, self.flags = file, size, flags
         self.fonted = self.fonted + 1
+        self.family = nil                  -- one font for all letters, from now on
         if cure == "font" or cure == "game" and file == STANDARD_TEXT_FONT then self.stuck = false end
         return true
     end
     function text:GetFont() return self.file, self.size, self.flags end
+    -- A font for each alphabet, with a colour of its own
+    function text:SetFontObject(family)
+        self.family, self.ink = family, { 1, 1, 1, 1 }
+        self.file, self.size = family[1].file, family[1].height
+    end
     function text:SetWidth(width)
         self.room = width
         self.sized = self.sized + 1
@@ -68,7 +74,8 @@ local function Text()
     function text:GetLeft() return 100.04 end
     function text:GetTop() return 400 end
     function text:GetParent() return self.parent end
-    function text:SetJustifyH() end
+    function text:SetJustifyH(side) self.side = side end
+    function text:GetJustifyH() return self.side end
     return text
 end
 
@@ -178,6 +185,39 @@ test("a text that comes to the screen is laid out anew, in all four ways", funct
     -- Nothing was found wrong with it: nothing is written down of it
     eq(#(store.log or {}), 0)
     eq(#(store.odd or {}), 0)
+end)
+
+-- On an English client neither our font nor the game's own has a Chinese letter
+test("a text with a font for each alphabet has it still when it was laid out anew", function()
+    function CreateFontFamily(_, members) return members end
+    local T = Fresh()
+    local text = Written(T, "\231\142\169\229\174\182", true)
+    text:SetTextColor(0.1, 0.2, 0.3, 0.4)
+    T.AnyLetters(text, 13, T.STRONG)
+    local family = text.family
+    local _, blank, _, _, anew = T.CheckTexts("open")
+    local after = text.family
+    T.TellTexts()
+    Pass(60)
+    CreateFontFamily = nil
+    eq(family ~= nil, true)
+    eq(blank, 0)
+    eq(anew, 1)
+    eq(after, family)
+    eq(text.family, family)
+    eq(table.concat(text.ink, " "), "0.1 0.2 0.3 0.4")
+end)
+
+test("a text with a font for each alphabet is not given the game's one font, though nothing is drawn of it", function()
+    function CreateFontFamily(_, members) return members end
+    local T = Fresh()
+    local text, stuck = Written(T, "\231\142\169"), Written(T, "\231\142\169")
+    for _, each in ipairs({ text, stuck }) do T.AnyLetters(each, 13, T.STRONG) end
+    text.none, stuck.stuck = true, true
+    T.CheckTexts("open")
+    CreateFontFamily = nil
+    eq(text.family ~= nil, true)
+    eq(stuck.family ~= nil, true)
 end)
 
 test("while it stays on the screen it is left as it is", function()

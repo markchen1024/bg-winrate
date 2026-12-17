@@ -136,6 +136,8 @@ ns.AddLocale({ "ptBR", "ptPT" }, {
     "À direita da barra",
     "À esquerda do nome",
     "À direita do nome",
+    "Idioma",
+    "O que os avisos escrevem no chat. Os botões continuam no idioma do jogo.",
     "Nível mínimo",
     "Nas placas de nome",
     "Ao lado do nome do jogador",

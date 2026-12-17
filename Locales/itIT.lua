@@ -136,6 +136,8 @@ ns.AddLocale({ "itIT" }, {
     "A destra della barra",
     "A sinistra del nome",
     "A destra del nome",
+    "Lingua",
+    "Quello che gli avvisi scrivono in chat. I pulsanti restano nella lingua del gioco.",
     "Livello minimo",
     "Sulle barre del nome",
     "Accanto al nome del giocatore",

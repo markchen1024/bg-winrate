@@ -217,6 +217,7 @@ local ns = {}
 local function Load(file) assert(loadfile(file))("BGWinRate", ns) end
 
 Load("Locales/Locales.lua")
+for _, code in ipairs({ "deDE", "zhCN", "zhTW" }) do Load("Locales/" .. code .. ".lua") end
 ns.ROLES = {}
 function ns.Plain(v) return v end
 function ns.Call(fn, ...)
@@ -3730,6 +3731,241 @@ test("the samples of the settings are drawn as the pad on the screen is", functi
     Sync()
     eq(place.band.shown, true)
     eq(count.band.shown, true)
+end)
+
+--------------------------------------------------------------------------------------
+-- The language of the callouts: what goes to the chat can be in another than the client's
+--------------------------------------------------------------------------------------
+
+-- The addon as it is on a client of another language, with the files of every language
+local function Client(code)
+    local copy = {}
+    for _, name in ipairs(OTHERS) do copy[name] = ns[name] end
+    local was, classes = GetLocale, LOCALIZED_CLASS_NAMES_MALE
+    function GetLocale() return code end
+    local firstFrame, firstTicker = #frames + 1, #tickers + 1
+    for _, file in ipairs({ "Locales/Locales.lua", "Locales/deDE.lua", "Locales/zhCN.lua", "Locales/zhTW.lua",
+        "Theme.lua", "Callouts.lua", "Nodes.lua" }) do
+        assert(loadfile(file))("BGWinRate", copy)
+    end
+    copy.InitCallouts(opt)
+    for _, kind in ipairs(copy.NodePads) do kind.Init(opt) end
+    return copy, function()
+        GetLocale, LOCALIZED_CLASS_NAMES_MALE = was, classes
+        for i = #frames, firstFrame, -1 do frames[i].events = {} end
+        for i = #tickers, firstTicker, -1 do tickers[i] = nil end
+    end
+end
+
+test("the callouts can speak English and both Chinese, and each is offered by its own name", function()
+    eq(table.concat(ns.TONGUES, " "), "enUS zhCN zhTW")
+    eq(ns.TONGUE_NAMES.enUS, "English")
+    eq(ns.TONGUE_NAMES.zhCN, "简体中文")
+    eq(ns.TONGUE_NAMES.zhTW, "繁體中文")
+end)
+
+test("they speak the language of the client until another is chosen", function()
+    eq(ns.CalloutTongue(), "enUS")
+    eq(ns.CalloutText(1, false, nil, "theirs"), "EFC: their tunnel")
+    opt.calloutTongue = ""
+    eq(ns.CalloutTongue(), "enUS")
+    opt.calloutTongue = "xxXX"
+    eq(ns.CalloutTongue(), "enUS")
+    local copy, Gone = Client("zhCN")
+    opt.calloutTongue = ""
+    local tongue, text = copy.CalloutTongue(), copy.CalloutText(1, false, nil, "theirs")
+    Gone()
+    eq(tongue, "zhCN")
+    eq(text, "敌方旗手在对面地道")
+end)
+
+-- 1 the Americas and Oceania, 2 Korea, 3 Europe, 4 Taiwan, 5 China
+test("on a server of the Americas or Europe they speak English, until another is chosen", function()
+    local copy, Gone = Client("zhCN")
+    local region
+    function GetCurrentRegion() return region end
+    local told = {}
+    for i = 1, 5 do
+        region, opt.calloutTongue = i, ""
+        told[i] = copy.CalloutTongue()
+    end
+    region = 1
+    local text, name = copy.CalloutText(1, false, nil, "theirs"), copy.CalloutName(1)
+    copy.SetCalloutTongue("zhCN")
+    local chosen = copy.CalloutTongue()
+    Gone()
+    GetCurrentRegion = nil
+    eq(table.concat(told, " "), "enUS zhCN enUS zhCN zhCN")
+    eq(text, "EFC: their tunnel")
+    eq(name, "地道")
+    eq(chosen, "zhCN")
+end)
+
+test("a client of a language the callouts have no words of speaks English", function()
+    local copy, Gone = Client("deDE")
+    local tongue, text, size = copy.CalloutTongue(), copy.CalloutText(1, false, nil, "theirs"), copy.L["Size"]
+    Gone()
+    eq(size ~= "Size", true)
+    eq(tongue, "enUS")
+    eq(text, "EFC: their tunnel")
+end)
+
+test("on an English client they send Chinese, and the buttons stay English", function()
+    ns.SetCalloutTongue("zhCN")
+    eq(opt.calloutTongue, "zhCN")
+    local pad = Screen()
+    eq(ns.CalloutName(1), "Tunnel")
+    Press(pad.Block("theirs")[1])
+    eq(sent[1][1], "敌方旗手在对面地道")
+    eq(sent[1][2], "INSTANCE_CHAT")
+    Press(pad.slots[6], "RightButton")
+    eq(sent[2][1], "我方旗手往中场走，来接应")
+    ns.SetCalloutTongue("zhTW")
+    Press(pad.Block("theirs")[1])
+    eq(sent[3][1], "敵方旗手在對面地道")
+    ns.SetCalloutTongue("enUS")
+    Press(pad.Block("theirs")[1])
+    eq(sent[4][1], "EFC: their tunnel")
+end)
+
+test("on a Chinese client they send English, and the buttons stay Chinese", function()
+    local copy, Gone = Client("zhCN")
+    LOCALIZED_CLASS_NAMES_MALE = { DRUID = "德鲁伊", PRIEST = "牧师", SHAMAN = "萨满祭司" }
+    match.board = { rat = { name = "Tunnelrat", class = "DRUID", side = 1 } }
+    match.theirs = "rat"
+    copy.SetCalloutTongue("enUS")
+    local name, text = copy.CalloutName(1), copy.CalloutText(1, false, nil, "theirs")
+    local node, count = copy.Arathi.Name(1), copy.Arathi.Text(1, 3)
+    copy.SetCalloutTongue("zhCN")
+    local own = copy.CalloutText(1, false, nil, "theirs")
+    Gone()
+    eq(name, "地道")
+    eq(text, "EFC Tunnelrat (Druid): their tunnel")
+    eq(node, "兽栏")
+    eq(count, "Inc ST: 2")
+    eq(own, "敌方旗手 Tunnelrat (德鲁伊) 在对面地道")
+end)
+
+-- Nothing of one language is left in a sentence of another: names aside, no Latin letter
+test("in Chinese every sentence is Chinese, with the class of the carrier", function()
+    local function Chinese(text)
+        local rest = text:gsub("Tunnelrat", ""):gsub("Bannerman", ""):gsub("Holybolt", ""):gsub("Tidecaller", "")
+        if rest:find("[A-Za-z]") then error("not all Chinese: " .. text, 2) end
+    end
+    for _, tongue in ipairs({ "zhCN", "zhTW" }) do
+        ns.SetCalloutTongue(tongue)
+        for _, named in ipairs({ false, true }) do
+            match.board, match.healers, match.theirs, match.ours = {}, {}, nil, nil
+            if named then
+                match.board = { rat = { name = "Tunnelrat", class = "DRUID", side = 1 }, man = { name = "Bannerman", class = "WARRIOR", side = 0 },
+                    bolt = { name = "Holybolt", class = "PRIEST", side = 1 }, tide = { name = "Tidecaller", class = "SHAMAN", side = 1 } }
+                match.healers, match.theirs, match.ours = { bolt = true, tide = true }, "rat", "man"
+            end
+            for slot = 1, 10 do
+                for _, own in ipairs({ false, true }) do
+                    for _, base in ipairs({ "ours", "theirs" }) do
+                        local text = ns.CalloutText(slot, own, nil, base)
+                        if text then Chinese(text) end
+                    end
+                end
+            end
+        end
+        for _, kind in ipairs(ns.NodePads) do
+            -- Five nodes each, and after them the buttons that speak
+            for n = 1, 5 do
+                for what = 1, kind.slots - 5 do Chinese(kind.Text(n, what)) end
+            end
+        end
+        match.ours = "mark"
+        Chinese(ns.CalloutText(1, true, nil, "ours"))
+        Chinese(ns.CalloutText(8))
+    end
+end)
+
+test("the pads of nodes speak it too, and their buttons stay as they were", function()
+    world.map = 529
+    ns.SetCalloutTongue("zhCN")
+    ns.Arathi.Update()
+    local pad = Named("BGWinRateArathi")
+    eq(ns.Arathi.Name(1), "ST")
+    ns.Arathi.SetNode(1)
+    Press(pad.says[3])
+    eq(sent[1][1], "兽栏来了 2 个")
+    Press(pad.tabs[5], "RightButton")
+    eq(sent[2][1], "农场来人了")
+end)
+
+test("why there is nothing to say is told in the language of the client", function()
+    ns.SetCalloutTongue("zhCN")
+    local text, why = ns.CalloutText(7)
+    eq(text, nil)
+    eq(why, "No enemy healer is known yet")
+end)
+
+test("chosen in a fight, the language is that of the buttons after it", function()
+    local pad = Screen()
+    Fight()
+    ns.SetCalloutTongue("zhCN")
+    Press(pad.Block("theirs")[1])
+    eq(sent[1][1], "EFC: their tunnel")
+    eq(#blocked, 0)
+    Peace()
+    Press(pad.Block("theirs")[1])
+    eq(sent[2][1], "敌方旗手在对面地道")
+    eq(#blocked, 0)
+end)
+
+test("the settings page has the language under the size, within the lowest stage", function()
+    local page, kit = Synced()
+    local tongue, size, try = page.tongue, page.size, page.try
+    eq(tongue.value.text, "English")
+    eq(#tongue.items, 3)
+    eq(tongue.width, try.width)
+    eq(tongue.point[4], try.point[4])
+    local foot = -size.point[5] + size.height
+    eq(-tongue.point[5] >= foot + 6, true)
+    eq(-tongue.point[5] + tongue.height <= 20 + 124 - 8, true)
+    Click(tongue.items[2])
+    eq(opt.calloutTongue, "zhCN")
+    eq(kit.changed, 1)
+    -- The sample that is shown tells at once how it sounds
+    eq(page.views[1].sample.strip.text, "Not sent here: 敌方旗手在对面地道")
+    Click(page.chips[2])
+    Click(tongue.items[1])
+    eq(page.views[2].sample.strip.text, "Not sent here: Inc ST: 2")
+end)
+
+test("what may have letters of any language is drawn with the game's font for each alphabet", function()
+    local made = {}
+    function CreateFontFamily(name, members)
+        made[#made + 1] = { name = name, members = members }
+        return made[#made]
+    end
+    local text = Widget()
+    function text.GetTextColor() return 0.1, 0.2, 0.3 end
+    function text.SetFontObject(self, font) self.family = font end
+    function text.SetTextColor(self, r, g, b) self.ink = r + g + b end
+    ns.Theme.AnyLetters(text, 13, "our file")
+    local again = Widget()
+    function again.SetFontObject(self, font) self.family = font end
+    ns.Theme.AnyLetters(again, 13, "our file")
+    CreateFontFamily = nil
+    local files = {}
+    for _, member in ipairs(text.family.members) do
+        files[member.alphabet] = member.file
+        eq(member.height, 13)
+    end
+    eq(files.roman, "our file")
+    eq(files.simplifiedchinese:find("Fonts\\", 1, true), 1)
+    eq(files.traditionalchinese:find("Fonts\\", 1, true), 1)
+    about(text.ink, 0.6)               -- a font has a colour of its own: the text keeps its
+    eq(#made, 1)                       -- one for each size and file
+    eq(again.family, text.family)
+    -- Without such fonts the text is left as it is
+    local plain = Widget()
+    function plain.SetFontObject(self, font) self.family = font end
+    ns.Theme.AnyLetters(plain, 12, "our file")
+    eq(rawget(plain, "family"), nil)
 end)
 
 print(("%d tests, %d failed"):format(ran, failed))

@@ -32,10 +32,11 @@ local L = ns.L
 local T = ns.Theme
 local C = T.color
 local K = ns.PadKit            -- what these pads have in common with that of Warsong Gulch
+local S = K.S                  -- what is sent, in the language of the callouts (see Callouts.lua)
 
 local COUNTS = { L["Inc"], "1", "2", "3", "4", "5+" }      -- enemies come: so many, or the first, no number
 local PHRASES = { L["Safe"], L["Help"], L["Taken"], L["Attack"] }
-local SENTENCES = { L["{node} safe"], L["{node} needs help"], L["{node} taken"], L["Attack {node}"] }
+local SENTENCES = { "{node} safe", "{node} needs help", "{node} taken", "Attack {node}" }      -- to be taken from S
 local TOLD = #COUNTS + #PHRASES           -- the buttons that speak of the node chosen, wherever there are nodes
 local SAFE = #COUNTS + 1                  -- of them the one that speaks of our team
 -- After them, where a flag is carried: that their carrier goes to the node chosen, that
@@ -73,13 +74,14 @@ ns.NodePads = {}
 
 -- The pad of one battleground, its keys and all that is asked of them. `spec`: id, which
 -- names its frames; map, as BGWinRate.lua names the battleground; nodes, their names in
--- the order of the head; option, which with a number names the key of a button in the
--- settings; word, which /bgwr say test takes for it; caption and legend, for the settings;
+-- English, in the order of the head; option, which with a number names the key of a button
+-- in the settings; word, which /bgwr say test takes for it; caption and legend, for the settings;
 -- flag, where one is carried: how many of the nodes it is carried to, which are the first
 -- ones; it stands at the others
 local function Kind(spec)
     local kind = { map = spec.map, option = spec.option, word = spec.word, caption = spec.caption, legend = spec.legend }
-    local NODES = spec.nodes
+    local NODES = {}               -- their names on the buttons
+    for n, name in ipairs(spec.nodes) do NODES[n] = L[name] end
     local BASES = spec.flag or 0              -- the nodes a flag is carried to
     local SAYS = TOLD + (spec.flag and #FLAG or 0)    -- the buttons that speak
     local DROP = spec.flag and FLAG_DROP or 0
@@ -132,17 +134,17 @@ local function Kind(spec)
     -- of the flag: that a carrier goes to that node, theirs or ours, or is there where none
     -- is carried to, at the place the flag stands at; and that the flag is up, of no node
     function kind.Text(n, what)
-        if what == UP then return L["Flag is up - get it"] end
-        local name = NODES[n]
+        if what == UP then return S["Flag is up - get it"] end
+        local name = n and S[spec.nodes[n]]
         if what == EFC then
-            return K.Fill(n <= BASES and L["EFC going {node}"] or L["EFC: {place}"], { node = name, place = name })
+            return K.Fill(n <= BASES and S["EFC going {node}"] or S["EFC: {place}"], { node = name, place = name })
         end
         if what == OURS then
-            return K.Fill(n <= BASES and L["Our FC going {place} - escort"] or L["Our FC at {place} - help"], { place = name })
+            return K.Fill(n <= BASES and S["Our FC going {place} - escort"] or S["Our FC at {place} - help"], { place = name })
         end
-        if what == 1 then return K.Fill(L["Inc {node}"], { node = name }) end
-        if what <= #COUNTS then return K.Fill(L["Inc {node}: {count}"], { node = name, count = COUNTS[what] }) end
-        return K.Fill(SENTENCES[what - #COUNTS], { node = name })
+        if what == 1 then return K.Fill(S["Inc {node}"], { node = name }) end
+        if what <= #COUNTS then return K.Fill(S["Inc {node}: {count}"], { node = name, count = COUNTS[what] }) end
+        return K.Fill(S[SENTENCES[what - #COUNTS]], { node = name })
     end
 
     -- Whose team a button that speaks tells of: ours where we are safe, where our carrier
@@ -600,7 +602,7 @@ end
 
 ns.Arathi = Kind({
     id = "Arathi", map = "Arathi Basin", option = "arathiKey", word = "ab",
-    nodes = { L["ST"], L["LM"], L["BS"], L["GM"], L["Farm"] },
+    nodes = { "ST", "LM", "BS", "GM", "Farm" },
     caption = L["IN ARATHI BASIN"],
     legend = L["Click a node, or press its key: it stays chosen, and the buttons under it speak of it. Right-click a node, or Shift and its key: enemies come there, and the node chosen stays. Click a box and press a key to set it, right-click to clear."],
 })
@@ -610,7 +612,7 @@ ns.Arathi = Kind({
 -- carried to a base
 ns.Darkspear = Kind({
     id = "Darkspear", map = "Darkspear Islands", option = "darkspearKey", word = "di",
-    nodes = { L["Cove"], L["Tower"], L["Camp"], L["Ruins"], L["Mid"] }, flag = 4,
+    nodes = { "Cove", "Tower", "Camp", "Ruins", "Mid" }, flag = 4,
     caption = L["IN DARKSPEAR ISLANDS"],
     legend = L["Nodes as in Arathi Basin: one is chosen and stays, and a right click on one tells that enemies come there. The last row is of the flag: their carrier goes to the node chosen, or ours does, or the flag is up. Click a box and press a key to set it, right-click to clear."],
 })

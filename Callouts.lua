@@ -29,6 +29,10 @@
 -- The keys are set in the settings and are bound while we are in Warsong Gulch only,
 -- over whatever they do elsewhere.
 --
+-- What goes to the chat has a language of its own, set there too: on an American server
+-- the team reads English, whatever the client is written in. The buttons keep the
+-- client's. So a text that is sent is taken from S, and any other from L.
+--
 -- Outside a battleground the pad can be tried: a button on the Callouts page of the
 -- settings, or /bgwr say test, puts it on the screen with its keys and with the names
 -- of a sample match. Nothing is sent then; the pad shows what would be. The sample on
@@ -47,7 +51,7 @@ local LINE = 255               -- bytes the game takes in one line of a macro
 local SLASH = SLASH_INSTANCE_CHAT1 or "/i"     -- how a macro writes to the battleground
 
 local PLACES = { L["Tunnel"], L["Ramp"], L["GY"], L["Roof"], L["FR"], L["Mid"] }
-local WHERE = { L["tunnel"], L["ramp"], L["GY"], L["roof"], L["FR"], L["mid"] }     -- as they stand in a sentence
+local WHERE = { "tunnel", "ramp", "GY", "roof", "FR", "mid" }      -- as they stand in a sentence, to be taken from S
 local MID = 6                  -- the one place that is of neither base
 local PHRASES = { L["Healers"], L["FC help"], L["Kill EFC"], L["Need D"] }
 local BUTTONS = #PLACES + #PHRASES        -- a button and a key each: the places, then the phrases
@@ -73,6 +77,18 @@ local SAMPLE = {
     theirs = { name = "Tunnelrat", class = "DRUID" }, ours = { name = "Bannerman", class = "WARRIOR" },
     healers = { { name = "Holybolt", class = "PRIEST" }, { name = "Tidecaller", class = "SHAMAN" } },
 }
+
+-- The language of what is sent: the one chosen, or the one that fits the server
+function ns.CalloutTongue()
+    local chosen = opt and opt.calloutTongue
+    for _, code in ipairs(ns.TONGUES) do
+        if code == chosen then return code end
+    end
+    return ns.HomeTongue()
+end
+
+-- S["English text"] is the text in that language
+local S = setmetatable({}, { __index = function(_, key) return ns.Speech(ns.CalloutTongue(), key) end })
 
 function ns.CalloutName(slot)
     return PLACES[slot] or PHRASES[slot - #PLACES] or slot == SWITCH and L["Switch base"] or nil
@@ -127,7 +143,7 @@ end
 local function Who(key, withClass)
     local info = type(key) == "table" and key or ns.BoardInfo(key)
     local name = info and info.name or (key:gsub("(%S)(%S*)", function(a, b) return a:upper() .. b end))
-    local class = withClass and info and info.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[info.class]
+    local class = withClass and info and info.class and ns.ClassIn(ns.CalloutTongue(), info.class)
     return class and ("%s (%s)"):format(name, class) or name
 end
 
@@ -143,7 +159,7 @@ local function Healers()
     end
     if #names == 0 then return nil, L["No enemy healer is known yet"] end
     table.sort(names)
-    local text = L["Enemy healers: {list}"]
+    local text = S["Enemy healers: {list}"]
     local room = LINE - #SLASH - 1 - #Fill(text, { list = "" })
     local list = names[1]
     for i = 2, #names do
@@ -156,8 +172,8 @@ end
 -- A place as it stands in a sentence: with the base it is of, but for the middle. With no
 -- base named: of the one the keys speak of.
 local function Where(slot, base)
-    if slot == MID then return WHERE[slot] end
-    return Fill((base or side) == "theirs" and L["their {place}"] or L["our {place}"], { place = WHERE[slot] })
+    if slot == MID then return S[WHERE[slot]] end
+    return Fill((base or side) == "theirs" and S["their {place}"] or S["our {place}"], { place = S[WHERE[slot]] })
 end
 
 -- What a button says. Of a place: where their carrier is, or with `own` where ours goes.
@@ -175,23 +191,23 @@ function ns.CalloutText(slot, own, plain, base)
     local me = ours ~= nil and ours == ns.UnitKey("player")
     local place = PLACES[slot] and Where(slot, base)
     if place and own then
-        if me then return Fill(L["I have the flag, going {place} - escort me"], { place = place }) end
-        if ours then return Fill(L["FC {who} going {place} - escort"], { who = Who(ours), place = place }) end
-        return Fill(L["Our FC going {place} - escort"], { place = place })
+        if me then return Fill(S["I have the flag, going {place} - escort me"], { place = place }) end
+        if ours then return Fill(S["FC {who} going {place} - escort"], { who = Who(ours), place = place }) end
+        return Fill(S["Our FC going {place} - escort"], { place = place })
     elseif place then
-        if theirs then return Fill(L["EFC {who}: {place}"], { who = Who(theirs, true), place = place }) end
-        return Fill(L["EFC: {place}"], { place = place })
+        if theirs then return Fill(S["EFC {who}: {place}"], { who = Who(theirs, true), place = place }) end
+        return Fill(S["EFC: {place}"], { place = place })
     end
     local phrase = slot - #PLACES
     if phrase == 1 then
         return Healers()
     elseif phrase == 2 then
-        if me then return L["I have the flag - need help!"] end
-        return ours and Fill(L["FC {who} needs help!"], { who = Who(ours) }) or L["Our FC needs help!"]
+        if me then return S["I have the flag - need help!"] end
+        return ours and Fill(S["FC {who} needs help!"], { who = Who(ours) }) or S["Our FC needs help!"]
     elseif phrase == 3 then
-        return theirs and Fill(L["We can cap - kill EFC {who}!"], { who = Who(theirs, true) }) or L["We can cap - kill the EFC!"]
+        return theirs and Fill(S["We can cap - kill EFC {who}!"], { who = Who(theirs, true) }) or S["We can cap - kill the EFC!"]
     elseif phrase == 4 then
-        return L["Need defense in our flag room"]
+        return S["Need defense in our flag room"]
     end
 end
 
@@ -398,6 +414,13 @@ function ns.TestCallouts(on)
 end
 
 function ns.TestingCallouts() return testing end
+
+-- From the settings: the words are laid on every pad anew, in a fight after it
+function ns.SetCalloutTongue(code)
+    opt.calloutTongue = code
+    ns.UpdateCallouts()
+    for _, kind in ipairs(ns.NodePads or {}) do kind.Update() end
+end
 
 --------------------------------------------------------------------------------------
 -- The pad
@@ -877,6 +900,7 @@ local function Foot(pad, top, height, Hint)
     rule:SetPoint("TOPRIGHT", -1, -top)
     local strip = T.Text(pad, 11, C.dim, false, "CENTER")
     strip:SetFont(STANDARD_TEXT_FONT, 11, "")           -- a name may have any letter
+    T.AnyLetters(strip, 11, STANDARD_TEXT_FONT)         -- and what is sent be in any language
     strip:SetPoint("CENTER", pad, "BOTTOM", 0, (height - top) / 2)
     strip:SetWidth(WIDTH - 12)
     strip:SetWordWrap(false)
@@ -1233,7 +1257,7 @@ local function Sizable(frame)
 end
 
 -- What the pad of another battleground takes from this one
-ns.PadKit = { Fill = Fill, Set = Set, Short = Short, Shifted = Shifted, Colours = Colours, Face = Face, Foot = Foot,
+ns.PadKit = { S = S, Fill = Fill, Set = Set, Short = Short, Shifted = Shifted, Colours = Colours, Face = Face, Foot = Foot,
     Grown = Grown, Place = Place, Movable = Movable, Sizable = Sizable, WIDTH = WIDTH, EDGE = EDGE, SLASH = SLASH, LEFT = LEFT, RIGHT = RIGHT }
 
 function ns.UpdateCallouts()
@@ -1311,8 +1335,8 @@ function ns.CalloutStatus()
     local theirs, ours = ns.FlagCarriers()
     -- The game's own word on whether addons may write to chat now, asked two ways
     local chat = Enum and Enum.AddOnRestrictionType and Enum.AddOnRestrictionType.Chat
-    ns.Say("callouts %s, in Warsong Gulch %s, group of the battleground %s, in a fight %s, chat of addons held back %s, restriction %s",
-        opt.callouts and "on" or "off", tostring(InGulch()), tostring(Read(IsInGroup, LE_PARTY_CATEGORY_INSTANCE or 2)),
+    ns.Say("callouts %s, they speak %s, in Warsong Gulch %s, group of the battleground %s, in a fight %s, chat of addons held back %s, restriction %s",
+        opt.callouts and "on" or "off", ns.CalloutTongue(), tostring(InGulch()), tostring(Read(IsInGroup, LE_PARTY_CATEGORY_INSTANCE or 2)),
         tostring(Read(InCombatLockdown)), tostring(Read(C_ChatInfo and C_ChatInfo.InChatMessagingLockdown)),
         tostring(Read(C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState, chat)))
     ns.Say("  keys: %s; bound now: %s; clicks and keys on the pad %d%s",

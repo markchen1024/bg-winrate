@@ -136,6 +136,8 @@ ns.AddLocale({ "deDE" }, {
     "Rechts der Lebensleiste",
     "Links vom Namen",
     "Rechts vom Namen",
+    "Sprache",
+    "Was die Ansagen in den Chat schreiben. Die Tasten behalten die Sprache des Spiels.",
     "Niedrigste Stufe",
     "Auf Namensplaketten",
     "Neben dem Namen des Spielers",
