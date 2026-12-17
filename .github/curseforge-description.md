@@ -25,7 +25,7 @@ Inside a battleground you see the win rate **of that battleground**. Everywhere 
 
 - **Win rates on nameplates** for both factions, with colours you can set yourself against the real players you have met
 - **Eight looks to choose from**: a slanted tag, a flat tag, plain text or a capsule, and four that match the nameplates of ElvUI, EllesmereUI, Plater and Platynator. Each stands where you want it: to the left or the right of the health bar, or of the name
-- **Team line**: the average win rate of your team and the enemy team, side by side, as soon as the match starts, with the healers, tanks and damage dealers of both
+- **Team line**: the average win rate of your team and the enemy team, side by side, as soon as the match starts, with the average PvP rank and the healers, tanks and damage dealers of both
 - **Enemy healers marked** with a large icon over their nameplate. They are found while the match runs: who healed more than they hit is a healer. Two buttons beside the team line mark your target by hand, and marks are shared with teammates who use the addon
 - **Flag carriers marked** in Warsong Gulch, on both sides, from the battleground's own news
 - **Quick callouts** in Warsong Gulch, Arathi Basin and Darkspear Islands: a pad under the team line whose buttons tell the battleground chat where a flag carrier is, or how many enemies come to a node. One click or one key, no typing
@@ -40,11 +40,11 @@ Inside a battleground you see the win rate **of that battleground**. Everywhere 
 
 ## The two teams
 
-The team line stands at the top of the screen from the start of a match: the average win rate of both teams, how many players were counted, and the roles on each side. The two buttons beside it mark the player you target, as a healer or as the flag carrier.
+The team line stands at the top of the screen from the start of a match: the average win rate of both teams, how many players were counted, the average PvP rank, and the roles on each side. The two buttons beside it mark the player you target, as a healer or as the flag carrier.
 
 ![The team line](https://raw.githubusercontent.com/markchen1024/bg-winrate/main/.github/screenshots/team-line.png)
 
-Point at a side for its players. Where a player has no win rate, a word says why: no games, waiting, no answer, or not nearby (the game answers only about players whose nameplate is on your screen).
+Point at a side for its players, each with their PvP rank. Where a player has no win rate, a word says why: no games, waiting, no answer, or not nearby (the game answers only about players whose nameplate is on your screen).
 
 ![The players of a team](https://raw.githubusercontent.com/markchen1024/bg-winrate/main/.github/screenshots/team-list.png)
 

@@ -1156,9 +1156,10 @@ local function BuildBattleground(page, kit)
     sample:SetPoint("CENTER", -19, 0)
     local healButton, flagButton = ns.MarkButtons(sample)
     kit.Add({ Sync = function()
+        local ranks = kit.opt.ranks or nil
         sample.Show2(0, {
-            [0] = { 58, 14, 16, roles = { heal = 3, tank = 1, melee = 5, ranged = 2, caster = 4, unknown = 1 } },
-            [1] = { 52, 15, 15, roles = { heal = 1, maybe = 2, tank = 2, melee = 5, ranged = 2, caster = 3, unknown = 0 }, premade = 5 },
+            [0] = { 58, 14, 16, rank = ranks and 6.4, roles = { heal = 3, tank = 1, melee = 5, ranged = 2, caster = 4, unknown = 1 } },
+            [1] = { 52, 15, 15, rank = ranks and 4.9, roles = { heal = 1, maybe = 2, tank = 2, melee = 5, ranged = 2, caster = 3, unknown = 0 }, premade = 5 },
         })
         healButton:SetShown(kit.opt.markButtons)
         flagButton:SetShown(kit.opt.markButtons)
@@ -1173,6 +1174,7 @@ local function BuildBattleground(page, kit)
         Option(kit, "metChat", L["Players met before"], L["Listed in chat when a match starts"]),
         Option(kit, "metTooltip", L["Tooltip history"], L["Games with and against a player"]),
         Option(kit, "markButtons", L["Mark buttons"], L["Beside the team line: healer, and flag carrier in Warsong Gulch"]),
+        Option(kit, "ranks", L["PvP ranks"], L["The average of each team, and each player's in its list"]),
     })
     T.Button(page, 210, L["Reset team line position"], ns.ResetTeams):SetPoint("TOPLEFT", 0, y + 4)
     local record = T.Text(page, 13, C.dim)

@@ -8,7 +8,8 @@
 --------------------------------------------------------------------------------------
 
 local now, timers, tickers, frames
-local me, players               -- our name, and [name] = { side, played, won, silent, guild } of everybody else
+local me, players               -- our name, and [name] = { side, played, won, silent, guild, rank } of everybody else
+local myRank                    -- our PvP rank
 local myGuild
 local shown, plates             -- [unit] = the name of the player whose nameplate it is, and that nameplate
 local compared                  -- the player the game was last asked about
@@ -158,9 +159,10 @@ local function Board()
     local names = {}
     for name in pairs(players) do names[#names + 1] = name end
     table.sort(names)
-    local rows = { { name = me, faction = 0, classToken = "WARRIOR" } }
+    local rows = { { name = me, faction = 0, classToken = "WARRIOR", honorLevel = myRank } }
     for _, name in ipairs(names) do
-        rows[#rows + 1] = { name = name, faction = players[name].side, classToken = "WARRIOR" }
+        rows[#rows + 1] = { name = name, faction = players[name].side, classToken = "WARRIOR",
+            honorLevel = players[name].rank }
     end
     return rows
 end
@@ -195,8 +197,8 @@ function ClearAchievementComparisonUnit() compared = nil end
 
 -- The addon as after a /reload, in a battleground just entered. We are Mark of the Horde,
 -- side 0; `others` are on the scoreboard with us.
-local function Start(others, guild)
-    myGuild = guild
+local function Start(others, guild, rank)
+    myGuild, myRank = guild, rank
     now, timers, tickers, frames = 1000, {}, {}, {}
     me, players, shown, plates, compared, cursor, tip = "Mark", others, {}, {}, nil, 0, {}
     grounds, hooked = {}, {}
@@ -499,6 +501,113 @@ test("/bgwr texts writes down what it finds where the addon keeps what it knows"
     SlashCmdList.BGWINRATE("texts")
     eq(type(BGWinRateDB.texts.dump), "table")
     eq(BGWinRateDB.texts.dumpAt, time())
+end)
+
+--------------------------------------------------------------------------------------
+-- The PvP rank: the scoreboard has it of everybody, as their honor level
+--------------------------------------------------------------------------------------
+
+-- The line of a player in the list of their side
+local function Line(side, name)
+    for i, row in ipairs(List(side)) do
+        if i > 1 and row[2] and row[1]:find(name, 1, true) then return row[1] end
+    end
+end
+
+-- What the team line was last told of both teams
+local function Sides()
+    local line, told = ns.TeamLine(), nil
+    local Show2 = line.Show2
+    function line.Show2(_, data) told = data end
+    ns.UpdateTeams()
+    line.Show2 = Show2
+    return told
+end
+
+test("the list has the rank of every player before the name, of those never near too", function()
+    Start({ Anna = { side = 1, rank = 7 }, Bert = { side = 1, rank = 3 } }, nil, 5)
+    has(Line(1, "Anna"), "|A:UI-Character-Info-Honor-Icon-7:14:14|a")
+    has(Line(1, "Anna"), "7|r")
+    has(Line(1, "Bert"), "|A:UI-Character-Info-Honor-Icon-3:14:14|a")
+    has(Line(0, "Mark"), "|A:UI-Character-Info-Honor-Icon-5:14:14|a")
+    eq(Line(1, "Anna"):find("Honor-Icon", 1, true) < Line(1, "Anna"):find("Anna", 1, true), true)
+end)
+
+-- In the tests every text is 1 wide, so a digit is too: no icon and no two digits are 16
+test("who has no rank has the room of one, so that what follows stands in a row", function()
+    Start({ Anna = { side = 1, rank = 12 }, Bert = { side = 1, rank = 3 }, Cleo = { side = 1, rank = 0 } })
+    has(Line(1, "Bert"), "Circle:1:1:")
+    has(Line(1, "Cleo"), "Circle:1:16:")
+    eq(Line(1, "Cleo"):find("Honor-Icon", 1, true), nil)
+    eq(Line(1, "Anna"):find("Circle", 1, true), nil)
+end)
+
+test("a team of which nobody has a rank has no column for it", function()
+    Start({ Anna = { side = 1, rank = 0 }, Bert = { side = 1 } }, nil, 4)
+    eq(Line(1, "Anna"):find("Circle", 1, true), nil)
+    eq(Line(1, "Bert"):find("Circle", 1, true), nil)
+    for _, row in ipairs(List(1)) do eq(row[1] ~= "Average rank", true) end
+end)
+
+test("the list begins with the average of the team", function()
+    Start({ Anna = { side = 1, rank = 7 }, Bert = { side = 1, rank = 4 }, Cleo = { side = 1, rank = 0 } })
+    local row = List(1)[2]
+    eq(row[1], "Average rank")
+    has(row[2], "3.7")
+    has(row[2], "Honor-Icon-4:")
+end)
+
+test("the team line is told the average rank of each team, who has none counted as none", function()
+    Start({ Anna = { side = 1, rank = 7 }, Bert = { side = 1, rank = 4 }, Cleo = { side = 1, rank = 0 }, Dora = { side = 0, rank = 2 } }, nil, 9)
+    local told = Sides()
+    eq(("%.2f"):format(told[0].rank), "5.50")
+    eq(("%.2f"):format(told[1].rank), "3.67")
+end)
+
+test("a rank the scoreboard does not tell is left out, and no rank at all is nothing", function()
+    Start({ Anna = { side = 1, rank = 6 }, Bert = { side = 1 }, Dora = { side = 0 } })
+    local told = Sides()
+    eq(told[1].rank, 6)
+    eq(told[0].rank, nil)
+end)
+
+test("switched off there is no rank, neither on the line nor in the list", function()
+    Start({ Anna = { side = 1, rank = 7 } }, nil, 5)
+    eq(BGWinRateDB.options.ranks, true)
+    BGWinRateDB.options.ranks = false
+    local told = Sides()
+    eq(told[0].rank, nil)
+    eq(told[1].rank, nil)
+    eq(Line(1, "Anna"):find("Honor-Icon", 1, true), nil)
+    eq(List(1)[2][1] ~= "Average rank", true)
+end)
+
+test("on the line the average has the icon of the rank it is nearest to", function()
+    Start({})
+    local line = ns.Theme.TeamLine(nil, UIParent)
+    local function Told(i)
+        local rank, told = line.ends[i].rank, {}
+        function rank.icon.SetAtlas(_, atlas) told.atlas = atlas end
+        function rank.icon.SetShown(_, on) told.shown = on end
+        function rank.icon.SetAlpha(_, alpha) told.alpha = alpha end
+        function rank.number.SetText(_, text) told.text = text end
+        return told
+    end
+    local left, right = Told(1), Told(2)
+    line.Show2(0, { [0] = { 58, 14, 16, rank = 6.44 }, [1] = { 52, 15, 15, rank = 0 } })
+    eq(left.text, "6.4")
+    eq(left.atlas, "UI-Character-Info-Honor-Icon-6")
+    eq(left.shown, true)
+    eq(left.alpha, 1)
+    -- A team of nobody with a rank: dim, as a role nobody plays
+    eq(right.text, "0")
+    eq(right.atlas, "UI-Character-Info-Honor-Icon-1")
+    eq(right.alpha < 1, true)
+    line.Show2(0, { [0] = { 58, 14, 16 }, [1] = { 52, 15, 15, rank = 13.96 } })
+    eq(left.text, "")
+    eq(left.shown, false)
+    eq(right.text, "14.0")
+    eq(right.atlas, "UI-Character-Info-Honor-Icon-14")
 end)
 
 say(("%d tests, %d failed"):format(ran, failed))

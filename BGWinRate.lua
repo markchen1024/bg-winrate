@@ -54,6 +54,7 @@ local DEFAULTS = {
     place = "barLeft",         -- and where it stands: one of PLACES
     lowGrey = true,            -- win rates of fewer than LOW_GAMES games in grey
     teams = true,              -- both teams compared, in a battleground
+    ranks = true,              -- with the PvP ranks: the average of each team, and each player's in its list
     markButtons = true,        -- beside the team line: mark the target as a healer, or as the flag carrier
     metChat = true, metTooltip = true,
     healerMark = true,         -- a large icon over the nameplates of enemy healers

@@ -17,9 +17,10 @@ local ANNOUNCE_AFTER = 20      -- seconds in the battleground
 local NAMES_IN_CHAT = 5
 local GROUP_MIN = 3            -- players of one guild on a team that make a premade
 local OWN_MIN = 2              -- and of our own guild, with us: two are no chance there
+local RANK_ICON = 14           -- how large the icon of a PvP rank is in the list of a team
 
 local db, opt
-local roster = {}              -- [key] = { name, side } of the last scoreboard read
+local roster = {}              -- [key] = { name, side, class, spec, rank } of the last scoreboard read
 local ownKey, ownSide
 local readAt, askedAt = 0, 0
 local hud
@@ -77,7 +78,11 @@ local function ReadBoard()
                 spec = type(spec) == "string" and spec ~= "" and spec or nil
                 -- This game has no named talents: the scoreboard repeats the class there
                 if spec and IsClassName(spec, class) then spec = nil end
-                read[key] = { name = name, side = faction, class = class, spec = spec }
+                -- In this game the honor level on the scoreboard is the PvP rank, 1 to 14, and 0
+                -- for none. Never secret, and of everybody, however far away
+                local rank = Field(row, "honorLevel")
+                rank = type(rank) == "number" and rank or nil
+                read[key] = { name = name, side = faction, class = class, spec = spec, rank = rank }
                 local known = db.players[key]
                 if known then
                     known.class, known.spec = class or known.class, spec or known.spec
@@ -409,6 +414,17 @@ local function TeamRate(side)
     return counted > 0 and sum / counted or nil, counted, players
 end
 
+-- The average PvP rank of a team: who has none counts as 0. nil when the scoreboard tells
+-- of nobody's
+local function TeamRank(side)
+    if not opt.ranks then return nil end
+    local sum, told = 0, 0
+    for _, player in pairs(roster) do
+        if player.side == side and player.rank then sum, told = sum + player.rank, told + 1 end
+    end
+    return told > 0 and sum / told or nil
+end
+
 -- How a team is made up: the players of each role, and those whose role cannot be told
 local function TeamRoles(side)
     -- maybe: who the nameplates mark as one who may heal, counted beside the healers
@@ -575,6 +591,11 @@ local function Space(width)
     return ("|T%sCircle:1:%d:0:0:64:64:0:1:0:1|t"):format(MEDIA, width)
 end
 
+-- The icon of a PvP rank, to stand in a text
+local function RankIcon(rank)
+    return ("|A:%s:%d:%d|a"):format(ns.Theme.RankAtlas(rank), RANK_ICON, RANK_ICON)
+end
+
 -- Beside a player the game has told nothing of: why, and where in the list they stand
 local UNASKED = {
     waiting = { 3, L["waiting"] }, silent = { 4, L["no answer"] },
@@ -593,7 +614,7 @@ local function TeamList(side)
             local pair, all = GamesOf(key, row)
             local level = key == ownKey and ns.Call(UnitLevel, "player") or row and row.level
             local low = type(level) == "number" and level < opt.minLevel
-            local entry = { key = key, name = player.name, class = player.class or row and row.class }
+            local entry = { key = key, name = player.name, class = player.class or row and row.class, rank = player.rank or 0 }
             entry.role = ns.RoleOf(entry.class, player.spec or row and row.spec, Healed(key, row))
             -- As the team line counts them, and as the nameplates mark them
             local sure, maybe = false, false
@@ -615,15 +636,26 @@ local function TeamList(side)
     end
     -- Rates under rates and games under games: the text is set to the right as one piece,
     -- so the shorter numbers of games and the missing stars are made up for
-    local digits, stars = 0, false
+    local digits, stars, highest = 0, false, 0
     for _, entry in ipairs(list) do
+        highest = math.max(highest, entry.rank)
         if entry.pair then
             digits = math.max(digits, #tostring(entry.pair[1]))
             stars = stars or entry.star
         end
     end
     local digit, star = Width("0"), stars and Width("*") or 0
+    -- The ranks are a column before the names, with room left for who has none; of a team
+    -- of nobody with a rank there is none
+    local places = #tostring(highest)
     for _, entry in ipairs(list) do
+        if not opt.ranks or highest == 0 then
+            entry.badge = ""
+        elseif entry.rank == 0 then
+            entry.badge = Space(RANK_ICON + places * digit) .. " "
+        else
+            entry.badge = ("%s%s|cffd8b48c%d|r "):format(RankIcon(entry.rank), Space((places - #tostring(entry.rank)) * digit), entry.rank)
+        end
         local pair = entry.pair
         if pair then
             local gap = Space((entry.star and 0 or star) + (opt.games and (digits - #tostring(pair[1])) * digit or 0))
@@ -676,12 +708,16 @@ local function TeamTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:AddDoubleLine(side == 0 and (FACTION_HORDE or "Horde") or (FACTION_ALLIANCE or "Alliance"),
         (L["%d of %d"]):format(asked, #list), r, g, b, 0.8, 0.8, 0.8)
+    local rank = TeamRank(side)
+    if rank and rank > 0 then
+        GameTooltip:AddDoubleLine(L["Average rank"], ("%s %.1f"):format(RankIcon(rank), rank), 0.6, 0.6, 0.6, 0.85, 0.71, 0.55)
+    end
     local groups = Groups(side == first and "with" or "vs")
     for _, entry in ipairs(list) do
         local color = entry.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[entry.class]
         local shade = entry.order > 2 and 0.5 or 1
         local group = groups.of[entry.key]
-        GameTooltip:AddDoubleLine((entry.maybe and MaybeMark(12) or ns.RoleMark(entry.role, 12)) .. entry.marks .. entry.name .. (group and GroupMark(group) or ""), entry.text, (color and color.r or 0.9) * shade,
+        GameTooltip:AddDoubleLine(entry.badge .. (entry.maybe and MaybeMark(12) or ns.RoleMark(entry.role, 12)) .. entry.marks .. entry.name .. (group and GroupMark(group) or ""), entry.text, (color and color.r or 0.9) * shade,
             (color and color.g or 0.9) * shade, (color and color.b or 0.9) * shade, 1, 1, 1)
     end
     GameTooltip:AddLine(" ")
@@ -803,6 +839,7 @@ function ns.UpdateTeams()
     for side = 0, 1 do
         local group = Groups(side == first and "with" or "vs").list[1]
         data[side] = { TeamRate(side) }
+        data[side].rank = TeamRank(side)
         data[side].roles, data[side].premade = TeamRoles(side), group and #group.names or nil
     end
     hud.Show2(first, data)
