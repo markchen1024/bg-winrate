@@ -141,6 +141,7 @@ ns.AddLocale({ "ptBR", "ptPT" }, {
     "Patentes JxJ",
     "A média de cada time, e a de cada jogador na sua lista",
     "Patente média",
+    "Patente",
     "Nível mínimo",
     "Nas placas de nome",
     "Ao lado do nome do jogador",

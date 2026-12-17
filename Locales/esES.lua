@@ -141,6 +141,7 @@ ns.AddLocale({ "esES", "esMX" }, {
     "Rangos JcJ",
     "La media de cada equipo, y el de cada jugador en su lista",
     "Rango medio",
+    "Rango",
     "Nivel mínimo",
     "En las placas de nombre",
     "Junto al nombre del jugador",

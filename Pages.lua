@@ -393,12 +393,14 @@ local function BuildPlayers(page, kit)
         { "name", L["Player"], 16, 176, "LEFT" },
         -- The role has a column of its own: it is what the list is filtered and sorted by
         { "role", ROLE or "Role", 196, 28, "CENTER" },
-        { "rate", L["Win rate"], 224, 60, "RIGHT" },
-        { "played", L["Games"], 288, 56, "RIGHT" },
-        { 1, SHORT[maps[1]], 356, 50, "RIGHT" }, { 2, SHORT[maps[2]], 410, 50, "RIGHT" },
-        { 3, SHORT[maps[3]], 464, 50, "RIGHT" }, { 4, SHORT[maps[4]], 518, 50, "RIGHT" },
+        -- The PvP rank when last met in a battleground: the scoreboard told it
+        { "rank", L["Rank"], 228, 42, "RIGHT" },
+        { "rate", L["Win rate"], 274, 52, "RIGHT" },
+        { "played", L["Games"], 330, 44, "RIGHT" },
+        { 1, SHORT[maps[1]], 382, 42, "RIGHT" }, { 2, SHORT[maps[2]], 430, 42, "RIGHT" },
+        { 3, SHORT[maps[3]], 478, 42, "RIGHT" }, { 4, SHORT[maps[4]], 526, 42, "RIGHT" },
         -- Battlegrounds played on the same team as this player, and against
-        { "with", L["With"], 578, 50, "RIGHT" },
+        { "with", L["With"], 576, 50, "RIGHT" },
         { "vs", L["Against"], 632, 50, "RIGHT" },
     }
     local list, offset, sortBy, down, search = {}, 0, "played", true, ""
@@ -415,6 +417,7 @@ local function BuildPlayers(page, kit)
             return pair and pair[1] > 0 and Percent(pair) or -1
         end
         if key == "role" then return ROLE_ORDER[entry.role or ""] or 0 end
+        if key == "rank" then return entry.rank or -1 end
         return entry[key]
     end
 
@@ -469,6 +472,10 @@ local function BuildPlayers(page, kit)
                         end
                     elseif key == "role" then
                         text:SetText("")          -- the icon says it
+                    elseif key == "rank" then
+                        -- None is told apart from never told
+                        text:SetText(not entry.rank and "|cff4a4541-|r"
+                            or ("|cff%sR%d|r"):format(entry.rank > 0 and "d8b48c" or "6b665f", entry.rank))
                     elseif key == "rate" then
                         text:SetText(RateText(entry.pair))
                     elseif type(key) == "number" then
@@ -510,7 +517,7 @@ local function BuildPlayers(page, kit)
                     role = ns.RoleOf(row.class, row.spec, row.healer), guild = row.guild,
                     -- Of players seen before factions were kept: who was on our team is of our faction
                     faction = row.faction or met and met.side and own and (met.side == "with" and own or other) or nil, with = met and met.with[1] or 0,
-                    vs = met and met.vs[1] or 0,
+                    vs = met and met.vs[1] or 0, rank = met and met.rank,
                 }
                 if (not onlyFaction or entry.faction == onlyFaction) and (not onlyRole or entry.role == onlyRole)
                     and (wanted == "" or Has(key) or Has(entry.guild) or Has(entry.spec) or Has(entry.class)

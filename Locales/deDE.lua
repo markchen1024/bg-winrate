@@ -141,6 +141,7 @@ ns.AddLocale({ "deDE" }, {
     "PvP-Ränge",
     "Der Schnitt jedes Teams, und der jedes Spielers in seiner Liste",
     "Mittlerer Rang",
+    "Rang",
     "Niedrigste Stufe",
     "Auf Namensplaketten",
     "Neben dem Namen des Spielers",

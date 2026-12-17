@@ -151,6 +151,7 @@ local KEYS = {
     "PvP ranks",
     "The average of each team, and each player's in its list",
     "Average rank",
+    "Rank",
     "Lowest level",
     "On nameplates",
     "Beside the player's name",

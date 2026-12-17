@@ -8,6 +8,7 @@
 --------------------------------------------------------------------------------------
 
 local now, timers, tickers, frames
+local texts = {}                -- every text made, in its order: { text, parent }
 local me, players               -- our name, and [name] = { side, played, won, silent, guild, rank } of everybody else
 local myRank                    -- our PvP rank
 local myGuild
@@ -29,9 +30,14 @@ do
     function methods.UnregisterEvent(self, event) self.events[event] = nil end
     function methods.SetFont() return true end
     function methods.GetCenter() return 500, 100 end
-    for _, name in ipairs({ "CreateTexture", "CreateFontString" }) do
-        methods[name] = function() return Widget() end
+    function methods.CreateTexture() return Widget() end
+    function methods.CreateFontString(self)
+        local text = Widget()
+        text.parent = self
+        texts[#texts + 1] = text
+        return text
     end
+    function methods.SetText(self, text) self.text = text end
     for _, name in ipairs({ "GetStringWidth", "GetEffectiveScale", "GetFrameLevel" }) do
         methods[name] = function() return 1 end
     end
@@ -609,6 +615,90 @@ test("on the line the average stands as R and the number", function()
     line.Show2(0, { [0] = { 58, 14, 16 }, [1] = { 52, 15, 15, rank = 13.96 } })
     eq(texts[1], "")
     eq(texts[2], "R14.0")
+end)
+
+--------------------------------------------------------------------------------------
+-- The table of players in the settings: the rank they had when last met
+--------------------------------------------------------------------------------------
+
+-- The Players page, and what stands in its rows: one list of texts for each player, by name
+local function Table()
+    ns.UnitKey = ns.UnitKey or function() return "mark" end
+    ns.Pages = nil
+    assert(loadfile("Pages.lua"))("BGWinRate", ns)
+    local page, first = Widget(), #texts + 1
+    local kit = { width = 720, opt = BGWinRateDB.options, Changed = function() end }
+    function kit.Add(widget) return widget end
+    kit.Live = kit.Add
+    for _, each in ipairs(ns.Pages) do
+        if each.name == "Players" then each.Build(page, kit) end
+    end
+    page.Fill()
+    local function Row(name)
+        for i = first, #texts do
+            if texts[i].text == name then
+                local cells = {}
+                for k = first, #texts do
+                    if texts[k].parent == texts[i].parent then cells[#cells + 1] = texts[k].text or "" end
+                end
+                return cells
+            end
+        end
+    end
+    -- A click on the head of a column
+    local function Head(name)
+        for i = first, #texts do
+            if texts[i].text == name and texts[i].parent.scripts.OnClick then return texts[i].parent.scripts.OnClick() end
+        end
+        error("no such column: " .. name, 2)
+    end
+    return page, Row, Head
+end
+
+local function Order(page)
+    local names = {}
+    for i, entry in ipairs(page.list) do names[i] = entry.name end
+    return table.concat(names, " ")
+end
+
+local function Met()
+    Start({ Anna = { side = 1, played = 30, won = 15, rank = 12 }, Bert = { side = 1, played = 20, won = 15, rank = 0 },
+        Cleo = { side = 0, played = 10, won = 5, rank = 7 }, Dora = { side = 0, played = 40, won = 5 } })
+    for _, name in ipairs({ "Anna", "Bert", "Cleo", "Dora" }) do
+        Show(name)
+        Pass(6)
+    end
+end
+
+test("the table of players has their rank, after the role", function()
+    Met()
+    local _, Row = Table()
+    has(Row("Anna")[3], "R12")
+    has(Row("Cleo")[3], "R7")
+    has(Row("Bert")[3], "R0")              -- the scoreboard said so: none
+    has(Row("Dora")[3], "-|r")             -- never told
+end)
+
+test("a click on its head sorts by rank: the highest first, who is not known last", function()
+    Met()
+    local page, _, Head = Table()
+    eq(Order(page), "Dora Anna Bert Cleo")
+    Head("Rank")
+    eq(Order(page), "Anna Cleo Bert Dora")
+    Head("Rank")
+    eq(Order(page), "Dora Bert Cleo Anna")
+end)
+
+test("the rank is kept after the match, and is the last one told", function()
+    Met()
+    eq(BGWinRateDB.met.anna.rank, 12)
+    players.Anna.rank = 13
+    Pass(3)
+    eq(BGWinRateDB.met.anna.rank, 13)
+    -- A scoreboard that does not tell takes nothing away
+    players.Anna.rank = nil
+    Pass(3)
+    eq(BGWinRateDB.met.anna.rank, 13)
 end)
 
 say(("%d tests, %d failed"):format(ran, failed))

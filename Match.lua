@@ -3,7 +3,7 @@
 -- The scoreboard's names and factions (0 Horde, 1 Alliance) are never secret, so the
 -- whole roster of both teams is known during play, not only the players in sight.
 --
--- db.met[key] = { name, at, match, with = { games, won, lost }, vs = { games, won, lost } }
+-- db.met[key] = { name, at, match, rank, with = { games, won, lost }, vs = { games, won, lost } }
 -- "won" and "lost" are the player's own results. A game left early counts as neither.
 
 local _, ns = ...
@@ -143,7 +143,7 @@ local function Meet()
             local record = db.met[key] or { with = { 0, 0, 0 }, vs = { 0, 0, 0 } }
             db.met[key] = record
             record.name, record.at = player.name, time()
-            record.class = player.class or record.class
+            record.class, record.rank = player.class or record.class, player.rank or record.rank
             if record.match ~= db.match.id then
                 record.match = db.match.id
                 record.side = player.side == ownSide and "with" or "vs"

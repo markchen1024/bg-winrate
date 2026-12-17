@@ -141,6 +141,7 @@ ns.AddLocale({ "itIT" }, {
     "Gradi PvP",
     "La media di ogni squadra, e quello di ogni giocatore nella sua lista",
     "Grado medio",
+    "Grado",
     "Livello minimo",
     "Sulle barre del nome",
     "Accanto al nome del giocatore",

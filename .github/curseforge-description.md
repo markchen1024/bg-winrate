@@ -32,7 +32,7 @@ Inside a battleground you see the win rate **of that battleground**. Everywhere 
 - **Reputation**: after each game, what it gave with the battleground's faction and how many more games it is to Exalted
 - **Matches**: every battleground you played, with both teams' win rates and healers, and how often the stronger team won
 - **Players met before**: how often you played with or against someone and how it went, in chat at the start of a match and in the tooltip
-- **Players list**: everybody the addon knows, searchable and sortable, with their win rate in each battleground, class, talents, role, faction and guild
+- **Players list**: everybody the addon knows, searchable and sortable, with their win rate in each battleground, class, talents, role, PvP rank, faction and guild
 - **Talents and roles**: read by inspecting players near you, with icons for tanks, healers, melee, ranged and casters, and for druids who carry flags
 - **Likely premades**: three or more players of one guild on a team are pointed out
 - **Overview** of your own battlegrounds
