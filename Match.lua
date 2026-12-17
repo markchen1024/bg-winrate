@@ -17,7 +17,6 @@ local ANNOUNCE_AFTER = 20      -- seconds in the battleground
 local NAMES_IN_CHAT = 5
 local GROUP_MIN = 3            -- players of one guild on a team that make a premade
 local OWN_MIN = 2              -- and of our own guild, with us: two are no chance there
-local RANK_ICON = 14           -- how large the icon of a PvP rank is in the list of a team
 
 local db, opt
 local roster = {}              -- [key] = { name, side, class, spec, rank } of the last scoreboard read
@@ -591,11 +590,6 @@ local function Space(width)
     return ("|T%sCircle:1:%d:0:0:64:64:0:1:0:1|t"):format(MEDIA, width)
 end
 
--- The icon of a PvP rank, to stand in a text
-local function RankIcon(rank)
-    return ("|A:%s:%d:%d|a"):format(ns.Theme.RankAtlas(rank), RANK_ICON, RANK_ICON)
-end
-
 -- Beside a player the game has told nothing of: why, and where in the list they stand
 local UNASKED = {
     waiting = { 3, L["waiting"] }, silent = { 4, L["no answer"] },
@@ -645,16 +639,16 @@ local function TeamList(side)
         end
     end
     local digit, star = Width("0"), stars and Width("*") or 0
-    -- The ranks are a column before the names, with room left for who has none; of a team
+    -- The ranks, R8, are a column before the names, with room left for who has none; of a team
     -- of nobody with a rank there is none
-    local places = #tostring(highest)
+    local places, letter = #tostring(highest), Width("R")
     for _, entry in ipairs(list) do
         if not opt.ranks or highest == 0 then
             entry.badge = ""
         elseif entry.rank == 0 then
-            entry.badge = Space(RANK_ICON + places * digit) .. " "
+            entry.badge = Space(letter + places * digit) .. " "
         else
-            entry.badge = ("%s%s|cffd8b48c%d|r "):format(RankIcon(entry.rank), Space((places - #tostring(entry.rank)) * digit), entry.rank)
+            entry.badge = ("|cffd8b48cR%d|r%s "):format(entry.rank, Space((places - #tostring(entry.rank)) * digit))
         end
         local pair = entry.pair
         if pair then
@@ -710,7 +704,7 @@ local function TeamTip(self)
         (L["%d of %d"]):format(asked, #list), r, g, b, 0.8, 0.8, 0.8)
     local rank = TeamRank(side)
     if rank and rank > 0 then
-        GameTooltip:AddDoubleLine(L["Average rank"], ("%s %.1f"):format(RankIcon(rank), rank), 0.6, 0.6, 0.6, 0.85, 0.71, 0.55)
+        GameTooltip:AddDoubleLine(L["Average rank"], ("R%.1f"):format(rank), 0.6, 0.6, 0.6, 0.85, 0.71, 0.55)
     end
     local groups = Groups(side == first and "with" or "vs")
     for _, entry in ipairs(list) do

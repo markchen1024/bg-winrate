@@ -960,12 +960,6 @@ local ROLE_ORDER = { "heal", "tank", "melee", "ranged", "caster" }
 local SLOT = 29                -- the room of one role: its icon and how many
 local WIDE = 14                -- more of it for the healers: "1+2", those for sure and those who may be
 
--- The game's own icon of a PvP rank, 1 to 14; of an average, that of the rank it is
--- nearest to
-function T.RankAtlas(rank)
-    return ("UI-Character-Info-Honor-Icon-%d"):format(math.max(1, math.min(14, math.floor(rank + 0.5))))
-end
-
 function T.TeamLine(name, parent)
     local line = T.Panel(parent, name, 380, HEAD + FOOT)
     local head = CreateFrame("Frame", nil, line)
@@ -996,13 +990,9 @@ function T.TeamLine(name, parent)
         local bar = T.Solid(head, C.raised, "ARTWORK")
         bar:SetHeight(6)
         bar:SetPoint(side, head, "CENTER", -BAR / 2 * sign, 0)
-        -- The average PvP rank: under the bar, from a little before its end inwards, beside
-        -- how many are counted
-        local badge = head:CreateTexture(nil, "ARTWORK")
-        badge:SetSize(14, 14)
-        badge:SetPoint(side, head, "CENTER", -(BAR / 2 + 6) * sign, -RISE)
-        local average = T.Text(head, 11, C.dim, true, side)
-        average:SetPoint(side, badge, i == 1 and "RIGHT" or "LEFT", 2 * sign, 0)
+        -- The average PvP rank: under the bar, from its end inwards, beside how many are counted
+        local rank = T.Text(head, 11, C.dim, true, side)
+        rank:SetPoint(side, head, "CENTER", -BAR / 2 * sign, -RISE)
         -- Who plays what, the healers first: an icon and how many, from the edge inwards
         local slots = {}
         local other = i == 1 and "RIGHT" or "LEFT"
@@ -1015,8 +1005,7 @@ function T.TeamLine(name, parent)
         end
         local unknown = T.Text(line, 11, C.faint, false, side)
         unknown:SetPoint("BOTTOM" .. side, (14 + #ROLE_ORDER * SLOT + WIDE) * sign, 6)
-        ends[i] = { rate = rate, team = team, count = count, bar = bar, glow = glow, edge = edge, slots = slots, unknown = unknown,
-            rank = { icon = badge, number = average } }
+        ends[i] = { rate = rate, team = team, count = count, bar = bar, glow = glow, edge = edge, slots = slots, unknown = unknown, rank = rank }
     end
     local middle = T.Solid(head, C.text, "OVERLAY")
     middle:SetSize(2, 14)
@@ -1051,14 +1040,11 @@ function T.TeamLine(name, parent)
             local sign, outer = i == 1 and 1 or -1, i == 1 and "LEFT" or "RIGHT"
             e.bar:ClearAllPoints()
             e.bar:SetPoint(outer, head, "CENTER", -BAR / 2 * sign, rise)
+            e.bar:SetWidth(math.max(1, BAR * (i == 1 and share or 1 - share)))
             -- A team of nobody with a rank has it dim, as a role nobody plays
             local unranked = d.rank == 0
-            e.rank.icon:SetShown(d.rank ~= nil)
-            e.rank.icon:SetAlpha(unranked and 0.3 or 1)
-            e.rank.number:SetText(unranked and "0" or d.rank and ("%.1f"):format(d.rank) or "")
-            e.rank.number:SetTextColor(unpack(unranked and C.faint or C.dim))
-            if d.rank then e.rank.icon:SetAtlas(T.RankAtlas(d.rank)) end
-            e.bar:SetWidth(math.max(1, BAR * (i == 1 and share or 1 - share)))
+            e.rank:SetText(unranked and "R0" or d.rank and ("R%.1f"):format(d.rank) or "")
+            e.rank:SetTextColor(unpack(unranked and C.faint or C.dim))
             local roles = d.roles or {}
             for role, slot in pairs(e.slots) do
                 local n = roles[role] or 0

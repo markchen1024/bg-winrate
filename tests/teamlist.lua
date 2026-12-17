@@ -526,19 +526,18 @@ end
 
 test("the list has the rank of every player before the name, of those never near too", function()
     Start({ Anna = { side = 1, rank = 7 }, Bert = { side = 1, rank = 3 } }, nil, 5)
-    has(Line(1, "Anna"), "|A:UI-Character-Info-Honor-Icon-7:14:14|a")
-    has(Line(1, "Anna"), "7|r")
-    has(Line(1, "Bert"), "|A:UI-Character-Info-Honor-Icon-3:14:14|a")
-    has(Line(0, "Mark"), "|A:UI-Character-Info-Honor-Icon-5:14:14|a")
-    eq(Line(1, "Anna"):find("Honor-Icon", 1, true) < Line(1, "Anna"):find("Anna", 1, true), true)
+    has(Line(1, "Anna"), "R7|r")
+    has(Line(1, "Bert"), "R3|r")
+    has(Line(0, "Mark"), "R5|r")
+    eq(Line(1, "Anna"):find("R7", 1, true) < Line(1, "Anna"):find("Anna", 1, true), true)
 end)
 
--- In the tests every text is 1 wide, so a digit is too: no icon and no two digits are 16
+-- In the tests every text is 1 wide, so a digit and an R are too: no R and no two digits are 3
 test("who has no rank has the room of one, so that what follows stands in a row", function()
     Start({ Anna = { side = 1, rank = 12 }, Bert = { side = 1, rank = 3 }, Cleo = { side = 1, rank = 0 } })
     has(Line(1, "Bert"), "Circle:1:1:")
-    has(Line(1, "Cleo"), "Circle:1:16:")
-    eq(Line(1, "Cleo"):find("Honor-Icon", 1, true), nil)
+    has(Line(1, "Cleo"), "Circle:1:3:")
+    eq(Line(1, "Cleo"):find("R%d"), nil)
     eq(Line(1, "Anna"):find("Circle", 1, true), nil)
 end)
 
@@ -553,8 +552,7 @@ test("the list begins with the average of the team", function()
     Start({ Anna = { side = 1, rank = 7 }, Bert = { side = 1, rank = 4 }, Cleo = { side = 1, rank = 0 } })
     local row = List(1)[2]
     eq(row[1], "Average rank")
-    has(row[2], "3.7")
-    has(row[2], "Honor-Icon-4:")
+    eq(row[2], "R3.7")
 end)
 
 test("the team line is told the average rank of each team, who has none counted as none", function()
@@ -578,36 +576,39 @@ test("switched off there is no rank, neither on the line nor in the list", funct
     local told = Sides()
     eq(told[0].rank, nil)
     eq(told[1].rank, nil)
-    eq(Line(1, "Anna"):find("Honor-Icon", 1, true), nil)
+    eq(Line(1, "Anna"):find("R7", 1, true), nil)
     eq(List(1)[2][1] ~= "Average rank", true)
 end)
 
-test("on the line the average has the icon of the rank it is nearest to", function()
+test("the bar of the line is shared between the teams as their win rates are", function()
     Start({})
     local line = ns.Theme.TeamLine(nil, UIParent)
-    local function Told(i)
-        local rank, told = line.ends[i].rank, {}
-        function rank.icon.SetAtlas(_, atlas) told.atlas = atlas end
-        function rank.icon.SetShown(_, on) told.shown = on end
-        function rank.icon.SetAlpha(_, alpha) told.alpha = alpha end
-        function rank.number.SetText(_, text) told.text = text end
-        return told
+    local wide = {}
+    for i = 1, 2 do
+        local bar = line.ends[i].bar
+        function bar.SetWidth(_, width) wide[i] = width end
     end
-    local left, right = Told(1), Told(2)
+    line.Show2(0, { [0] = { 60, 14, 16, rank = 6 }, [1] = { 40, 15, 15, rank = 5 } })
+    eq(("%.2f"):format(wide[1] / (wide[1] + wide[2])), "0.60")
+    -- With no win rate known yet: half each
+    line.Show2(0, { [0] = { nil, 0, 16 }, [1] = { nil, 0, 15 } })
+    eq(wide[1], wide[2])
+end)
+
+test("on the line the average stands as R and the number", function()
+    Start({})
+    local line = ns.Theme.TeamLine(nil, UIParent)
+    local texts = {}
+    for i = 1, 2 do
+        local rank = line.ends[i].rank
+        function rank.SetText(_, text) texts[i] = text end
+    end
     line.Show2(0, { [0] = { 58, 14, 16, rank = 6.44 }, [1] = { 52, 15, 15, rank = 0 } })
-    eq(left.text, "6.4")
-    eq(left.atlas, "UI-Character-Info-Honor-Icon-6")
-    eq(left.shown, true)
-    eq(left.alpha, 1)
-    -- A team of nobody with a rank: dim, as a role nobody plays
-    eq(right.text, "0")
-    eq(right.atlas, "UI-Character-Info-Honor-Icon-1")
-    eq(right.alpha < 1, true)
+    eq(texts[1], "R6.4")
+    eq(texts[2], "R0")
     line.Show2(0, { [0] = { 58, 14, 16 }, [1] = { 52, 15, 15, rank = 13.96 } })
-    eq(left.text, "")
-    eq(left.shown, false)
-    eq(right.text, "14.0")
-    eq(right.atlas, "UI-Character-Info-Honor-Icon-14")
+    eq(texts[1], "")
+    eq(texts[2], "R14.0")
 end)
 
 say(("%d tests, %d failed"):format(ran, failed))
