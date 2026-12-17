@@ -1341,20 +1341,17 @@ local function BuildCallouts(page, kit)
         end
     end })
     page.size = size
-    -- What language goes to the chat. Chosen, the sample says a sentence of it
+    -- What language goes to the chat: each by its own name, in its own letters. Chosen, the
+    -- sample says a sentence of it
     local tongue = T.Choice(page, 150, 24, L["Language"], ns.TONGUES, ns.TONGUE_NAMES, ns.CalloutTongue, function(code)
         ns.SetCalloutTongue(code)
         kit.Changed()
         local kind = kinds[chosen]
         kind.view.sample.Tell((L["Not sent here: %s"]):format(kind.Sentence()), "shown")
-    end, true)
+    end, true, ns.latin and T.STRONG or STANDARD_TEXT_FONT)
     tongue:SetPoint("TOPRIGHT", page, "TOPLEFT", kit.width - 10, -20 - top - 34 - 8 - 34 - 8)
     tongue:SetFrameLevel(page:GetFrameLevel() + 10)
     tongue.box:SetFrameLevel(page:GetFrameLevel() + 11)
-    -- Every language by its own name, in its own letters
-    local letters = ns.latin and T.STRONG or STANDARD_TEXT_FONT
-    T.AnyLetters(tongue.value, 13, letters)
-    for _, item in ipairs(tongue.items) do T.AnyLetters(item.text, 13, letters) end
     tongue:HookScript("OnEnter", function()
         if tongue.list:IsShown() then return end
         GameTooltip:SetOwner(tongue, "ANCHOR_TOP")

@@ -40,7 +40,8 @@ do
     function methods.SetShown(self, on) Touch(self, "SetShown") self.shown = on and true or false end
     function methods.IsShown(self) return self.shown end
     function methods.IsVisible(self) return self.shown end
-    function methods.SetFont(self, _, size) self.fontSize = size return true end
+    -- A text once given one font keeps it: a font object has no effect on it any more
+    function methods.SetFont(self, _, size) self.fontSize, self.pinned = size, true return true end
     function methods.SetTexture(self, file) self.texture = file return true end
     function methods.SetColorTexture(self, r, g, b, a) self.color = { r, g, b, a } end
     function methods.GetCenter(self) return rawget(self, "x") or 100, 100 end
@@ -62,6 +63,9 @@ do
     function methods.RegisterForDrag(self, button) self.drag = button end
     function methods.EnableMouse(self, on) self.mouse = on end
     function methods.SetNormalTexture(self, file) self.normal = file end
+    function methods.SetFontObject(self, font)
+        if not rawget(self, "pinned") then self.family = font end
+    end
     function methods.SetHeight(self, height) Touch(self, "SetHeight") self.height = height end
     function methods.GetScale(self) return rawget(self, "scale") or 1 end
     function methods.SetMinMaxValues(self, low, high) self.low, self.high = low, high end
@@ -3935,37 +3939,32 @@ test("the settings page has the language under the size, within the lowest stage
     eq(page.views[2].sample.strip.text, "Not sent here: Inc ST: 2")
 end)
 
-test("what may have letters of any language is drawn with the game's font for each alphabet", function()
+test("what may have letters of any language is drawn with a font for each alphabet", function()
     local made = {}
     function CreateFontFamily(name, members)
         made[#made + 1] = { name = name, members = members }
         return made[#made]
     end
-    local text = Widget()
-    function text.GetTextColor() return 0.1, 0.2, 0.3 end
-    function text.SetFontObject(self, font) self.family = font end
-    function text.SetTextColor(self, r, g, b) self.ink = r + g + b end
-    ns.Theme.AnyLetters(text, 13, "our file")
-    local again = Widget()
-    function again.SetFontObject(self, font) self.family = font end
-    ns.Theme.AnyLetters(again, 13, "our file")
+    local ok, why = pcall(function()
+        local page = Synced()
+        -- The languages by their own names, and what is sent, at the foot of the pads
+        local texts = { page.tongue.value, page.views[1].sample.strip, page.views[2].sample.strip }
+        for _, item in ipairs(page.tongue.items) do texts[#texts + 1] = item.text end
+        eq(#texts, 6)
+        for _, text in ipairs(texts) do
+            local family = rawget(text, "family")
+            eq(family ~= nil, true)
+            local files = {}
+            for _, member in ipairs(family.members) do files[member.alphabet] = member.file end
+            eq(files.simplifiedchinese, "Fonts\\ARKai_T.ttf")
+            eq(files.traditionalchinese, "Fonts\\blei00d.TTF")
+            eq(type(files.roman), "string")
+        end
+        eq(rawget(page.tongue.value, "family"), rawget(page.tongue.items[2].text, "family"))
+        eq(#made, 2)                       -- one for each size and file
+    end)
     CreateFontFamily = nil
-    local files = {}
-    for _, member in ipairs(text.family.members) do
-        files[member.alphabet] = member.file
-        eq(member.height, 13)
-    end
-    eq(files.roman, "our file")
-    eq(files.simplifiedchinese:find("Fonts\\", 1, true), 1)
-    eq(files.traditionalchinese:find("Fonts\\", 1, true), 1)
-    about(text.ink, 0.6)               -- a font has a colour of its own: the text keeps its
-    eq(#made, 1)                       -- one for each size and file
-    eq(again.family, text.family)
-    -- Without such fonts the text is left as it is
-    local plain = Widget()
-    function plain.SetFontObject(self, font) self.family = font end
-    ns.Theme.AnyLetters(plain, 12, "our file")
-    eq(rawget(plain, "family"), nil)
+    if not ok then error(why, 0) end
 end)
 
 print(("%d tests, %d failed"):format(ran, failed))

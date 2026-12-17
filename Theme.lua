@@ -57,25 +57,13 @@ function T.Font(text, size, strong)
     if not text:SetFont(file, size, "") then text:SetFont(STANDARD_TEXT_FONT, size, "") end
 end
 
--- For a text that may have letters of another language than the client's: the game draws
--- each alphabet with the font named for it. `file`: the one for Latin letters. One made for
--- every size and file; where the game makes none, the text is left as it is.
+-- The game's fonts for a text that may have letters of any language: it draws each text with
+-- the one of its alphabet. `file`: the one for Latin letters. Made once for every size and
+-- file; nil where the game makes none.
 local ALPHABETS = { korean = "Fonts\\2002.TTF", simplifiedchinese = "Fonts\\ARKai_T.ttf",
     traditionalchinese = "Fonts\\blei00d.TTF", russian = "Fonts\\FRIZQT___CYR.TTF" }
 local families, made = {}, 0
-local lettered = setmetatable({}, { __mode = "k" })       -- [text] = the fonts it has, where it was given them
-
--- Its fonts laid on a text: again too, after it was given one font for all letters
-local function Letters(text)
-    -- They bring a colour and a side of their own
-    local r, g, b, a = text:GetTextColor()
-    local side = text:GetJustifyH()
-    text:SetFontObject(lettered[text])
-    if r then text:SetTextColor(r, g, b, a) end
-    if side then text:SetJustifyH(side) end
-end
-
-function T.AnyLetters(text, size, file)
+local function Family(file, size)
     local id = size .. " " .. file
     if families[id] == nil and CreateFontFamily then
         local members = { { alphabet = "roman", file = file, height = size, flags = "" } }
@@ -86,19 +74,25 @@ function T.AnyLetters(text, size, file)
         local ok, family = pcall(CreateFontFamily, "BGWinRateLetters" .. made, members)
         families[id] = ok and family or false
     end
-    if not families[id] then return end
-    lettered[text] = families[id]
-    Letters(text)
+    return families[id] or nil
 end
 
-function T.Text(parent, size, color, strong, justify)
+-- `letters`: for a text that may have letters of any language, the font file for its Latin
+-- ones. Such a text is never given one font by SetFont: after that the game holds it to
+-- that font for good, and shows boxes for the letters it lacks.
+function T.Text(parent, size, color, strong, justify, letters)
     local text = parent:CreateFontString(nil, "OVERLAY")
-    T.Font(text, size, strong)
+    local family = letters and Family(letters, size)
+    if family then
+        text:SetFontObject(family)
+    elseif not (letters and text:SetFont(letters, size, "")) then
+        T.Font(text, size, strong)
+    end
     text:SetTextColor(unpack(color or C.text))
     text:SetJustifyH(justify or "LEFT")
     -- The width it is given is remembered: the game does not tell a width that was given
     -- from the width of what is written
-    local entry = { text = text, size = size, SetWidth = text.SetWidth }
+    local entry = { text = text, size = size, family = family, SetWidth = text.SetWidth }
     function text:SetWidth(width)
         entry.room = width
         return entry.SetWidth(self, width)
@@ -203,12 +197,12 @@ local ANEW = {
         return true
     end,
     font = function(entry)
+        if entry.family then return false end
         local text = entry.text
         local ok, file, size, flags = pcall(text.GetFont, text)
         if not ok or type(file) ~= "string" or type(size) ~= "number" then return false end
         text:SetFont(file, size + 1, flags or "")
         text:SetFont(file, size, flags or "")
-        if lettered[text] then Letters(text) end
         return true
     end,
 }
@@ -261,7 +255,7 @@ function T.CheckTexts(where, only)
                 local full = ns.Call(text.GetUnboundedStringWidth, text)
                 if type(full) ~= "number" or full < 1 then
                     -- Our font has not the letters
-                    if not (lettered[text] or InGameFont(text)) then text:SetFont(STANDARD_TEXT_FONT, entry.size, "") end
+                    if not (entry.family or InGameFont(text)) then text:SetFont(STANDARD_TEXT_FONT, entry.size, "") end
                 elseif visible then
                     blank = blank + 1
                     if (entry.tries or 0) < TRIES and not fight then
@@ -274,7 +268,7 @@ function T.CheckTexts(where, only)
                                 break
                             end
                         end
-                        if note.cure == "none" and not lettered[text] then
+                        if note.cure == "none" and not entry.family then
                             text:SetFont(STANDARD_TEXT_FONT, entry.size, "")
                             if Drawn(text) then note.cure = "game" end
                         end
@@ -667,8 +661,9 @@ end
 -- chooses it. The list goes at a press of the mouse elsewhere, at Escape and with its page.
 local ITEM = 26                -- the height of one of them
 
--- `tight`: the box takes all of the row, and the label stands in it.
-function T.Choice(parent, width, height, label, values, names, get, set, tight)
+-- `tight`: the box takes all of the row, and the label stands in it. `letters`: as for
+-- T.Text, where the names may have letters of any language.
+function T.Choice(parent, width, height, label, values, names, get, set, tight, letters)
     local row = CreateFrame("Button", nil, parent)
     row:SetSize(width, height)
     local hover = T.Solid(row, C.white, "BACKGROUND", 1, 0.04)
@@ -680,7 +675,7 @@ function T.Choice(parent, width, height, label, values, names, get, set, tight)
     box:SetPoint("RIGHT", tight and 0 or -16, 0)
     T.Inset(box)
     local border = T.Border(box, C.line)
-    local value = T.Text(box, 13, C.text, true)
+    local value = T.Text(box, 13, C.text, true, nil, letters)
     if tight then
         local name = T.Text(box, 12, C.dim)
         name:SetPoint("LEFT", 8, 0)
@@ -706,7 +701,7 @@ function T.Choice(parent, width, height, label, values, names, get, set, tight)
         local lit = T.Solid(item, C.gold, "BACKGROUND", 1, 0.16)
         lit:SetAllPoints(item)
         lit:Hide()
-        local text = T.Text(item, 13, C.dim, true)
+        local text = T.Text(item, 13, C.dim, true, nil, letters)
         text:SetPoint("LEFT", 9, 0)
         text:SetText(names[v])
         local dot = T.Circle(item, C.gold, 8, "ARTWORK")

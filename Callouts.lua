@@ -898,9 +898,8 @@ local function Foot(pad, top, height, Hint)
     rule:SetHeight(1)
     rule:SetPoint("TOPLEFT", 1, -top)
     rule:SetPoint("TOPRIGHT", -1, -top)
-    local strip = T.Text(pad, 11, C.dim, false, "CENTER")
-    strip:SetFont(STANDARD_TEXT_FONT, 11, "")           -- a name may have any letter
-    T.AnyLetters(strip, 11, STANDARD_TEXT_FONT)         -- and what is sent be in any language
+    -- A name may have any letter, and what is sent be in any language
+    local strip = T.Text(pad, 11, C.dim, false, "CENTER", STANDARD_TEXT_FONT)
     strip:SetPoint("CENTER", pad, "BOTTOM", 0, (height - top) / 2)
     strip:SetWidth(WIDTH - 12)
     strip:SetWordWrap(false)

@@ -35,14 +35,16 @@ local function Text()
     function text:SetFont(file, size, flags)
         self.file, self.size, self.flags = file, size, flags
         self.fonted = self.fonted + 1
-        self.family = nil                  -- one font for all letters, from now on
+        self.family, self.pinned = nil, true       -- one font for all letters, for good
         if cure == "font" or cure == "game" and file == STANDARD_TEXT_FONT then self.stuck = false end
         return true
     end
     function text:GetFont() return self.file, self.size, self.flags end
-    -- A font for each alphabet, with a colour of its own
+    -- A font for each alphabet. A text that was ever given one font keeps that: the game
+    -- takes no other from a font object any more
     function text:SetFontObject(family)
-        self.family, self.ink = family, { 1, 1, 1, 1 }
+        if self.pinned then return end
+        self.family = family
         self.file, self.size = family[1].file, family[1].height
     end
     function text:SetWidth(width)
@@ -188,12 +190,16 @@ test("a text that comes to the screen is laid out anew, in all four ways", funct
 end)
 
 -- On an English client neither our font nor the game's own has a Chinese letter
-test("a text with a font for each alphabet has it still when it was laid out anew", function()
+local function AnyLetters(T, words)
+    local text = T.Text(parent, 13, nil, true, nil, T.STRONG)
+    text:SetText(words)
+    return text
+end
+
+test("a text that may have any letters has a font for each alphabet, and keeps it when laid out anew", function()
     function CreateFontFamily(_, members) return members end
     local T = Fresh()
-    local text = Written(T, "\231\142\169\229\174\182", true)
-    text:SetTextColor(0.1, 0.2, 0.3, 0.4)
-    T.AnyLetters(text, 13, T.STRONG)
+    local text = AnyLetters(T, "\231\142\169\229\174\182")
     local family = text.family
     local _, blank, _, _, anew = T.CheckTexts("open")
     local after = text.family
@@ -201,23 +207,30 @@ test("a text with a font for each alphabet has it still when it was laid out ane
     Pass(60)
     CreateFontFamily = nil
     eq(family ~= nil, true)
+    eq(text.fonted, 0)
     eq(blank, 0)
     eq(anew, 1)
     eq(after, family)
     eq(text.family, family)
-    eq(table.concat(text.ink, " "), "0.1 0.2 0.3 0.4")
 end)
 
-test("a text with a font for each alphabet is not given the game's one font, though nothing is drawn of it", function()
+test("it is not given the game's one font either, though nothing is drawn of it", function()
     function CreateFontFamily(_, members) return members end
     local T = Fresh()
-    local text, stuck = Written(T, "\231\142\169"), Written(T, "\231\142\169")
-    for _, each in ipairs({ text, stuck }) do T.AnyLetters(each, 13, T.STRONG) end
+    local text, stuck = AnyLetters(T, "\231\142\169"), AnyLetters(T, "\231\142\169")
     text.none, stuck.stuck = true, true
     T.CheckTexts("open")
     CreateFontFamily = nil
     eq(text.family ~= nil, true)
     eq(stuck.family ~= nil, true)
+end)
+
+test("where the game makes no such fonts, it has the one named", function()
+    local T = Fresh()
+    local text = AnyLetters(T, "Players")
+    eq(text.family, nil)
+    eq(text.file, T.STRONG)
+    eq(text.size, 13)
 end)
 
 test("while it stays on the screen it is left as it is", function()
