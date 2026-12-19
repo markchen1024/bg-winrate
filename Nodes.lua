@@ -549,6 +549,9 @@ local function Kind(spec)
             ns.callingAt = GetTime()
             pad:SetShown(show)
         end
+        -- The game draws nothing of some texts of a pad, a whole row of them: they are laid out
+        -- anew as the pad comes to the screen, and as its words are written in another size
+        if show then T.CheckTexts("pad", nil, pad) end
     end
 
     ----------------------------------------------------------------------------------

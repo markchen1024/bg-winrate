@@ -269,6 +269,35 @@ test("a text that was off the screen and comes back to it is laid out anew again
     eq(text.shows, 3)
 end)
 
+test("a text written in another size while it is on the screen is laid out anew, once", function()
+    local T = Fresh()
+    local text = Written(T, "Safe")
+    T.CheckTexts("pad")
+    eq(text.shows, 1)
+    T.Font(text, 17, true)
+    Pass(1)
+    T.CheckTexts("pad")
+    eq(text.shows, 2)
+    eq(text.size, 17)
+    Pass(1)
+    T.CheckTexts("pad")
+    eq(text.shows, 2)
+end)
+
+test("of one frame alone only its texts and those of its buttons are looked at", function()
+    local T = Fresh()
+    local pad = { GetEffectiveAlpha = function() return 1 end }
+    local button = { GetEffectiveAlpha = pad.GetEffectiveAlpha, GetParent = function() return pad end }
+    local other, foot, safe = Written(T, "Other"), Written(T, "Foot"), Written(T, "Safe")
+    foot.parent, safe.parent = pad, button
+    local seen, _, _, _, anew = T.CheckTexts("pad", nil, pad)
+    eq(seen, 2)
+    eq(anew, 2)
+    eq(other.shows, 0)
+    eq(foot.shows, 1)
+    eq(safe.shows, 1)
+end)
+
 test("in a fight a text that comes to the screen waits, and is laid out anew after it", function()
     local T = Fresh()
     local text = Written(T, "Players")

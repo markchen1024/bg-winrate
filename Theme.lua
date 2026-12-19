@@ -49,7 +49,11 @@ local GONE = 2                 -- seconds not looked at on the screen, and a tex
 
 T.STRONG = MEDIA .. "BGWR-SemiBold.ttf"
 
+-- The texts given a font since they were last laid out anew
+local fresh = setmetatable({}, { __mode = "k" })
+
 function T.Font(text, size, strong)
+    fresh[text] = true
     -- Our font has Latin letters only
     if not ns.latin then return text:SetFont(STANDARD_TEXT_FONT, size, "") end
     local file = strong and T.STRONG or MEDIA .. "BGWR-Medium.ttf"
@@ -220,6 +224,12 @@ local function Note(note, where, list, count)
     while #kept[list] > LAST do table.remove(kept[list], 1) end
 end
 
+-- Does a text stand in a frame, or on a button of it?
+local function Within(text, frame)
+    local parent = ns.Call(text.GetParent, text)
+    return parent == frame or type(parent) == "table" and ns.Call(parent.GetParent, parent) == frame
+end
+
 local function InGameFont(text)
     local ok, file = pcall(text.GetFont, text)
     return ok and file == STANDARD_TEXT_FONT
@@ -236,16 +246,18 @@ end
 -- of them. So every other text is laid out anew as well, in all four ways, each time it
 -- comes to the screen: not looked at there for GONE seconds, or never. `where`: what had
 -- the texts looked at. `only`: looked at and written down as they are, none laid out anew
--- for having come to the screen. Returns how many texts are on the screen, how many of
+-- for having come to the screen. `under`: a frame, of which alone the texts are looked at,
+-- its own and those of its buttons. A text written in another size (see T.Font) counts as
+-- come to the screen. Returns how many texts are on the screen, how many of
 -- them were drawn as nothing, how many of those were put right, how many are odd, and how
 -- many were laid out anew for having come to the screen.
-function T.CheckTexts(where, only)
+function T.CheckTexts(where, only, under)
     local seen, blank, cured, odd, anew, dark = 0, 0, 0, 0, 0, 0
     local fight = Fighting()
     local at = GetTime and GetTime() or 0
     for _, entry in ipairs(texts) do
         local text = entry.text
-        local words = ns.Call(text.GetText, text)
+        local words = (not under or Within(text, under)) and ns.Call(text.GetText, text) or nil
         if type(words) == "string" and words ~= "" then
             local visible = ns.Call(text.IsVisible, text) and true or false
             if visible then seen = seen + 1 end
@@ -281,7 +293,8 @@ function T.CheckTexts(where, only)
                 if not measured then dark = dark + 1 end
                 -- In a fight it waits: it has not been looked at until the fight is over
                 if not only and not fight then
-                    if not entry.lookedAt or at - entry.lookedAt > GONE then
+                    if not entry.lookedAt or at - entry.lookedAt > GONE or fresh[text] then
+                        fresh[text] = nil
                         for _, way in ipairs(ORDER) do ANEW[way](entry, words) end
                         anew = anew + 1
                     end

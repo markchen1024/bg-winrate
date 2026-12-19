@@ -2673,6 +2673,32 @@ test("the foot of the islands' pad is that of the basin's: to choose a node, and
     eq(pad.strip.text, "Speaks of Tower. Shift and the key of a node: enemies come there.")
 end)
 
+test("the texts of a pad on the screen are looked at every second, with the settings shut, and of no other", function()
+    local real, looked = ns.Theme.CheckTexts, {}
+    function ns.Theme.CheckTexts(where, only, under)
+        looked[#looked + 1] = { where = where, only = only, under = under, shown = under.shown }
+    end
+    local ok, why = pcall(function()
+        for _, each in ipairs({ { ns.Darkspear.Test, "BGWinRateDarkspear" }, { ns.TestCallouts, "BGWinRateCallouts" } }) do
+            Away()
+            each[1](true)
+            looked = {}
+            Tick()
+            eq(#looked, 1)
+            eq(looked[1].where, "pad")
+            eq(looked[1].only, nil)
+            eq(looked[1].under, Named(each[2]))
+            eq(looked[1].shown, true)
+            each[1](false)
+            looked = {}
+            Tick()
+            eq(#looked, 0)
+        end
+    end)
+    ns.Theme.CheckTexts = real
+    if not ok then error(why, 0) end
+end)
+
 test("the pad of the islands can be tried outside a battleground: nothing is sent, and one pad is tried at a time", function()
     Away()
     ns.Arathi.Test(true)
