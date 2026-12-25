@@ -2699,6 +2699,47 @@ test("the texts of a pad on the screen are looked at every second, with the sett
     if not ok then error(why, 0) end
 end)
 
+test("a pad's texts are laid out anew once more when it has settled, and after a loading screen, a fight or not", function()
+    local real, forgot = ns.Theme.ForgetTexts, {}
+    function ns.Theme.ForgetTexts(under) forgot[#forgot + 1] = under end
+    local ok, why = pcall(function()
+        for _, each in ipairs({ { ns.Darkspear.Test, "BGWinRateDarkspear" }, { ns.TestCallouts, "BGWinRateCallouts" } }) do
+            Away()
+            forgot = {}
+            each[1](true)
+            eq(#forgot, 0)                 -- not in the moment it is shown
+            for _ = 1, 3 do Pass(1) Tick() end
+            eq(#forgot, 1)                 -- once, and no more
+            eq(forgot[1], Named(each[2]))
+            Fire("LOADING_SCREEN_DISABLED")
+            Fight()
+            for _ = 1, 3 do Pass(1) Tick() end
+            eq(#forgot, 1)                 -- in a fight it waits
+            Peace()
+            for _ = 1, 3 do Pass(1) Tick() end
+            eq(#forgot, 2)
+            each[1](false)
+        end
+    end)
+    ns.Theme.ForgetTexts = real
+    if not ok then error(why, 0) end
+end)
+
+test("a pad has its size before its words are written for it", function()
+    Away()
+    opt.calloutScale = 100
+    ns.TestCallouts(true)
+    local pad = Named("BGWinRateCallouts")
+    local grow, at = pad.Grow, nil
+    pad.Grow = function(by) at = pad.scale return grow(by) end
+    opt.calloutScale = 60
+    Tick()
+    pad.Grow = grow
+    opt.calloutScale = 100
+    ns.TestCallouts(false)
+    eq(at, 0.6)
+end)
+
 test("the pad of the islands can be tried outside a battleground: nothing is sent, and one pad is tried at a time", function()
     Away()
     ns.Arathi.Test(true)

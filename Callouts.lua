@@ -1066,6 +1066,28 @@ local function Own()
     if x and y then return x, y end
 end
 
+-- The game draws nothing of some texts of a pad, a whole row of them: they are laid out
+-- anew as the pad comes to the screen, and as its words are written in another size. As a
+-- battleground is entered that is behind the loading screen, and what is drawn there may
+-- be missing as well. So they are laid out anew once more when the pad has stood as it is
+-- for a moment: after it is shown, moved or sized, and after a loading screen.
+local SETTLED = 0.5            -- seconds
+local stale = setmetatable({}, { __mode = "k" })       -- of each pad that waits for it: since when
+
+local function Stale(frame)
+    stale[frame] = GetTime()
+end
+
+-- Every second while a pad is on the screen, and never in a fight
+local function Look(frame)
+    local since = stale[frame]
+    if since and GetTime() - since >= SETTLED then
+        stale[frame] = nil
+        T.ForgetTexts(frame)
+    end
+    T.CheckTexts("pad", nil, frame)
+end
+
 -- Where it was dragged to; else under the team line, or in its place while that is not
 -- shown: worked out from where the line is on the screen. The pad is tied to the screen
 -- there, as large as the settings say.
@@ -1081,15 +1103,20 @@ local function Place(frame)
             x, y = centre * ratio, line:IsShown() and bottom * ratio - 4 or top * ratio
         end
     end
+    -- Where it stands and how large it is, as one text
+    local at = (x and ("%.1f %.1f"):format(x, y) or "its own") .. (" of %.2f"):format(scale)
+    local moved = at ~= frame.placed
+    if moved then
+        frame.placed = at
+        Stale(frame)
+        doing, ns.callingAt = "pad", GetTime()
+        -- Before its words are written: they are drawn for the size they are seen in
+        frame:SetScale(scale)
+    end
     -- Its words, for how large it is and for the keys its buttons have now; and its look
     frame.Grow(ns.CalloutGrow())
     frame.Plain(ns.CalloutPlain())
-    -- Where it stands and how large it is, as one text
-    local at = (x and ("%.1f %.1f"):format(x, y) or "its own") .. (" of %.2f"):format(scale)
-    if at == frame.placed then return end
-    frame.placed = at
-    doing, ns.callingAt = "pad", GetTime()
-    frame:SetScale(scale)
+    if not moved then return end
     frame:ClearAllPoints()
     -- The game counts the way to a frame in the frame's own measure: of a smaller frame
     -- more of it leads to the same place
@@ -1257,7 +1284,7 @@ end
 
 -- What the pad of another battleground takes from this one
 ns.PadKit = { S = S, Fill = Fill, Set = Set, Short = Short, Shifted = Shifted, Colours = Colours, Face = Face, Foot = Foot,
-    Grown = Grown, Place = Place, Movable = Movable, Sizable = Sizable, WIDTH = WIDTH, EDGE = EDGE, SLASH = SLASH, LEFT = LEFT, RIGHT = RIGHT }
+    Grown = Grown, Place = Place, Stale = Stale, Look = Look, Movable = Movable, Sizable = Sizable, WIDTH = WIDTH, EDGE = EDGE, SLASH = SLASH, LEFT = LEFT, RIGHT = RIGHT }
 
 function ns.UpdateCallouts()
     if not opt then return end
@@ -1294,10 +1321,9 @@ function ns.UpdateCallouts()
     if show ~= pad:IsShown() then
         doing, ns.callingAt = "pad", GetTime()
         pad:SetShown(show)
+        if show then Stale(pad) end
     end
-    -- The game draws nothing of some texts of a pad, a whole row of them: they are laid out
-    -- anew as the pad comes to the screen, and as its words are written in another size
-    if show then T.CheckTexts("pad", nil, pad) end
+    if show then Look(pad) end
 end
 
 --------------------------------------------------------------------------------------
@@ -1357,7 +1383,12 @@ end
 binder:RegisterEvent("PLAYER_ENTERING_WORLD")
 binder:RegisterEvent("PLAYER_REGEN_DISABLED")
 binder:RegisterEvent("PLAYER_REGEN_ENABLED")
+binder:RegisterEvent("LOADING_SCREEN_DISABLED")
 binder:SetScript("OnEvent", function(_, event)
+    if event == "LOADING_SCREEN_DISABLED" then
+        if pad then Stale(pad) end
+        return
+    end
     -- A fight begins, and the game tells of it before it closes the buttons: the last
     -- moment to change them. The words lose their names until the fight is over.
     -- And a pad carried by the mouse, or pulled by its corner, is let go: in the fight the

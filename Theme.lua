@@ -324,6 +324,13 @@ function T.CheckTexts(where, only, under)
     return seen, blank, cured, odd, anew
 end
 
+-- The texts of a frame count as not looked at yet: the next look lays them out anew
+function T.ForgetTexts(under)
+    for _, entry in ipairs(texts) do
+        if Within(entry.text, under) then entry.lookedAt = nil end
+    end
+end
+
 local WAY = { show = "show", again = "text", width = "width", font = "font" }
 local SAID = { show = "taken off it and put back", text = "written again", width = "given its width again", font = "given its font again" }
 local asked = 0                -- how often /bgwr texts was asked: its tries end with the next

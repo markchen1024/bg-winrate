@@ -548,10 +548,9 @@ local function Kind(spec)
         if show ~= pad:IsShown() then
             ns.callingAt = GetTime()
             pad:SetShown(show)
+            if show then K.Stale(pad) end
         end
-        -- The game draws nothing of some texts of a pad, a whole row of them: they are laid out
-        -- anew as the pad comes to the screen, and as its words are written in another size
-        if show then T.CheckTexts("pad", nil, pad) end
+        if show then K.Look(pad) end
     end
 
     ----------------------------------------------------------------------------------
@@ -579,7 +578,12 @@ local function Kind(spec)
     binder:RegisterEvent("PLAYER_ENTERING_WORLD")
     binder:RegisterEvent("PLAYER_REGEN_DISABLED")
     binder:RegisterEvent("PLAYER_REGEN_ENABLED")
+    binder:RegisterEvent("LOADING_SCREEN_DISABLED")
     binder:SetScript("OnEvent", function(_, event)
+        if event == "LOADING_SCREEN_DISABLED" then
+            if pad then K.Stale(pad) end
+            return
+        end
         -- A test of the pad ends with the place it was begun in, and a match begins with no
         -- node chosen
         if event == "PLAYER_ENTERING_WORLD" then

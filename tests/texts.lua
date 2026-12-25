@@ -298,6 +298,19 @@ test("of one frame alone only its texts and those of its buttons are looked at",
     eq(safe.shows, 1)
 end)
 
+test("the texts of a frame can be forgotten: the next look lays them out anew, and no other", function()
+    local T = Fresh()
+    local pad = { GetEffectiveAlpha = function() return 1 end }
+    local other, foot = Written(T, "Other"), Written(T, "Foot")
+    foot.parent = pad
+    T.CheckTexts("pad")
+    T.ForgetTexts(pad)
+    Pass(1)
+    T.CheckTexts("pad")
+    eq(other.shows, 1)
+    eq(foot.shows, 2)
+end)
+
 test("in a fight a text that comes to the screen waits, and is laid out anew after it", function()
     local T = Fresh()
     local text = Written(T, "Players")
