@@ -1,5 +1,9 @@
 # BG WinRate
 
+## 0.14.1
+
+- A callout pad at its smallest size has all its words. At 60 of a hundred some buttons stood empty: on the pad of Darkspear Islands the phrases and the row of the flag, and on any pad some words as a battleground was entered, until the pad was sized. The texts of a pad are laid out anew as it comes to the screen and once more half a second after it is shown, moved or sized, and after a loading screen
+
 ## 0.14.0
 
 - How the win rate looks and where it stands are two settings now, each with a card of its own on the Nameplate page. Any style stands at any of four places: to the left or the right of the health bar, or of the name. Before, the style settled the place. Whoever has the addon already keeps both as they were
